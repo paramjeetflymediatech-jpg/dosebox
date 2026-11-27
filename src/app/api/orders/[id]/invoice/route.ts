@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
+import fs from 'fs';
 import path from 'path';
 import { authenticateJWT } from '../../../../../middleware/auth';
 import { Order, OrderItem, Medicine, User, Setting, Address } from '../../../../../models';
@@ -90,7 +91,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
         const sellerGST = settings.enterprise_gst || '07AAECJ0285F1ZQ';
 
         // Generate "Scan & Book / Improve Your Health" QR Code
-        const qrUrl = 'https://dosebox.in/blogs';
+        const qrUrl = 'https://margcompusoft.com/digital-health/index.html?id=0-187504-CBB415CC-0C47-4D2E-ABAB-B0774EAFBFF3';
         let qrBuffer: Buffer | null = null;
         try {
           qrBuffer = await QRCode.toBuffer(qrUrl, {
@@ -153,34 +154,65 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
         doc.text(`D.L.No. : ${sellerDL}`, { width: 169, lineBreak: false });
         doc.text(`GSTIN : ${sellerGST}`, { width: 169, lineBreak: false });
 
-        // Middle Header
-        doc.font('Helvetica-Bold').fontSize(12).fillColor('#000080').text('GST INVOICE', 205, 25, { width: 195, align: 'center' });
-        doc.fontSize(10).text('CREDIT', 205, 40, { width: 195, align: 'center' });
+        // Brand Header (Out of the box, above top border line)
+        const logoPath = path.join(process.cwd(), 'public', 'favicon.png');
+        const fallbackLogoPath = path.join(process.cwd(), 'public', 'Media.jpg');
+        const brandName = 'Dosebox';
+        const brandFontSize = 11;
+        doc.font('Helvetica-Bold').fontSize(brandFontSize).fillColor('#000080');
+
+        const activeLogo = fs.existsSync(logoPath) ? logoPath : (fs.existsSync(fallbackLogoPath) ? fallbackLogoPath : null);
+
+        if (activeLogo) {
+          const iconSize = 12;
+          const gap = 4;
+          const textWidth = doc.widthOfString(brandName);
+          const totalWidth = iconSize + gap + textWidth;
+          const startX = 205 + (195 - totalWidth) / 2;
+
+          doc.image(activeLogo, startX, 5, { fit: [iconSize, iconSize], align: 'center', valign: 'center' });
+          doc.text(brandName, startX + iconSize + gap, 5.5, { lineBreak: false });
+        } else {
+          doc.text(brandName, 205, 5.5, { width: 195, align: 'center' });
+        }
+
+        // Dynamic Payment Mode (COD vs PREPAID)
+        const paymentMethodRaw = String(order.paymentMethod || '').trim().toLowerCase();
+        const isCod = paymentMethodRaw.includes('cod') || paymentMethodRaw.includes('cash');
+        const paymentModeText = isCod ? 'COD' : 'PREPAID';
+
+        // Middle Header (Inside the box - Clean & Centered)
+        doc.font('Helvetica-Bold').fontSize(13).fillColor('#000080').text('GST INVOICE', 205, 33, { width: 195, align: 'center' });
 
         // Middle Sub-grid
         doc.moveTo(205, 55).lineTo(400, 55).stroke(); // horizontal 1
         doc.moveTo(205, 95).lineTo(400, 95).stroke(); // horizontal 2
         doc.moveTo(20, 140).lineTo(575, 140).stroke(); // Bottom of Header (full width)
 
-        doc.moveTo(265, 55).lineTo(265, 140).stroke(); // Vert 1 in middle
-        doc.moveTo(330, 55).lineTo(330, 140).stroke(); // Vert 2 in middle
+        doc.moveTo(252, 55).lineTo(252, 140).stroke(); // Vert 1 in middle
+        doc.moveTo(345, 55).lineTo(345, 140).stroke(); // Vert 2 in middle
 
-        doc.font('Helvetica-Bold').fontSize(8).fillColor('black');
+        doc.font('Helvetica-Bold').fontSize(7.5).fillColor('black');
+        doc.text('Order Type', 207, 74);
         doc.text('Invoice No', 207, 60);
         doc.text('Invoice Date', 207, 100);
         doc.text('Due Date', 207, 112);
 
-        // Generate random 6-digit invoice number
-        const randomInvoiceNo = Math.floor(100000 + Math.random() * 900000);
-        doc.text(`${randomInvoiceNo}`, 267, 60);
-        const orderDate = new Date(order.createdAt).toLocaleDateString('en-GB');
-        doc.text(orderDate, 267, 100);
-        doc.text(orderDate, 267, 112);
+        // Generate invoice number: DB-YY-XXXX (e.g. DB-26-1042)
+        const orderDateObj = new Date(order.createdAt || Date.now());
+        const yy = String(orderDateObj.getFullYear()).slice(-2);
+        const invoiceNo = `DB-${yy}-${String(order.id).padStart(4, '0')}`;
+        doc.text(invoiceNo, 255, 60);
+        doc.text(paymentModeText, 255, 74);
 
-        doc.text('Order No.', 332, 60);
-        doc.text('Order Date', 332, 72);
-        doc.text('L.R. No.', 332, 100);
-        doc.text('L.R. Date', 332, 112);
+        const orderDate = orderDateObj.toLocaleDateString('en-GB');
+        doc.text(orderDate, 255, 100);
+        doc.text(orderDate, 255, 112);
+
+        doc.text('Order No.', 347, 60);
+        doc.text(`OD-${order.id}`, 347, 74);
+        doc.text('Order Date', 347, 100);
+        doc.text(orderDate, 347, 112);
 
         // Right Box: Party Name (Buyer)
         const userAddressObj = order.shippingAddress;
@@ -219,6 +251,14 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
         doc.font('Helvetica').fontSize(7.5);
         doc.text(formattedBuyerAddress, 408, 50, { width: 160 });
         doc.text(`PHONE. : ${order.user?.phone || 'N/A'}`, 408, 88);
+        let buyerExtraY = 100;
+        if (order.user?.dlNo) {
+          doc.text(`D.L.No. : ${order.user.dlNo}`, 408, buyerExtraY);
+          buyerExtraY += 12;
+        }
+        if (order.user?.gstin) {
+          doc.text(`GSTIN : ${order.user.gstin}`, 408, buyerExtraY);
+        }
 
         // 2. Table Headers (y = 140 to 155)
         doc.rect(20, 140, 555, 15).fillColor('#d1d5db').fill();
@@ -285,17 +325,17 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
             totalValue += value;
             const mrpVal = Number(medicine.price || rate);
             const rateVal = Number(item.price);
-            
+
             const itemProductDiscount = Math.max(0, mrpVal - rateVal) * qty;
-            const itemProportionalCouponDiscount = itemsTotalBilling > 0 
-              ? (orderLevelDiscount * (rateVal * qty)) / itemsTotalBilling 
+            const itemProportionalCouponDiscount = itemsTotalBilling > 0
+              ? (orderLevelDiscount * (rateVal * qty)) / itemsTotalBilling
               : 0;
             const itemTotalDiscount = itemProductDiscount + itemProportionalCouponDiscount;
             const itemTotalMRP = mrpVal * qty;
-            const discountPct = itemTotalMRP > 0 
-              ? Math.round((itemTotalDiscount / itemTotalMRP) * 100) 
+            const discountPct = itemTotalMRP > 0
+              ? Math.round((itemTotalDiscount / itemTotalMRP) * 100)
               : 0;
-            
+
             const mrp = mrpVal.toFixed(2); // Dynamic MRP
 
             doc.font('Helvetica').fontSize(8);
@@ -443,8 +483,8 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
         doc.font('Helvetica-Oblique').fontSize(8);
         const amountWords = numberToWords(Number(order.finalAmount || 0));
         doc.text(`Rs. ${amountWords} only`, 25, 677, { width: 420 });
-        doc.text('MSG: RTGS/NEFT-A/C 005563400000856', 25, 689);
-        doc.text('IFSC-YESB0000055, YES BANK LTD, GREEN PARK, N.DELHI', 25, 699);
+        doc.text('MSG: RTGS/NEFT-A/C 926020019499401', 25, 689);
+        doc.text('IFSC-UTIB0003557, AXIS BANK, BHIKAJI CAMA PLACE DL, NEW DELHI, 110066', 25, 699);
 
         // Middle Footer: Items & Qty
         doc.font('Helvetica').fontSize(8);
@@ -522,8 +562,8 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
         doc.text('Terms & Conditions', 25, 725);
         doc.font('Helvetica').fontSize(8);
         doc.text('Goods once sold will not be taken back or exchanged.', 25, 737);
-        doc.text('All disputes subject to Jurisdication only.', 25, 747);
-        doc.text('Bills not paid due date will attract 24% interest.', 25, 757);
+        doc.text('All disputes subject to Delhi Jurisdication only.', 25, 747);
+        doc.text('Bills not paid due date will attract 1% interest.', 25, 757);
 
         doc.font('Helvetica-Bold').fontSize(9);
         doc.text(`FOR  ${sellerName}`, 300, 725, { width: 270, align: 'center' });
