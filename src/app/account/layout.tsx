@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  ShoppingBag, MapPin, FileText, LogOut, ChevronRight, User as UserIcon, LayoutDashboard, Sparkles, Home, Stethoscope, Menu, X
+  ShoppingBag, MapPin, FileText, LogOut, ChevronRight, User as UserIcon, LayoutDashboard, Sparkles, Home, Stethoscope, Menu, X, ArrowLeft
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -59,9 +59,33 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
     <div className="bg-slate-50 min-h-screen py-6 sm:py-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
+        {/* Top Left Back to Home navigation */}
+        <div className="mb-4 flex items-center justify-between">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200/80 text-slate-700 hover:text-brand-600 hover:border-brand-300 font-bold text-xs shadow-2xs transition-all group"
+            title="Return to Home"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
+            <Home className="w-4 h-4 text-slate-400 group-hover:text-brand-600 transition-colors" />
+            <span>Back to Home</span>
+          </Link>
+        </div>
+
         {/* Mobile Header / Sidebar Toggle */}
         <div className="lg:hidden mb-6 flex items-center justify-between bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
-          <div className="font-extrabold text-slate-900 text-lg">My Account</div>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/"
+              className="p-1.5 text-slate-600 hover:text-brand-600 hover:bg-slate-100 rounded-lg transition-colors flex items-center gap-1 text-xs font-bold"
+              title="Back to Home"
+            >
+              <Home className="w-4 h-4 text-brand-600" />
+              <span>Home</span>
+            </Link>
+            <span className="text-slate-300">|</span>
+            <div className="font-extrabold text-slate-900 text-base">My Account</div>
+          </div>
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
             className="p-2 -mr-2 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
@@ -126,6 +150,13 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
                   );
                 })}
                 <hr className="my-4 border-slate-100" />
+                <Link
+                  href="/"
+                  className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-50 hover:text-brand-600 transition-all"
+                >
+                  <Home className="w-5 h-5 text-slate-400" />
+                  Back to Store Home
+                </Link>
                 <button
                   onClick={logout}
                   className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-rose-600 hover:bg-rose-50 transition-all"

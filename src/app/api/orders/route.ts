@@ -11,7 +11,20 @@ export async function POST(req: NextRequest) {
 
     const userId = userAuth.id;
     const body = await req.json().catch(() => ({}));
-    const { items, couponCode, shippingAddressId, shippingAddress, paymentMethod, prescriptionId, useDoseboxTokens, doseboxTokensToUse } = body;
+    const { items, couponCode, shippingAddressId, shippingAddress, paymentMethod, prescriptionId, useDoseboxTokens, doseboxTokensToUse, phone } = body;
+
+    const user = await User.findByPk(userId);
+    const orderPhone = phone || user?.phone;
+    if (!orderPhone) {
+      return NextResponse.json({ success: false, message: 'A valid 10-digit mobile phone number is required to place an order.' }, { status: 400 });
+    }
+    const cleanPhone = String(orderPhone).replace(/[\s\-+]/g, '').replace(/^91/, '');
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      return NextResponse.json({ success: false, message: 'Please provide a valid 10-digit Indian mobile number.' }, { status: 400 });
+    }
+    if (user && (!user.phone || user.phone !== cleanPhone)) {
+      await user.update({ phone: cleanPhone });
+    }
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       return NextResponse.json({ success: false, message: 'Shopping cart items are required' }, { status: 400 });

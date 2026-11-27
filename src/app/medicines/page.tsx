@@ -343,7 +343,7 @@ function MedicinesCatalogContent() {
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
-                    className="bg-slate-100/80 border-none text-slate-700 text-sm font-bold rounded-full py-2 px-4 focus:ring-2 focus:ring-brand-500/20 cursor-pointer hover:bg-slate-200 transition-colors"
+                    className="appearance-none bg-slate-100/80 border-none text-slate-700 text-sm font-bold rounded-full py-2 pl-4 pr-9 focus:ring-2 focus:ring-brand-500/20 cursor-pointer hover:bg-slate-200 transition-colors"
                   >
                     <option value="nameAsc">A to Z</option>
                     <option value="nameDesc">Z to A</option>

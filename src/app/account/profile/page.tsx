@@ -1,10 +1,20 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { User as UserIcon, Lock, Eye, EyeOff, AlertCircle, Edit3, X, Check } from 'lucide-react';
+import { User as UserIcon, Lock, Eye, EyeOff, AlertCircle, Edit3, X, Check, Mail, Phone, Loader2 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import api from '../../../lib/api';
 import { toast } from 'react-hot-toast';
+
+const parseHeight = (raw: string) => {
+  if (!raw) return { value: '', unit: 'cm' };
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^([0-9.]+)\s*(cm|ft|m|in)?$/i);
+  if (match) {
+    return { value: match[1], unit: match[2]?.toLowerCase() || 'cm' };
+  }
+  return { value: trimmed, unit: 'cm' };
+};
 
 export default function ProfilePage() {
   const { user } = useAuth();
@@ -42,6 +52,20 @@ export default function ProfilePage() {
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
 
+  // Height measurement unit states
+  const [heightValue, setHeightValue] = useState('');
+  const [heightUnit, setHeightUnit] = useState('cm');
+
+  // Change Email Modal States
+  const [showEmailModal, setShowEmailModal] = useState(false);
+  const [emailStep, setEmailStep] = useState<'input' | 'otp'>('input');
+  const [newEmail, setNewEmail] = useState('');
+  const [emailOtp, setEmailOtp] = useState('');
+  const [emailLoading, setEmailLoading] = useState(false);
+  const [emailError, setEmailError] = useState('');
+  const [emailSuccessMsg, setEmailSuccessMsg] = useState('');
+  const [devOtp, setDevOtp] = useState<string | null>(null);
+
   useEffect(() => {
     if (!user) return;
     setProfileData(prev => ({ ...prev, name: user.name || '', phone: user.phone || '' }));
@@ -71,6 +95,10 @@ export default function ProfilePage() {
           ...loaded
         }));
         setSavedData(loaded);
+
+        const parsedH = parseHeight(p.height || '');
+        setHeightValue(parsedH.value);
+        setHeightUnit(parsedH.unit);
       }
     } catch (err) {
       console.error('Failed to load data', err);
@@ -86,6 +114,9 @@ export default function ProfilePage() {
       currentPassword: '',
       newPassword: ''
     }));
+    const parsedH = parseHeight(savedData.height || '');
+    setHeightValue(parsedH.value);
+    setHeightUnit(parsedH.unit);
     setErrors({});
     setIsEditing(false);
   };
@@ -115,12 +146,12 @@ export default function ProfilePage() {
       newErrors.name = 'Full Name can only contain letters, spaces, and hyphens';
     }
 
-    // 2. Phone Number
-    if (profileData.phone.trim()) {
-      const cleanPhone = profileData.phone.replace(/[\s\-+]/g, '').replace(/^91/, '');
-      if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
-        newErrors.phone = 'Enter a valid 10-digit Indian mobile number';
-      }
+    // 2. Phone Number (Mandatory)
+    const cleanPhone = profileData.phone.replace(/[\s\-+]/g, '').replace(/^91/, '');
+    if (!profileData.phone.trim() || !cleanPhone) {
+      newErrors.phone = 'Phone number is mandatory';
+    } else if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      newErrors.phone = 'Enter a valid 10-digit Indian mobile number';
     }
 
     // 3. Age
@@ -202,11 +233,16 @@ export default function ProfilePage() {
 
   const handleProfileUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const fullHeight = heightValue.trim() ? `${heightValue.trim()} ${heightUnit}` : '';
+    const payload = {
+      ...profileData,
+      height: fullHeight
+    };
     if (!validateForm()) return;
 
     setUpdatingProfile(true);
     try {
-      const res = await api.put('/account/profile', profileData);
+      const res = await api.put('/account/profile', payload);
       if (res.data?.success) {
         toast.success('Profile updated successfully');
         const updated = {
@@ -215,14 +251,14 @@ export default function ProfilePage() {
           age: profileData.age,
           gender: profileData.gender,
           bloodGroup: profileData.bloodGroup,
-          height: profileData.height,
+          height: fullHeight,
           weight: profileData.weight,
           address: profileData.address,
           dlNo: profileData.dlNo,
           gstin: profileData.gstin
         };
         setSavedData(updated);
-        setProfileData(prev => ({ ...prev, currentPassword: '', newPassword: '' }));
+        setProfileData(prev => ({ ...prev, height: fullHeight, currentPassword: '', newPassword: '' }));
         setErrors({});
         setIsEditing(false);
       } else {
@@ -233,6 +269,68 @@ export default function ProfilePage() {
       toast.error(msg);
     } finally {
       setUpdatingProfile(false);
+    }
+  };
+
+  const handleSendEmailOtp = async () => {
+    setEmailError('');
+    if (!newEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail.trim())) {
+      setEmailError('Please enter a valid email address');
+      return;
+    }
+    setEmailLoading(true);
+    try {
+      const res = await api.post('/account/profile/change-email', {
+        action: 'send-otp',
+        newEmail: newEmail.trim()
+      });
+      if (res.data?.success) {
+        setEmailStep('otp');
+        setEmailSuccessMsg(res.data.message || 'OTP sent to your registered mobile number');
+        if (res.data.devOtp) setDevOtp(res.data.devOtp);
+        toast.success('Verification OTP sent');
+      } else {
+        setEmailError(res.data?.message || 'Failed to send OTP');
+      }
+    } catch (err: any) {
+      setEmailError(err.response?.data?.message || 'Failed to send OTP');
+    } finally {
+      setEmailLoading(false);
+    }
+  };
+
+  const handleVerifyEmailChange = async () => {
+    setEmailError('');
+    if (!emailOtp || emailOtp.trim().length !== 6) {
+      setEmailError('Please enter the 6-digit verification code');
+      return;
+    }
+    setEmailLoading(true);
+    try {
+      const res = await api.post('/account/profile/change-email', {
+        action: 'verify',
+        newEmail: newEmail.trim(),
+        otp: emailOtp.trim()
+      });
+      if (res.data?.success) {
+        toast.success('Email updated successfully!');
+        setShowEmailModal(false);
+        if (typeof window !== 'undefined') {
+          const storedUser = localStorage.getItem('user');
+          if (storedUser) {
+            const parsed = JSON.parse(storedUser);
+            parsed.email = newEmail.trim().toLowerCase();
+            localStorage.setItem('user', JSON.stringify(parsed));
+          }
+        }
+        window.location.reload();
+      } else {
+        setEmailError(res.data?.message || 'Verification failed');
+      }
+    } catch (err: any) {
+      setEmailError(err.response?.data?.message || 'Verification failed');
+    } finally {
+      setEmailLoading(false);
     }
   };
 
@@ -330,9 +428,12 @@ export default function ProfilePage() {
 
             {/* Phone Number */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-2">Phone Number</label>
+              <label className="block text-xs font-bold text-slate-700 mb-2">
+                Phone Number {isEditing && <span className="text-red-500">*</span>}
+              </label>
               <input
                 type="tel"
+                required={isEditing}
                 disabled={!isEditing}
                 value={profileData.phone}
                 onChange={e => {
@@ -453,18 +554,49 @@ export default function ProfilePage() {
             {/* Height */}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-2">Height</label>
-              <input
-                type="text"
-                disabled={!isEditing}
-                value={profileData.height}
-                onChange={e => {
-                  setProfileData({ ...profileData, height: e.target.value.slice(0, 25) });
-                  clearError('height');
-                }}
-                placeholder="e.g. 5'10&quot; or 175 cm"
-                className={inputClass('height')}
-                maxLength={25}
-              />
+              {!isEditing ? (
+                <input
+                  type="text"
+                  disabled
+                  value={profileData.height || 'Not specified'}
+                  className={inputClass('height')}
+                />
+              ) : (
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 relative">
+                    <input
+                      type="text"
+                      value={heightValue}
+                      onChange={e => {
+                        const val = e.target.value.replace(/[^0-9.]/g, '').slice(0, 8);
+                        setHeightValue(val);
+                        const fullHeight = val ? `${val} ${heightUnit}` : '';
+                        setProfileData(prev => ({ ...prev, height: fullHeight }));
+                        clearError('height');
+                      }}
+                      placeholder={heightUnit === 'cm' ? 'e.g. 175' : heightUnit === 'ft' ? 'e.g. 5.9' : heightUnit === 'm' ? 'e.g. 1.75' : 'e.g. 68'}
+                      className={inputClass('height')}
+                    />
+                  </div>
+                  <div className="w-28 relative">
+                    <select
+                      value={heightUnit}
+                      onChange={e => {
+                        const u = e.target.value;
+                        setHeightUnit(u);
+                        const fullHeight = heightValue ? `${heightValue} ${u}` : '';
+                        setProfileData(prev => ({ ...prev, height: fullHeight }));
+                      }}
+                      className="w-full px-3 py-3 rounded-xl border border-slate-200 bg-white text-slate-800 text-sm font-bold focus:border-brand-500 focus:ring-2 focus:ring-brand-200 cursor-pointer"
+                    >
+                      <option value="cm">cm</option>
+                      <option value="ft">ft</option>
+                      <option value="m">m</option>
+                      <option value="in">in</option>
+                    </select>
+                  </div>
+                </div>
+              )}
               {isEditing && errors.height && (
                 <p className="text-xs text-red-500 mt-1.5 flex items-center gap-1 font-medium">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {errors.height}
@@ -542,13 +674,38 @@ export default function ProfilePage() {
 
           {/* Email Address */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-2">Email Address (Cannot be changed)</label>
+            <div className="flex items-center justify-between mb-2">
+              <label className="block text-xs font-bold text-slate-700">Email Address</label>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!profileData.phone && !user?.phone) {
+                    toast.error('Please add and save a valid mobile phone number first before changing your email');
+                    return;
+                  }
+                  setShowEmailModal(true);
+                  setEmailStep('input');
+                  setNewEmail('');
+                  setEmailOtp('');
+                  setEmailError('');
+                  setEmailSuccessMsg('');
+                  setDevOtp(null);
+                }}
+                className="text-xs font-bold text-brand-600 hover:text-brand-700 hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>Change Email</span>
+              </button>
+            </div>
             <input
               type="email"
               disabled
               value={user?.email || ''}
-              className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50/80 text-slate-500 cursor-not-allowed text-sm"
+              className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 font-semibold text-sm cursor-default"
             />
+            <p className="text-[11px] text-slate-500 mt-1.5 flex items-center gap-1">
+              <span>Verified login email. To update, mobile verification OTP is required.</span>
+            </p>
           </div>
 
           {/* Change Password (only available when editing and not Google login) */}
@@ -639,6 +796,120 @@ export default function ProfilePage() {
           )}
         </form>
       </div>
+
+      {/* Change Email Modal with Mobile Verification */}
+      {showEmailModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in duration-150">
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                  <Mail className="w-4 h-4" />
+                </div>
+                <h3 className="font-extrabold text-slate-900 text-base">Update Email Address</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowEmailModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {emailError && (
+                <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-center gap-2 font-medium">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+                  <span>{emailError}</span>
+                </div>
+              )}
+
+              {emailStep === 'input' ? (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                      New Email Address *
+                    </label>
+                    <input
+                      type="email"
+                      value={newEmail}
+                      onChange={e => setNewEmail(e.target.value)}
+                      placeholder="e.g. newname@example.com"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-900 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition-all"
+                    />
+                  </div>
+
+                  <div className="p-3.5 bg-amber-50/80 border border-amber-200/80 rounded-xl text-xs text-amber-800 space-y-1">
+                    <p className="font-bold flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-amber-600" />
+                      Mobile Number Verification
+                    </p>
+                    <p className="text-[11px] text-amber-700 leading-relaxed">
+                      A 6-digit verification code will be sent to your registered mobile number (+91 {user?.phone || profileData.phone}) to authorize this change.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={emailLoading || !newEmail}
+                    onClick={handleSendEmailOtp}
+                    className="w-full py-3 bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-bold rounded-xl transition-all text-sm flex items-center justify-center gap-2 shadow-sm"
+                  >
+                    {emailLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                    <span>Send Verification Code</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 rounded-xl font-medium">
+                    {emailSuccessMsg || 'Verification code sent to your registered mobile.'}
+                    {devOtp && (
+                      <span className="block mt-1 font-mono font-bold text-emerald-900">
+                        Demo OTP: {devOtp}
+                      </span>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                      Enter 6-Digit OTP *
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      value={emailOtp}
+                      onChange={e => setEmailOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="123456"
+                      className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-center text-lg font-black tracking-widest text-slate-900 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition-all"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={emailLoading}
+                      onClick={() => setEmailStep('input')}
+                      className="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      disabled={emailLoading || emailOtp.length !== 6}
+                      onClick={handleVerifyEmailChange}
+                      className="flex-1 py-2.5 bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-2 shadow-sm"
+                    >
+                      {emailLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                      <span>Confirm & Update Email</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

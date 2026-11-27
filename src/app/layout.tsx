@@ -197,6 +197,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
   // Form fields
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -242,13 +243,19 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
     setErrorMsg('');
     setIsLoading(true);
     if (authMode === 'signup') {
-      // Sign up mock
+      const cleanPhone = phone.replace(/[\s\-+]/g, '').replace(/^91/, '');
+      if (!cleanPhone || !/^[6-9]\d{9}$/.test(cleanPhone)) {
+        setErrorMsg('Please enter a valid 10-digit Indian mobile number');
+        setIsLoading(false);
+        return;
+      }
       try {
         const { api } = await import('../lib/api');
-        const res = await api.post('/auth/register', { name, email, password });
+        const res = await api.post('/auth/register', { name, email, password, phone: cleanPhone });
         if (res.data?.success) {
           setAuthMode('login');
           setPassword('');
+          setPhone('');
           toast.success('Registration successful! Please sign in with your credentials.');
         } else {
           setErrorMsg(res.data?.message || 'Registration failed');
@@ -336,6 +343,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
   const resetForm = () => {
     setName('');
     setEmail('');
+    setPhone('');
     setPassword('');
     setErrorMsg('');
     setOtp('');
@@ -974,17 +982,36 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
 
               <form onSubmit={handleAuthSubmit} className="space-y-4">
                 {authMode === 'signup' && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Full Name</label>
-                    <input
-                      type="text"
-                      placeholder="Your name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg p-2.5 focus:outline-none focus:border-brand-500 focus:bg-white"
-                      required
-                    />
-                  </div>
+                  <>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Full Name *</label>
+                      <input
+                        type="text"
+                        placeholder="Your name"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg p-2.5 focus:outline-none focus:border-brand-500 focus:bg-white"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
+                        Mobile Phone Number *
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">+91</span>
+                        <input
+                          type="tel"
+                          placeholder="9876543210"
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                          className="w-full bg-slate-50 border border-slate-200 text-slate-800 text-sm rounded-lg p-2.5 pl-12 focus:outline-none focus:border-brand-500 focus:bg-white font-medium"
+                          maxLength={10}
+                          required
+                        />
+                      </div>
+                    </div>
+                  </>
                 )}
 
                 {(authMode === 'login' || authMode === 'signup' || authMode === 'forgot' || authMode === 'verify') && (
@@ -1089,8 +1116,8 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
                 <>
                   <div className="relative my-6 text-center">
                     <hr className="border-slate-100" />
-                    <span className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-white px-3 text-xxs font-semibold uppercase tracking-wider text-slate-300">
-                      Or Sign in with Google
+                    <span className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-white px-3 text-xs font-medium uppercase tracking-wider text-slate-400">
+                      or
                     </span>
                   </div>
 

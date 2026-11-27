@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import {
-  ShoppingBag, Clipboard, MapPin, Eye, FileText, CheckCircle2, AlertCircle, XCircle, ArrowRight, Download, Calendar, HelpCircle, Upload, ShieldCheck, Gift
+  ShoppingBag, Clipboard, MapPin, Eye, EyeOff, FileText, CheckCircle2, AlertCircle, XCircle, ArrowRight, Download, Calendar, HelpCircle, Upload, ShieldCheck, Gift
 } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '../../../context/AuthContext';
@@ -291,9 +291,9 @@ export default function CustomerDashboardPage() {
                           <button
                             onClick={() => setExpandedOrderId(isExpanded ? null : order.id)}
                             className="p-1.5 border border-slate-200 text-slate-500 hover:bg-slate-50 rounded-lg transition-all"
-                            title="Expand order details"
+                            title={isExpanded ? "Collapse details" : "Expand order details"}
                           >
-                            <Eye className="w-4 h-4" />
+                            {isExpanded ? <Eye className="w-4 h-4 text-brand-600" /> : <EyeOff className="w-4 h-4 text-slate-400" />}
                           </button>
                           {order.paymentStatus === 'Paid' && (
                             <button

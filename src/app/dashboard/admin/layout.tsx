@@ -7,7 +7,8 @@ import {
   Users, Settings, Shield, ShoppingBag, LayoutGrid, 
   Menu, X, FileText, LogOut,
   Pill, Wand2, Tag, Truck, HelpCircle, Trash2, Flag,
-  Gift, MessageSquare, Building2, Star, Bell, CheckCheck, Clock
+  Gift, MessageSquare, Building2, Star, Bell, CheckCheck, Clock,
+  Home, ArrowLeft
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useRouter } from 'next/navigation';
@@ -142,6 +143,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <h2 className="text-lg font-bold text-slate-800 leading-tight">{dashboardTitle}</h2>
             <p className="text-xs text-slate-500">Manage your store</p>
           </div>
+          <Link
+            href="/"
+            className="w-full mt-3 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-600 text-xs font-bold transition-all border border-slate-200/80 shadow-2xs"
+            title="Return to DoseBox Home"
+          >
+            <Home className="w-3.5 h-3.5" />
+            <span>Go to Home</span>
+          </Link>
         </div>
         <nav className="flex-1 overflow-y-auto p-4 space-y-1.5">
           {navItems.map((item) => {
@@ -183,6 +192,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             >
               <Menu className="w-6 h-6" />
             </button>
+            <Link
+              href="/"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-600 transition-all font-bold text-xs border border-slate-200"
+              title="Return to DoseBox Home"
+            >
+              <Home className="w-4 h-4 text-slate-500 hover:text-brand-600" />
+              <span>Back to Home</span>
+            </Link>
             <h1 className="font-bold text-slate-800 text-lg md:text-xl hidden md:block">
               {dashboardTitle}
             </h1>

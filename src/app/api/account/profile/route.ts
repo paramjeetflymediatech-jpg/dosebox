@@ -75,17 +75,16 @@ export async function PUT(req: NextRequest) {
       updates.name = trimmedName;
     }
 
-    // 2. Phone Number validation
+    // 2. Phone Number validation (Mandatory)
     if (phone !== undefined) {
       if (phone === '' || phone === null) {
-        updates.phone = null;
-      } else {
-        const cleanedPhone = String(phone).replace(/[\s\-+]/g, '').replace(/^91/, '');
-        if (!/^[6-9]\d{9}$/.test(cleanedPhone)) {
-          return NextResponse.json({ success: false, message: 'Phone Number must be a valid 10-digit Indian mobile number' }, { status: 400 });
-        }
-        updates.phone = cleanedPhone;
+        return NextResponse.json({ success: false, message: 'Phone Number is mandatory' }, { status: 400 });
       }
+      const cleanedPhone = String(phone).replace(/[\s\-+]/g, '').replace(/^91/, '');
+      if (!/^[6-9]\d{9}$/.test(cleanedPhone)) {
+        return NextResponse.json({ success: false, message: 'Phone Number must be a valid 10-digit Indian mobile number' }, { status: 400 });
+      }
+      updates.phone = cleanedPhone;
     }
 
     // 3. Avatar

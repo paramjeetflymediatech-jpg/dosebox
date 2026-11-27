@@ -29,6 +29,7 @@ import {
   Package,
   Truck,
   ShoppingBag,
+  Phone,
 } from "lucide-react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
@@ -87,6 +88,7 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState<"COD" | "PhonePe" | "">(
     "",
   );
+  const [contactPhone, setContactPhone] = useState(user?.phone || "");
   const [useDoseboxTokens, setUseDoseboxTokens] = useState(false);
   const [pointsInput, setPointsInput] = useState("");
   const [currentTokens, setCurrentTokens] = useState(0);
@@ -247,6 +249,9 @@ export default function CheckoutPage() {
         const res = await api.get("/account/profile");
         if (res.data?.success) {
           setCurrentTokens(res.data.data.doseboxTokens || 0);
+          if (res.data.data.phone && !contactPhone) {
+            setContactPhone(res.data.data.phone);
+          }
         }
       } catch (err) {
         console.error("Failed to fetch profile", err);
@@ -528,6 +533,16 @@ export default function CheckoutPage() {
       return;
     }
 
+    const cleanPhone = contactPhone.replace(/[\s\-+]/g, '').replace(/^91/, '');
+    if (!cleanPhone || !/^[6-9]\d{9}$/.test(cleanPhone)) {
+      setCurrentStep(1);
+      showWarning(
+        "Phone Number Required",
+        "A valid 10-digit mobile number is required before confirming your order so we can send delivery and tracking status updates."
+      );
+      return;
+    }
+
     const prescriptionIdVal = attachedPrescriptionId || 
       (typeof window !== 'undefined' && sessionStorage.getItem("attachedPrescriptionId") 
         ? parseInt(sessionStorage.getItem("attachedPrescriptionId")!, 10) 
@@ -555,6 +570,15 @@ export default function CheckoutPage() {
 
     setProcessing(true);
     try {
+      // Auto-save phone to user profile if missing or updated
+      if (!user?.phone || user.phone !== cleanPhone) {
+        try {
+          await api.put('/account/profile', { phone: cleanPhone });
+        } catch (e) {
+          console.error("Auto-sync phone to profile failed:", e);
+        }
+      }
+
       const itemsPayload = cartItems.map((item) => ({
         medicineId: item.id,
         quantity: item.quantity,
@@ -571,6 +595,7 @@ export default function CheckoutPage() {
         prescriptionId,
         useDoseboxTokens: useDoseboxTokens && !pointsError,
         doseboxTokensToUse: pointsUsed,
+        phone: cleanPhone,
       };
 
       const res = await api.post("/orders", orderData);
@@ -1150,6 +1175,30 @@ export default function CheckoutPage() {
                     </div>
                   )}
 
+                  {/* Delivery Contact Phone Number */}
+                  <div className="pt-4 border-t border-slate-100">
+                    <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-[#1F5C52]" />
+                      <span>Contact Phone Number <span className="text-red-500">*</span></span>
+                    </label>
+                    <p className="text-xs text-slate-500 mb-2.5">
+                      Crucial for order confirmation, delivery status updates, and tracking notifications via SMS & WhatsApp.
+                    </p>
+                    <div className="relative max-w-xs">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                        +91
+                      </span>
+                      <input
+                        type="tel"
+                        value={contactPhone}
+                        onChange={(e) => setContactPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                        placeholder="9876543210"
+                        maxLength={10}
+                        className="w-full pl-12 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:border-[#1F5C52] focus:ring-2 focus:ring-[#1F5C52]/20 outline-none transition-all"
+                      />
+                    </div>
+                  </div>
+
                   {/* Continue to Step 2 Button */}
                   <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <span className="text-xs text-slate-500 font-medium">
@@ -1168,6 +1217,11 @@ export default function CheckoutPage() {
                       onClick={() => {
                         if (!selectedAddressId) {
                           toast.error("Please select a delivery address.");
+                          return;
+                        }
+                        const cleanPhone = contactPhone.replace(/[\s\-+]/g, '').replace(/^91/, '');
+                        if (!cleanPhone || !/^[6-9]\d{9}$/.test(cleanPhone)) {
+                          toast.error("Please enter a valid 10-digit mobile number before proceeding.");
                           return;
                         }
                         setCurrentStep(2);
@@ -1732,6 +1786,30 @@ export default function CheckoutPage() {
                       )}
                     </div>
                   )}
+
+                  {/* Step 3 Contact Mobile Confirmation */}
+                  <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-lg bg-[#EAF4F2] flex items-center justify-center text-[#1F5C52]">
+                        <Phone className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="block text-xs font-bold text-slate-900">
+                          Delivery Updates Contact: {contactPhone ? `+91 ${contactPhone}` : 'Not provided'}
+                        </span>
+                        <span className="block text-[11px] text-slate-500">
+                          Tracking links & courier SMS/WhatsApp alerts will be dispatched here.
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentStep(1)}
+                      className="text-xs font-bold text-[#1F5C52] hover:underline px-2 py-1"
+                    >
+                      Edit
+                    </button>
+                  </div>
 
                   {/* Step 3 Bottom Navigation */}
                   <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

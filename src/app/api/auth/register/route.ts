@@ -8,8 +8,13 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const { name, email, password, phone } = body;
 
-    if (!name || !email || !password) {
-      return NextResponse.json({ success: false, message: 'Name, email, and password are required' }, { status: 400 });
+    if (!name || !email || !password || !phone) {
+      return NextResponse.json({ success: false, message: 'Name, email, password, and phone number are required' }, { status: 400 });
+    }
+
+    const cleanPhone = String(phone).replace(/[\s\-+]/g, '').replace(/^91/, '');
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      return NextResponse.json({ success: false, message: 'Enter a valid 10-digit Indian mobile number' }, { status: 400 });
     }
 
     const existingUser = await User.findOne({ where: { email } });
@@ -22,7 +27,7 @@ export async function POST(req: NextRequest) {
       name,
       email,
       password: hashedPassword,
-      phone,
+      phone: cleanPhone,
       roleId: 2, // Customer
       status: 'active'
     });
