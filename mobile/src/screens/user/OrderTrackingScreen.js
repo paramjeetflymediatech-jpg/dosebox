@@ -98,7 +98,7 @@ export default function OrderTrackingScreen({ route, navigation }) {
 
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
-  const [refundMethod, setRefundMethod] = useState('bank');
+  const [refundMethod, setRefundMethod] = useState('tokens');
   const [isSubmittingCancel, setIsSubmittingCancel] = useState(false);
   const [isClaimMode, setIsClaimMode] = useState(false);
   const [tokenRefundCount, setTokenRefundCount] = useState(0);
@@ -224,8 +224,7 @@ export default function OrderTrackingScreen({ route, navigation }) {
   const handleOpenCancel = (isClaim = false) => {
     setIsClaimMode(isClaim);
     setCancelReason('');
-    const codLimitReached = !isClaim && order.paymentMethod === 'COD' && tokenRefundCount >= 2;
-    setRefundMethod(order.paymentMethod === 'COD' && !codLimitReached ? 'tokens' : 'bank');
+    setRefundMethod('tokens');
     setCancelModalOpen(true);
   };
 
@@ -242,7 +241,7 @@ export default function OrderTrackingScreen({ route, navigation }) {
     try {
       const endpoint = isClaimMode ? `/orders/${order.id}/claim-refund` : `/orders/${order.id}/cancel`;
       const res = await api.post(endpoint, {
-        refundMethod,
+        refundMethod: 'tokens',
         cancelReason: isClaimMode ? undefined : cancelReason
       });
       if (res.data?.success) {
@@ -631,43 +630,24 @@ export default function OrderTrackingScreen({ route, navigation }) {
               )}
 
               <View style={styles.modalSection}>
-                <Text style={styles.modalLabel}>Select Refund Method</Text>
+                <Text style={styles.modalLabel}>Refund Method</Text>
 
-                {!isCOD && (
-                  <TouchableOpacity style={[styles.refundOption, refundMethod === 'bank' && styles.refundActive]} onPress={() => setRefundMethod('bank')}>
-                    <View style={[styles.radio, refundMethod === 'bank' && styles.radioActive]}>{refundMethod === 'bank' && <View style={styles.radioInner} />}</View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.refundTitle}>Original Payment Method</Text>
-                      <Text style={styles.refundDesc}>Refund to bank/card in 5-7 days.</Text>
-                    </View>
-                  </TouchableOpacity>
-                )}
-
-                {!isClaimMode && isCOD && tokenRefundCount >= 2 && (
-                  <TouchableOpacity style={[styles.refundOption, refundMethod === 'bank' && styles.refundActive]} onPress={() => setRefundMethod('bank')}>
-                    <View style={[styles.radio, refundMethod === 'bank' && styles.radioActive]}>{refundMethod === 'bank' && <View style={styles.radioInner} />}</View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.refundTitle}>Cancel Order</Text>
-                      {/* <Text style={styles.refundDesc}>As this is a COD order, no payment needs to be refunded.</Text> */}
-                      {/* <Text style={styles.warningText}>Note: 2-time bonus token limit exhausted.</Text> */}
-                    </View>
-                  </TouchableOpacity>
-                )}
-
-                {!hideTokensForCOD && (
-                  <TouchableOpacity style={[styles.refundOption, refundMethod === 'tokens' && { borderColor: C.warning, backgroundColor: C.warningLight }]} onPress={() => setRefundMethod('tokens')}>
-                    <View style={[styles.radio, refundMethod === 'tokens' && { borderColor: C.warning }]}>{refundMethod === 'tokens' && <View style={[styles.radioInner, { backgroundColor: C.warning }]} />}</View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.refundTitle, { color: '#B45309' }]}>DoseBox Tokens</Text>
-                      <Text style={[styles.refundDesc, { color: '#D97706' }]}>
-                        {isCOD
-                          ? `Get ${Number(order.finalAmount) < 500 ? '50' : '100'} Bonus Tokens instantly.`
-                          : `Get ₹${order.finalAmount} + ${Number(order.finalAmount) < 500 ? '50' : '100'} Bonus Tokens instantly.`}
-                      </Text>
-                      {!isClaimMode && <Text style={styles.warningText}>Note: Limit 2 times per lifetime.</Text>}
-                    </View>
-                  </TouchableOpacity>
-                )}
+                <View style={[styles.refundOption, { borderColor: '#10B981', backgroundColor: '#ECFDF5', borderWidth: 1.5, padding: 12, borderRadius: 10, flexDirection: 'row', alignItems: 'center' }]}>
+                  <View style={[styles.radio, { borderColor: '#10B981', backgroundColor: '#10B981', width: 20, height: 20, borderRadius: 10, justifyContent: 'center', alignItems: 'center' }]}>
+                    <Ionicons name="checkmark" size={14} color="#fff" />
+                  </View>
+                  <View style={{ flex: 1, marginLeft: 10 }}>
+                    <Text style={[styles.refundTitle, { color: '#065F46', fontWeight: '700', fontSize: 14 }]}>DoseBox Tokens (Instant)</Text>
+                    <Text style={[styles.refundDesc, { color: '#047857', marginTop: 2, fontSize: 12 }]}>
+                      {isCOD
+                        ? `Get ${Number(order.finalAmount) < 500 ? '50' : '100'} Bonus Tokens credited instantly to your wallet.`
+                        : `Get ₹${order.finalAmount} in DoseBox Tokens + ${Number(order.finalAmount) < 500 ? '50' : '100'} Bonus Tokens credited instantly to your wallet.`}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#059669', marginTop: 5, fontStyle: 'italic' }}>
+                      Note: Per DoseBox policy, all cancellation refunds are credited exclusively as DoseBox Tokens.
+                    </Text>
+                  </View>
+                </View>
               </View>
             </ScrollView>
 

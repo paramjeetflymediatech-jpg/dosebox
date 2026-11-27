@@ -1,7 +1,9 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateJWT, authorizeRoles } from '../../../../middleware/auth';
-import { Medicine, Brand, Category, MedicineSection } from '../../../../models';
+import { Medicine, Brand, Category, MedicineSection, Inventory } from '../../../../models';
+import redisClient from '../../../../config/redis';
+import { ensureCategoryActiveForMedicine } from '@/lib/autoCategorize';
 import * as XLSX from 'xlsx';
 
 export async function POST(req: NextRequest) {
@@ -13,6 +15,8 @@ export async function POST(req: NextRequest) {
 
     const formData = (await req.formData()) as any;
     const file = (formData as any).get('file') as File;
+    const statusParam = (formData as any).get('status') as string; // 'Approved' | 'Draft'
+    const defaultStatus = statusParam === 'Draft' ? 'Draft' : 'Approved';
 
     if (!file) {
       return NextResponse.json({ success: false, message: 'No file uploaded' }, { status: 400 });
@@ -209,7 +213,9 @@ export async function POST(req: NextRequest) {
 
     let successCount = 0;
     let errorCount = 0;
-    
+    let createdCount = 0;
+    let updatedCount = 0;
+    const affectedCategoryIds = new Set<number>();
 
     for (const rowData of rows) {
       if (!rowData.name) continue;
@@ -238,6 +244,7 @@ export async function POST(req: NextRequest) {
           const catName = rowData._category || rowData.category || 'General';
           categoryId = await getCategoryId(catName);
         }
+        affectedCategoryIds.add(categoryId);
 
         const medicineData = {
           name: rowData.name,
@@ -259,7 +266,8 @@ export async function POST(req: NextRequest) {
           hsnCode: rowData.hsncode || rowData.hsn || undefined,
           images: imagesArr,
           prescriptionRequired: rowData.prescriptionrequired?.toLowerCase() === 'true',
-          contentStatus: 'Draft'
+          contentStatus: defaultStatus,
+          isActive: true
         };
 
         const existingMed = await (Medicine as any).findOne({ where: { name: rowData.name } });
@@ -267,10 +275,22 @@ export async function POST(req: NextRequest) {
         if (existingMed) {
           await existingMed.update(medicineData);
           currentMedId = existingMed.id;
+          updatedCount++;
         } else {
           const newMed = await (Medicine as any).create(medicineData);
           currentMedId = newMed.id;
+          createdCount++;
         }
+
+        // Ensure inventory record
+        await (Inventory as any).findOrCreate({
+          where: { medicineId: currentMedId },
+          defaults: {
+            medicineId: currentMedId,
+            minStockAlertThreshold: 10,
+            locationInWarehouse: 'Unassigned'
+          }
+        }).catch(() => {});
 
         // Process dynamic sections
         const sectionKeys = Object.keys(rowData).filter(k => k.startsWith('section: '));
@@ -305,9 +325,34 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // 1. Ensure all affected categories are marked active
+    for (const catId of Array.from(affectedCategoryIds)) {
+      await ensureCategoryActiveForMedicine(catId);
+    }
+
+    // 2. Clear Redis cache completely so list reflects changes immediately
+    if (redisClient.isOpen) {
+      try {
+        const keys = await redisClient.keys('medicines:*');
+        if (keys.length > 0) {
+          await redisClient.del(keys);
+          console.log('[Redis] Cleared medicines caches on bulk upload:', keys.length);
+        }
+      } catch (cacheErr) {
+        console.warn('[Redis Cache Clear Failed]', cacheErr);
+      }
+    }
+
     return NextResponse.json({
       success: true,
-      message: `File Processed. ✅ Imported: ${successCount}, ❌ Failed: ${errorCount}`
+      message: `File Processed successfully. ✅ Added: ${createdCount}, 🔄 Updated: ${updatedCount}, ❌ Failed: ${errorCount}`,
+      data: {
+        totalProcessed: successCount,
+        created: createdCount,
+        updated: updatedCount,
+        failed: errorCount,
+        status: defaultStatus
+      }
     }, { status: 200 });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

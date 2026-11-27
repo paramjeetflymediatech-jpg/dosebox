@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Pill, Plus, Search, Edit2, Trash2, ShieldAlert, Download } from 'lucide-react';
+import { Pill, Plus, Search, Edit2, Trash2, ShieldAlert, Download, UploadCloud, CheckCircle2, Clock, Eye, EyeOff, FileText, Sparkles, Filter } from 'lucide-react';
 import api from '@/lib/api';
 import Swal from 'sweetalert2';
 import Pagination from '../../../../components/admin/Pagination';
@@ -12,13 +12,15 @@ interface Medicine {
   name: string;
   genericName: string;
   price: number;
+  discountPrice?: number;
   stock: number;
   prescriptionRequired: boolean;
   hsnCode?: string;
-  categoryDetail?: { name: string };
-  brand?: { name: string };
+  categoryDetail?: { id?: number; name: string };
+  brand?: { id?: number; name: string };
   contentStatus?: string;
   isActive?: boolean;
+  createdAt?: string;
 }
 
 export default function AdminMedicinesPage() {
@@ -28,16 +30,34 @@ export default function AdminMedicinesPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
   const [uploadingCsv, setUploadingCsv] = useState(false);
+  const [importStatusMode, setImportStatusMode] = useState<'Approved' | 'Draft'>('Approved');
+  
+  // Filtering & Sorting States
+  const [statusFilter, setStatusFilter] = useState<'all' | 'Approved' | 'Draft' | 'Under Review' | 'Active' | 'Inactive'>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [categories, setCategories] = useState<{ id: number; name: string; slug: string }[]>([]);
+  const [sortBy, setSortBy] = useState<string>('newest');
+  
   const itemsPerPage = 10;
 
   useEffect(() => {
     loadMedicines();
+    loadCategories();
   }, []);
+
+  const loadCategories = async () => {
+    try {
+      const res = await api.get('/medicines/categories');
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        setCategories(res.data.data);
+      }
+    } catch (e) {}
+  };
 
   const loadMedicines = async () => {
     setLoading(true);
     try {
-      const res = await api.get('/medicines?limit=10000&sortBy=nameAsc&isActive=all'); // Load all for admin to enable full client search & sort alphabetically
+      const res = await api.get('/medicines?limit=10000&sortBy=newest&isActive=all');
       if (res.data?.success) {
         setMedicines(res.data.data);
       }
@@ -62,16 +82,20 @@ export default function AdminMedicinesPage() {
     try {
       await api.delete(`/medicines/${id}`);
       setMedicines(medicines.filter(m => m.id !== id));
+      Swal.fire({
+        title: 'Deleted',
+        text: 'Medicine removed successfully',
+        icon: 'success',
+        toast: true,
+        position: 'bottom-end',
+        showConfirmButton: false,
+        timer: 3000
+      });
     } catch (err) {
       console.error('Failed to delete medicine', err);
       alert('Failed to delete medicine. Please try again.');
     }
   };
-
-  const filteredMedicines = medicines.filter(m =>
-    (m.name || '').toLowerCase().includes(search.toLowerCase()) ||
-    (m.genericName || '').toLowerCase().includes(search.toLowerCase())
-  );
 
   const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
@@ -79,6 +103,7 @@ export default function AdminMedicinesPage() {
 
     const formData = new FormData();
     formData.append('file', file);
+    formData.append('status', importStatusMode);
 
     setUploadingCsv(true);
     try {
@@ -86,17 +111,98 @@ export default function AdminMedicinesPage() {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
       if (res.data?.success) {
-        alert(res.data.message);
+        Swal.fire({
+          title: 'Catalog Refresh Successful!',
+          html: `<div class="text-left text-sm space-y-1">
+                   <p class="text-emerald-700 font-semibold">${res.data.message}</p>
+                   <p class="text-slate-600 mt-2 text-xs">Import Mode: <b>${importStatusMode === 'Approved' ? 'Live & Published (Approved)' : 'Draft (Needs Review)'}</b></p>
+                   <p class="text-slate-500 text-xs mt-1">Your newly added medicines are now displayed at the top of the list.</p>
+                 </div>`,
+          icon: 'success'
+        });
         setIsCsvModalOpen(false);
-        loadMedicines();
+        setSortBy('newest');
+        setCurrentPage(1);
+        setStatusFilter('all');
+        await loadMedicines();
       }
     } catch (err: any) {
       console.error('Failed to upload CSV', err);
-      alert(err.response?.data?.message || 'Failed to process CSV file.');
+      Swal.fire('Import Failed', err.response?.data?.message || 'Failed to process catalog file.', 'error');
     } finally {
       setUploadingCsv(false);
-      e.target.value = ''; // reset input
+      e.target.value = '';
     }
+  };
+
+  const handleDownloadSampleTemplate = () => {
+    const headers = [
+      'BRAND NAME',
+      'COMPOSITION/SALT NAME',
+      'MARKETED BY',
+      'MRP',
+      'DOSEBOX RATE',
+      'PACK SIZE',
+      'CATEGORY',
+      'STOCK',
+      'STORAGE REQUIREMENT',
+      'PAP OFFER',
+      'HSN CODE',
+      'PRESCRIPTION REQUIRED',
+      'Section: Overview',
+      'Section: Uses',
+      'Section: Side Effects'
+    ];
+    const sampleRows = [
+      [
+        'AUGMENTIN 625 DUO TABLET',
+        'AMOXICILLIN 500MG + CLAVULANIC ACID 125MG',
+        'GLAXOSMITHKLINE PHARMACEUTICALS LTD',
+        '201.71',
+        '161.37',
+        '10 TABLETS IN A STRIP',
+        'ANTI BACTERIALS',
+        '150',
+        'Store below 25°C',
+        'Buy 2 Get 1 Free',
+        '30041010',
+        'Yes',
+        'Augmentin 625 Duo Tablet is a penicillin-type of antibiotic that helps your body fight infections caused by bacteria.',
+        'Used to treat infections of the lungs, ear, nasal sinus, urinary tract, skin and soft tissue.',
+        'Diarrhea, nausea, vomiting, skin rash.'
+      ],
+      [
+        'GARDASIL 9 INJECTION 0.5ML',
+        'HUMAN PAPILLOMAVIRUS 9-VALENT VACCINE',
+        'MSD PHARMACEUTICALS PVT LTD',
+        '10850.00',
+        '9500.00',
+        '1 PREFILLED SYRINGE OF 0.5ML',
+        'VACCINES',
+        '40',
+        'Store in refrigerator (2°C to 8°C). Do not freeze.',
+        '',
+        '30022019',
+        'Yes',
+        'Gardasil 9 is a vaccine indicated in individuals 9 through 45 years of age for prevention of cervical, vulvar, vaginal, and anal cancers.',
+        'Prevention of cancers caused by 9 HPV types.',
+        'Injection site pain, swelling, erythema, headache, fever.'
+      ]
+    ];
+
+    const csvContent = [
+      headers.join(','),
+      ...sampleRows.map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'dosebox_catalog_template.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   const handleStatusChange = async (id: number, newStatus: string) => {
@@ -154,22 +260,56 @@ export default function AdminMedicinesPage() {
     if (!result.isConfirmed) return;
     try {
       setLoading(true);
-      // We will need a bulk endpoint, but for now we'll do individual requests, 
-      // or we can just create a bulk edit endpoint, or just loop through them if it's admin (which might be slow).
-      // Assuming a bulk put endpoint `/medicines/bulk` doesn't exist, we'll try it and if it fails, maybe we need to implement it.
-      // Let's implement bulk endpoint or loop. Loop might be slow for 10000 items. Let's do a fast Promise.all in batches.
       const ids = filteredMedicines.map(m => m.id);
-      
       const res = await api.post('/medicines/bulk-update', { ids, updates: { isActive: makeActive } });
       if (res.data?.success) {
-         setMedicines(medicines.map(m => ids.includes(m.id) ? { ...m, isActive: makeActive } : m));
-         alert(`Successfully updated medicines to ${makeActive ? 'Active' : 'Inactive'}.`);
+        setMedicines(medicines.map(m => ids.includes(m.id) ? { ...m, isActive: makeActive } : m));
+        Swal.fire('Success', `Successfully updated medicines to ${makeActive ? 'Active' : 'Inactive'}.`, 'success');
       } else {
-         alert('Failed to update medicines.');
+        Swal.fire('Error', 'Failed to update medicines.', 'error');
       }
     } catch (err) {
       console.error('Failed to bulk update', err);
-      alert('Failed to bulk update medicines. Make sure backend supports bulk updates.');
+      Swal.fire('Error', 'Failed to bulk update medicines.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApproveAllDrafts = async () => {
+    const draftIds = medicines.filter(m => m.contentStatus === 'Draft').map(m => m.id);
+    if (draftIds.length === 0) {
+      Swal.fire('No Drafts', 'There are no medicines in Draft status to approve.', 'info');
+      return;
+    }
+
+    const result = await Swal.fire({
+      title: `Publish ${draftIds.length} Draft Medicines?`,
+      text: `This will mark all ${draftIds.length} draft medicines as "Approved" and "Active", making them immediately live on the storefront and mobile app.`,
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#10B981',
+      cancelButtonColor: '#6B7280',
+      confirmButtonText: 'Yes, Publish All!'
+    });
+
+    if (!result.isConfirmed) return;
+
+    try {
+      setLoading(true);
+      const res = await api.post('/medicines/bulk-update', {
+        ids: draftIds,
+        updates: { contentStatus: 'Approved', isActive: true }
+      });
+      if (res.data?.success) {
+        setMedicines(prev => prev.map(m => draftIds.includes(m.id) ? { ...m, contentStatus: 'Approved', isActive: true } : m));
+        Swal.fire('Published!', `Successfully published ${draftIds.length} medicines to live catalog.`, 'success');
+      } else {
+        Swal.fire('Error', res.data?.message || 'Failed to update medicines', 'error');
+      }
+    } catch (err: any) {
+      console.error('Failed to approve drafts', err);
+      Swal.fire('Error', err.response?.data?.message || 'Failed to approve drafts', 'error');
     } finally {
       setLoading(false);
     }
@@ -185,18 +325,15 @@ export default function AdminMedicinesPage() {
     
     setExporting(true);
     try {
-      // Fetch full data with sections included and all active/inactive statuses
       const res = await api.get('/medicines?limit=50000&includeSections=true&isActive=all');
       const allExportData = res.data?.data || [];
       
-      // If user has filtered by search, export the filtered set, otherwise export all medicines
       let finalExportData = allExportData;
       if (search && search.trim().length > 0) {
         const exportIds = new Set(filteredMedicines.map(m => m.id));
         finalExportData = allExportData.filter((m: any) => exportIds.has(m.id));
       }
 
-      // Gather all unique section titles for dynamic columns
       const sectionTitles = new Set<string>();
       finalExportData.forEach((m: any) => {
         if (m.sections && Array.isArray(m.sections)) {
@@ -247,7 +384,6 @@ export default function AdminMedicinesPage() {
           `"${(m.images || '').replace(/"/g, '""')}"`
         ];
         
-        // Append section contents in the same order as headers
         Array.from(sectionTitles).forEach(title => {
           const sec = m.sections?.find((s: any) => s.title === title);
           const content = sec ? String(sec.content) : '';
@@ -290,7 +426,7 @@ export default function AdminMedicinesPage() {
       const res = await api.delete('/medicines');
       if (res.data?.success) {
         setMedicines([]);
-        alert('All medicines deleted successfully.');
+        Swal.fire('Deleted!', 'All medicines deleted successfully.', 'success');
       } else {
         alert(res.data?.message || 'Failed to delete all medicines.');
       }
@@ -302,161 +438,411 @@ export default function AdminMedicinesPage() {
     }
   };
 
+  // Filter & Sort calculation
+  const counts = {
+    total: medicines.length,
+    approved: medicines.filter(m => m.contentStatus === 'Approved').length,
+    drafts: medicines.filter(m => m.contentStatus === 'Draft').length,
+    active: medicines.filter(m => m.isActive !== false).length,
+    inactive: medicines.filter(m => m.isActive === false).length,
+  };
+
+  const filteredMedicines = medicines
+    .filter(m => {
+      // 1. Search filter
+      const q = search.trim().toLowerCase();
+      if (q) {
+        const matchesName = (m.name || '').toLowerCase().includes(q);
+        const matchesGeneric = (m.genericName || '').toLowerCase().includes(q);
+        const matchesBrand = (m.brand?.name || '').toLowerCase().includes(q);
+        const matchesCategory = (m.categoryDetail?.name || '').toLowerCase().includes(q);
+        if (!matchesName && !matchesGeneric && !matchesBrand && !matchesCategory) return false;
+      }
+
+      // 2. Status Quick Tabs Filter
+      if (statusFilter === 'Approved' && m.contentStatus !== 'Approved') return false;
+      if (statusFilter === 'Draft' && m.contentStatus !== 'Draft') return false;
+      if (statusFilter === 'Under Review' && m.contentStatus !== 'Under Review') return false;
+      if (statusFilter === 'Active' && m.isActive === false) return false;
+      if (statusFilter === 'Inactive' && m.isActive !== false) return false;
+
+      // 3. Category Filter
+      if (selectedCategory !== 'all' && m.categoryDetail?.name !== selectedCategory) return false;
+
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'newest') return b.id - a.id;
+      if (sortBy === 'oldest') return a.id - b.id;
+      if (sortBy === 'nameAsc') return (a.name || '').localeCompare(b.name || '');
+      if (sortBy === 'nameDesc') return (b.name || '').localeCompare(a.name || '');
+      if (sortBy === 'priceAsc') return Number(a.price || 0) - Number(b.price || 0);
+      if (sortBy === 'priceDesc') return Number(b.price || 0) - Number(a.price || 0);
+      if (sortBy === 'stockAsc') return (a.stock || 0) - (b.stock || 0);
+      return b.id - a.id;
+    });
+
   return (
     <div className="p-4 md:p-8 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 flex items-center gap-2">
-          <Pill className="w-8 h-8 text-brand-600" /> Medicines Catalog
-        </h1>
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
+      {/* Header and Main Actions */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 flex items-center gap-2">
+            <Pill className="w-8 h-8 text-brand-600" /> Medicines Catalog
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            Manage your pharmaceuticals, pricing, inventory stock, and bulk imports.
+          </p>
+        </div>
+        
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          {counts.drafts > 0 && (
+            <button
+              onClick={handleApproveAllDrafts}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center gap-2 text-xs sm:text-sm"
+              title="Publish all newly imported draft medicines"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              Publish All Drafts ({counts.drafts})
+            </button>
+          )}
+
+          {/* Template Download Links */}
+          <div className="flex items-center gap-1.5 bg-slate-100/90 p-1 rounded-xl border border-slate-200">
+            <a
+              href="/dosebox_catalog_template.xlsx"
+              download="dosebox_catalog_template.xlsx"
+              className="px-2.5 py-1.5 text-slate-700 hover:text-emerald-700 hover:bg-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
+              title="Download Ready-to-use Excel Template"
+            >
+              <FileText className="w-3.5 h-3.5 text-emerald-600" />
+              Template (.xlsx)
+            </a>
+            <a
+              href="/dosebox_catalog_template.csv"
+              download="dosebox_catalog_template.csv"
+              className="px-2.5 py-1.5 text-slate-700 hover:text-blue-700 hover:bg-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
+              title="Download Ready-to-use CSV Template"
+            >
+              <Download className="w-3.5 h-3.5 text-blue-600" />
+              Template (.csv)
+            </a>
+          </div>
+
           <button
-            onClick={() => handleBulkActiveState(true)}
-            className="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center gap-2 text-sm whitespace-nowrap"
+            onClick={() => setIsCsvModalOpen(true)}
+            className="bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center gap-2 text-xs sm:text-sm border border-brand-200"
           >
-            Active All
+            <UploadCloud className="w-4 h-4 text-brand-600" />
+            Bulk Import (CSV / Excel)
           </button>
-          <button
-            onClick={() => handleBulkActiveState(false)}
-            className="bg-orange-50 hover:bg-orange-100 text-orange-700 font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center gap-2 text-sm whitespace-nowrap"
-          >
-            Inactive All
-          </button>
-          <button
-            onClick={handleDeleteAll}
-            className="bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center gap-2 text-sm whitespace-nowrap"
-          >
-            <Trash2 className="w-4 h-4" /> Delete All
-          </button>
+
           <button
             onClick={handleExportCsv}
             disabled={exporting}
-            className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center gap-2 text-sm whitespace-nowrap disabled:opacity-50"
+            className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center gap-2 text-xs sm:text-sm disabled:opacity-50"
           >
             {exporting ? (
-              <div className="w-4 h-4 border-2 border-emerald-300 border-t-emerald-700 rounded-full animate-spin"></div>
+              <div className="w-4 h-4 border-2 border-slate-400 border-t-slate-700 rounded-full animate-spin"></div>
             ) : (
               <Download className="w-4 h-4" />
             )}
-            Export (CSV)
+            Export CSV
           </button>
-          <button
-            onClick={() => setIsCsvModalOpen(true)}
-            className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center gap-2 text-sm whitespace-nowrap"
-          >
-            Bulk Import (CSV / Excel)
-          </button>
+
           <Link
             href="/dashboard/admin/medicines/new"
-            className="bg-brand-600 hover:bg-brand-700 text-white font-bold py-2.5 px-5 rounded-xl transition-all shadow-sm flex items-center gap-2 text-sm whitespace-nowrap"
+            className="bg-brand-600 hover:bg-brand-700 text-white font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center gap-2 text-xs sm:text-sm"
           >
-            <Plus className="w-4 h-4" /> Add New Medicine
+            <Plus className="w-4 h-4" /> Add Medicine
           </Link>
         </div>
       </div>
 
+      {/* Quick Status Filter Tabs */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <button
+          onClick={() => { setStatusFilter('all'); setCurrentPage(1); }}
+          className={`p-3.5 rounded-2xl border text-left transition-all ${
+            statusFilter === 'all'
+              ? 'bg-slate-900 border-slate-900 text-white shadow-md'
+              : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+          }`}
+        >
+          <div className="text-xs uppercase tracking-wider font-semibold opacity-80">All Medicines</div>
+          <div className="text-xl font-extrabold mt-0.5">{counts.total}</div>
+        </button>
+
+        <button
+          onClick={() => { setStatusFilter('Approved'); setCurrentPage(1); }}
+          className={`p-3.5 rounded-2xl border text-left transition-all ${
+            statusFilter === 'Approved'
+              ? 'bg-emerald-600 border-emerald-600 text-white shadow-md'
+              : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-200'
+          }`}
+        >
+          <div className="text-xs uppercase tracking-wider font-semibold opacity-80 flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-emerald-400"></span> Live / Approved
+          </div>
+          <div className="text-xl font-extrabold mt-0.5">{counts.approved}</div>
+        </button>
+
+        <button
+          onClick={() => { setStatusFilter('Draft'); setCurrentPage(1); }}
+          className={`p-3.5 rounded-2xl border text-left transition-all ${
+            statusFilter === 'Draft'
+              ? 'bg-amber-600 border-amber-600 text-white shadow-md'
+              : 'bg-white border-slate-200 text-slate-700 hover:border-amber-200'
+          }`}
+        >
+          <div className="text-xs uppercase tracking-wider font-semibold opacity-80 flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-amber-400"></span> Drafts (Unpublished)
+          </div>
+          <div className="text-xl font-extrabold mt-0.5">{counts.drafts}</div>
+        </button>
+
+        <button
+          onClick={() => { setStatusFilter('Active'); setCurrentPage(1); }}
+          className={`p-3.5 rounded-2xl border text-left transition-all ${
+            statusFilter === 'Active'
+              ? 'bg-blue-600 border-blue-600 text-white shadow-md'
+              : 'bg-white border-slate-200 text-slate-700 hover:border-blue-200'
+          }`}
+        >
+          <div className="text-xs uppercase tracking-wider font-semibold opacity-80 flex items-center gap-1.5">
+            <Eye className="w-3.5 h-3.5" /> Visible (Active)
+          </div>
+          <div className="text-xl font-extrabold mt-0.5">{counts.active}</div>
+        </button>
+
+        <button
+          onClick={() => { setStatusFilter('Inactive'); setCurrentPage(1); }}
+          className={`p-3.5 rounded-2xl border text-left transition-all ${
+            statusFilter === 'Inactive'
+              ? 'bg-rose-600 border-rose-600 text-white shadow-md'
+              : 'bg-white border-slate-200 text-slate-700 hover:border-rose-200'
+          }`}
+        >
+          <div className="text-xs uppercase tracking-wider font-semibold opacity-80 flex items-center gap-1.5">
+            <EyeOff className="w-3.5 h-3.5" /> Hidden (Inactive)
+          </div>
+          <div className="text-xl font-extrabold mt-0.5">{counts.inactive}</div>
+        </button>
+      </div>
+
+      {/* Main Table Card */}
       <div className="bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-6 shadow-sm overflow-hidden">
-        <div className="relative mb-6">
-          <Search className="absolute left-3 top-3 w-5 h-5 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search by name or generic name..."
-            value={search}
-            onChange={e => { setSearch(e.target.value); setCurrentPage(1); }}
-            className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-brand-500 transition-colors text-sm"
-          />
+        
+        {/* Filters and Controls Bar */}
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 mb-6">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search by name, generic composition, brand, or category..."
+              value={search}
+              onChange={e => { setSearch(e.target.value); setCurrentPage(1); }}
+              className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-brand-500 transition-colors text-sm"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Category Filter */}
+            <select
+              value={selectedCategory}
+              onChange={e => { setSelectedCategory(e.target.value); setCurrentPage(1); }}
+              className="bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold rounded-xl px-3 py-2.5 focus:outline-none focus:border-brand-500 cursor-pointer"
+            >
+              <option value="all">All Categories</option>
+              {categories.map(c => (
+                <option key={c.id} value={c.name}>{c.name}</option>
+              ))}
+            </select>
+
+            {/* Sort Selector */}
+            <select
+              value={sortBy}
+              onChange={e => { setSortBy(e.target.value); setCurrentPage(1); }}
+              className="bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold rounded-xl px-3 py-2.5 focus:outline-none focus:border-brand-500 cursor-pointer"
+            >
+              <option value="newest">Sort: Newest Added First</option>
+              <option value="oldest">Sort: Oldest First</option>
+              <option value="nameAsc">Sort: Name (A - Z)</option>
+              <option value="nameDesc">Sort: Name (Z - A)</option>
+              <option value="priceDesc">Sort: Price (High to Low)</option>
+              <option value="priceAsc">Sort: Price (Low to High)</option>
+              <option value="stockAsc">Sort: Low Stock First</option>
+            </select>
+
+            {/* Bulk Visibility Actions */}
+            <button
+              onClick={() => handleBulkActiveState(true)}
+              className="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-3 py-2.5 rounded-xl text-xs transition-colors"
+              title="Activate all currently filtered medicines"
+            >
+              Active All
+            </button>
+            <button
+              onClick={() => handleBulkActiveState(false)}
+              className="bg-orange-50 hover:bg-orange-100 text-orange-700 font-bold px-3 py-2.5 rounded-xl text-xs transition-colors"
+              title="Deactivate all currently filtered medicines"
+            >
+              Inactive All
+            </button>
+            <button
+              onClick={handleDeleteAll}
+              className="p-2.5 text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
+              title="Delete all medicines in database"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Results Info */}
+        <div className="flex items-center justify-between text-xs text-slate-500 mb-3 px-1">
+          <div>
+            Showing <b>{filteredMedicines.length > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0}</b> to{' '}
+            <b>{Math.min(currentPage * itemsPerPage, filteredMedicines.length)}</b> of <b>{filteredMedicines.length}</b> medicines
+            {statusFilter !== 'all' && <span className="ml-1 text-brand-600 font-semibold">(Filter: {statusFilter})</span>}
+          </div>
+          <div>Page {currentPage} of {Math.max(1, Math.ceil(filteredMedicines.length / itemsPerPage))}</div>
         </div>
 
         {loading ? (
-          <div className="py-12 text-center text-slate-500 font-semibold animate-pulse">Loading catalog...</div>
+          <div className="py-16 text-center text-slate-500 font-semibold animate-pulse">
+            <Pill className="w-8 h-8 mx-auto text-slate-400 mb-2 animate-bounce" />
+            Loading catalog...
+          </div>
         ) : filteredMedicines.length === 0 ? (
-          <div className="py-12 text-center text-slate-500">
+          <div className="py-16 text-center text-slate-500 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200 my-4">
             <Pill className="w-12 h-12 mx-auto text-slate-300 mb-3" />
-            <p className="font-semibold text-slate-600">No medicines found</p>
-            <p className="text-sm mt-1">Try a different search or add a new medicine.</p>
+            <p className="font-bold text-slate-700 text-base">No medicines found</p>
+            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+              {search || statusFilter !== 'all' || selectedCategory !== 'all'
+                ? 'Try clearing your search query or reset the status filters.'
+                : 'Your catalog is empty. Click "Bulk Import (CSV / Excel)" above to import your medications.'}
+            </p>
+            <div className="mt-4 flex items-center justify-center gap-3">
+              {(search || statusFilter !== 'all' || selectedCategory !== 'all') && (
+                <button
+                  onClick={() => { setSearch(''); setStatusFilter('all'); setSelectedCategory('all'); }}
+                  className="px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 shadow-sm"
+                >
+                  Clear Filters
+                </button>
+              )}
+              <button
+                onClick={() => setIsCsvModalOpen(true)}
+                className="px-4 py-2 bg-brand-600 text-white rounded-xl text-xs font-bold hover:bg-brand-700 shadow-sm"
+              >
+                Bulk Import Medicines
+              </button>
+            </div>
           </div>
         ) : (
           <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
-            <table className="w-full text-left border-collapse min-w-[800px]">
+            <table className="w-full text-left border-collapse min-w-[850px]">
               <thead>
-                <tr className="border-b border-slate-200 text-xs font-bold text-slate-400 uppercase tracking-widest">
-                  <th className="py-3 px-4 whitespace-nowrap">Name</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Brand / Category</th>
-                  <th className="py-3 px-4 whitespace-nowrap">HSN Code</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Price</th>
+                <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-400 uppercase tracking-widest bg-slate-50/60">
+                  <th className="py-3 px-4 whitespace-nowrap">ID</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Medicine &amp; Generic Name</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Category / Brand</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Price (MRP / Offer)</th>
                   <th className="py-3 px-4 whitespace-nowrap">Stock</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Status</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Status &amp; Visibility</th>
                   <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
-              <tbody className="text-sm">
+              <tbody className="text-sm divide-y divide-slate-100">
                 {filteredMedicines.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((med) => (
-                  <tr key={med.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
-                    <td className="py-4 px-4">
-                      <div className="font-bold text-slate-900">{med.name}</div>
-                      <div className="text-xs text-slate-500 mt-0.5">{med.genericName}</div>
+                  <tr key={med.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="py-3.5 px-4 text-xs font-mono text-slate-400 font-bold">
+                      #{med.id}
+                    </td>
+
+                    <td className="py-3.5 px-4 max-w-xs">
+                      <div className="font-bold text-slate-900 line-clamp-1">{med.name}</div>
+                      <div className="text-xs text-slate-500 mt-0.5 line-clamp-1">{med.genericName}</div>
                       {med.prescriptionRequired && (
                         <div className="inline-flex items-center gap-1 bg-rose-50 text-rose-600 text-[10px] font-bold px-1.5 py-0.5 rounded mt-1">
                           <ShieldAlert className="w-3 h-3" /> Rx Required
                         </div>
                       )}
                     </td>
-                    <td className="py-4 px-4">
-                      <div className="font-semibold text-slate-700">{med.brand?.name || '-'}</div>
-                      <div className="text-xs text-slate-400 mt-0.5">{med.categoryDetail?.name || '-'}</div>
+
+                    <td className="py-3.5 px-4">
+                      <div className="font-semibold text-slate-800 text-xs">
+                        {med.categoryDetail?.name || 'General'}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        {med.brand?.name || '-'}
+                      </div>
                     </td>
-                    <td className="py-4 px-4 font-semibold text-slate-700">
-                      {med.hsnCode || '-'}
+
+                    <td className="py-3.5 px-4">
+                      <div className="font-extrabold text-slate-900">
+                        ₹{med.discountPrice ? med.discountPrice : med.price}
+                      </div>
+                      {med.discountPrice && med.discountPrice < med.price && (
+                        <div className="text-[11px] text-slate-400 line-through">
+                          MRP ₹{med.price}
+                        </div>
+                      )}
                     </td>
-                    <td className="py-4 px-4 font-extrabold text-slate-900">
-                      ₹{med.price}
-                    </td>
-                    <td className="py-4 px-4">
-                      <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${med.stock > 20 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                        }`}>
+
+                    <td className="py-3.5 px-4">
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                        med.stock > 20 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                      }`}>
                         {med.stock} units
                       </span>
                     </td>
-                    <td className="py-4 px-4">
-                      <select 
-                        value={med.contentStatus || 'Draft'}
-                        onChange={(e) => handleStatusChange(med.id, e.target.value)}
-                        className={`text-xs font-bold px-2 py-1 rounded-lg border-none focus:ring-2 focus:ring-brand-500 cursor-pointer w-full mb-2 ${
-                          med.contentStatus === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
-                          med.contentStatus === 'Under Review' ? 'bg-amber-100 text-amber-800' :
-                          med.contentStatus === 'Rejected' ? 'bg-rose-100 text-rose-800' :
-                          'bg-slate-100 text-slate-800'
-                        }`}
-                      >
-                        <option value="Draft">Draft</option>
-                        <option value="Under Review">Under Review</option>
-                        <option value="Approved">Approved</option>
-                        <option value="Rejected">Rejected</option>
-                      </select>
-                      
-                      <select
-                        value={med.isActive !== false ? 'true' : 'false'}
-                        onChange={(e) => handleIsActiveChange(med.id, e.target.value === 'true')}
-                        className={`text-xs font-bold px-2 py-1 rounded-lg border-none focus:ring-2 focus:ring-brand-500 cursor-pointer w-full ${
-                          med.isActive !== false ? 'bg-blue-100 text-blue-800' : 'bg-orange-100 text-orange-800'
-                        }`}
-                      >
-                        <option value="true">Active</option>
-                        <option value="false">Inactive</option>
-                      </select>
+
+                    <td className="py-3.5 px-4 w-44">
+                      <div className="space-y-1.5">
+                        <select 
+                          value={med.contentStatus || 'Draft'}
+                          onChange={(e) => handleStatusChange(med.id, e.target.value)}
+                          className={`text-xs font-bold px-2 py-1 rounded-lg border-none focus:ring-2 focus:ring-brand-500 cursor-pointer w-full ${
+                            med.contentStatus === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
+                            med.contentStatus === 'Under Review' ? 'bg-amber-100 text-amber-800' :
+                            med.contentStatus === 'Rejected' ? 'bg-rose-100 text-rose-800' :
+                            'bg-slate-100 text-slate-800'
+                          }`}
+                        >
+                          <option value="Approved">Approved (Live)</option>
+                          <option value="Draft">Draft (Unpublished)</option>
+                          <option value="Under Review">Under Review</option>
+                          <option value="Rejected">Rejected</option>
+                        </select>
+                        
+                        <select
+                          value={med.isActive !== false ? 'true' : 'false'}
+                          onChange={(e) => handleIsActiveChange(med.id, e.target.value === 'true')}
+                          className={`text-xs font-bold px-2 py-1 rounded-lg border-none focus:ring-2 focus:ring-brand-500 cursor-pointer w-full ${
+                            med.isActive !== false ? 'bg-blue-100 text-blue-800' : 'bg-orange-100 text-orange-800'
+                          }`}
+                        >
+                          <option value="true">Active (Visible)</option>
+                          <option value="false">Inactive (Hidden)</option>
+                        </select>
+                      </div>
                     </td>
-                    <td className="py-4 px-4">
-                      <div className="flex items-center justify-end gap-2">
+
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center justify-end gap-1.5">
                         <Link
                           href={`/dashboard/admin/medicines/${med.id}`}
-                          className="p-2 text-slate-400 rounded-lg transition-colors"
-                          title="Edit"
+                          className="p-2 text-slate-500 hover:text-brand-600 hover:bg-slate-100 rounded-lg transition-colors"
+                          title="Edit Medicine"
                         >
                           <Edit2 className="w-4 h-4" />
                         </Link>
                         <button
                           onClick={() => handleDelete(med.id, med.name)}
-                          className="p-2 text-slate-400 rounded-lg transition-colors"
-                          title="Delete"
+                          className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                          title="Delete Medicine"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -480,47 +866,153 @@ export default function AdminMedicinesPage() {
         </div>
       </div>
 
-      {/* CSV Upload Modal */}
+      {/* Bulk Import Modal */}
       {isCsvModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden">
-            <div className="p-6 border-b border-slate-100 flex justify-between items-center">
-              <h3 className="font-bold text-lg text-slate-800">Bulk Import (CSV / Excel)</h3>
-              <button onClick={() => setIsCsvModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-xl overflow-hidden border border-slate-100">
+            
+            {/* Modal Header */}
+            <div className="p-6 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
+              <div>
+                <h3 className="font-extrabold text-lg text-slate-900 flex items-center gap-2">
+                  <UploadCloud className="w-5 h-5 text-brand-600" />
+                  Bulk Catalog Import
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Upload your master distributor list or standard inventory spreadsheet.
+                </p>
+              </div>
+              <button 
+                onClick={() => setIsCsvModalOpen(false)} 
+                className="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors text-lg"
+              >
                 &times;
               </button>
             </div>
-            <div className="p-6 space-y-4">
-              <div className="bg-blue-50 border border-blue-100 p-4 rounded-xl text-sm text-blue-800">
-                <p className="font-bold mb-2">Supported Formats: CSV &amp; Excel (.xlsx/.xls)</p>
-                <p className="mb-2">Your file must include either our standard headers or the Client format headers.</p>
-                <code className="block bg-white p-2 rounded border border-blue-200 font-mono text-xs mb-2">
-                  Client Format: BRAND NAME, COMPOSITION/SALT NAME, MARKETED BY, DOSEBOX RATE, MRP, PACK SIZE, PAP OFFER, STORAGE REQUIREMENT, HSN CODE
-                </code>
-                <code className="block bg-white p-2 rounded border border-blue-200 font-mono text-xs mb-2">
-                  Standard Format: name, genericName, price, packSize, papOffer, stock, categoryId, brandId, supplierId, hsnCode, images
-                </code>
-                <p className="text-xs opacity-80">* For Client format, missing required fields like stock, categoryId, and brandId will be assigned defaults automatically.</p>
-                <p className="text-xs opacity-80 mt-1">For Excel: use the column headers in row 1. The first sheet will be imported.</p>
+
+            <div className="p-6 space-y-5">
+              
+              {/* Step 1: Download Template */}
+              <div className="bg-emerald-50/80 border border-emerald-200/80 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-emerald-600" /> Need the exact format?
+                  </div>
+                  <div className="text-xs text-emerald-700">
+                    Download ready-to-use sample templates with distributor column headers.
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <a
+                    href="/dosebox_catalog_template.xlsx"
+                    download="dosebox_catalog_template.xlsx"
+                    className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all whitespace-nowrap flex items-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Excel (.xlsx)
+                  </a>
+                  <a
+                    href="/dosebox_catalog_template.csv"
+                    download="dosebox_catalog_template.csv"
+                    className="px-3 py-2 bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 text-xs font-bold rounded-xl shadow-sm transition-all whitespace-nowrap flex items-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" /> CSV (.csv)
+                  </a>
+                </div>
               </div>
 
-              <div className="flex flex-col gap-2">
-                <label className="font-semibold text-slate-700 text-sm">Select CSV or Excel File</label>
+              {/* Step 2: Choose Publishing Status */}
+              <div>
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">
+                  Default Publishing Status for Imported Items
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label 
+                    onClick={() => setImportStatusMode('Approved')}
+                    className={`p-3 rounded-xl border cursor-pointer transition-all flex items-start gap-2.5 ${
+                      importStatusMode === 'Approved'
+                        ? 'border-emerald-500 bg-emerald-50/40 text-emerald-900 font-bold'
+                        : 'border-slate-200 hover:border-slate-300 text-slate-600'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="importMode"
+                      checked={importStatusMode === 'Approved'}
+                      onChange={() => setImportStatusMode('Approved')}
+                      className="mt-0.5 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <div>
+                      <div className="text-xs font-bold">Publish Live Immediately</div>
+                      <div className="text-[11px] opacity-75 font-normal">Active &amp; Approved (recommended)</div>
+                    </div>
+                  </label>
+
+                  <label 
+                    onClick={() => setImportStatusMode('Draft')}
+                    className={`p-3 rounded-xl border cursor-pointer transition-all flex items-start gap-2.5 ${
+                      importStatusMode === 'Draft'
+                        ? 'border-amber-500 bg-amber-50/40 text-amber-900 font-bold'
+                        : 'border-slate-200 hover:border-slate-300 text-slate-600'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="importMode"
+                      checked={importStatusMode === 'Draft'}
+                      onChange={() => setImportStatusMode('Draft')}
+                      className="mt-0.5 text-amber-600 focus:ring-amber-500"
+                    />
+                    <div>
+                      <div className="text-xs font-bold">Import as Draft</div>
+                      <div className="text-[11px] opacity-75 font-normal">Review before publishing</div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              {/* Supported Columns Guide */}
+              <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 text-[11px] text-slate-600 space-y-1.5">
+                <div className="font-bold text-slate-800 text-xs">Recognized Column Headers:</div>
+                <div className="text-slate-500">
+                  <b>Distributor Format:</b> BRAND NAME, COMPOSITION/SALT NAME, MARKETED BY, MRP, DOSEBOX RATE, PACK SIZE, CATEGORY, STOCK, HSN CODE, PAP OFFER, STORAGE REQUIREMENT.
+                </div>
+                <div className="text-slate-400 text-[10px]">
+                  * Existing medicines in the database will be updated automatically without duplicates.
+                </div>
+              </div>
+
+              {/* Step 3: File Input */}
+              <div className="flex flex-col gap-2 pt-1">
+                <label className="font-bold text-slate-800 text-xs uppercase tracking-wider">
+                  Select CSV or Excel (.xlsx / .xls) File
+                </label>
                 <input
                   type="file"
                   accept=".csv,.xlsx,.xls"
                   onChange={handleCsvUpload}
                   disabled={uploadingCsv}
-                  className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 w-full border border-slate-200 rounded-xl p-2"
+                  className="file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 w-full border border-slate-200 rounded-2xl p-2 cursor-pointer text-xs"
                 />
-                {uploadingCsv && <p className="text-xs text-brand-600 font-semibold mt-2 animate-pulse">Processing file, please wait...</p>}
+                {uploadingCsv && (
+                  <div className="p-3 bg-brand-50 border border-brand-100 rounded-xl flex items-center gap-2.5 mt-2">
+                    <div className="w-4 h-4 border-2 border-brand-300 border-t-brand-700 rounded-full animate-spin"></div>
+                    <p className="text-xs text-brand-700 font-bold">Processing spreadsheet &amp; updating catalog... please wait.</p>
+                  </div>
+                )}
               </div>
 
-              <div className="pt-4 flex justify-end gap-3">
-                <button type="button" onClick={() => setIsCsvModalOpen(false)} className="px-5 py-2 text-slate-600 font-bold hover:bg-slate-100 rounded-xl transition-colors">
+              {/* Modal Footer */}
+              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2.5">
+                <button 
+                  type="button" 
+                  onClick={() => setIsCsvModalOpen(false)} 
+                  disabled={uploadingCsv}
+                  className="px-5 py-2.5 text-slate-600 font-bold hover:bg-slate-100 rounded-xl transition-colors text-xs"
+                >
                   Close
                 </button>
               </div>
+
             </div>
           </div>
         </div>

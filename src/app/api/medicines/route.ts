@@ -135,10 +135,14 @@ export async function GET(req: NextRequest) {
     let order: any[] = [['id', 'DESC']];
     if (sortBy) {
       switch (sortBy) {
+        case 'newest': order = [['id', 'DESC']]; break;
+        case 'oldest': order = [['id', 'ASC']]; break;
         case 'priceAsc': order = [['price', 'ASC']]; break;
         case 'priceDesc': order = [['price', 'DESC']]; break;
         case 'nameAsc': order = [['name', 'ASC']]; break;
         case 'nameDesc': order = [['name', 'DESC']]; break;
+        case 'stockAsc': order = [['stock', 'ASC']]; break;
+        case 'stockDesc': order = [['stock', 'DESC']]; break;
       }
     }
 

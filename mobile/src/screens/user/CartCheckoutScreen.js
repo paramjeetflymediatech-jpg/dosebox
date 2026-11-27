@@ -152,6 +152,7 @@ export default function CartCheckoutScreen({ navigation }) {
   const [paymentMethod, setPaymentMethod] = useState('PhonePe');
   const [currentStep, setCurrentStep] = useState(1);
   const [currentTokens, setCurrentTokens] = useState(0);
+  const [deliveryPhone, setDeliveryPhone] = useState('');
   const [useDoseboxTokens, setUseDoseboxTokens] = useState(false);
   const [pointsInput, setPointsInput] = useState('');
   const [categories, setCategories] = useState([]);
@@ -175,9 +176,18 @@ export default function CartCheckoutScreen({ navigation }) {
         try {
           const u = JSON.parse(str);
           setCurrentTokens(u.doseboxTokens || 0);
+          if (u.phone) {
+            setDeliveryPhone(String(u.phone).replace(/\D/g, '').slice(-10));
+          }
         } catch (e) {}
       }
     });
+
+    api.get('/account/profile').then(res => {
+      if (res.data?.success && res.data.data?.phone) {
+        setDeliveryPhone(String(res.data.data.phone).replace(/\D/g, '').slice(-10));
+      }
+    }).catch(() => {});
 
     let isMounted = true;
     const fetchCats = async () => {
@@ -484,6 +494,17 @@ export default function CartCheckoutScreen({ navigation }) {
       return;
     }
 
+    const cleanPhone = String(deliveryPhone || '').replace(/[\s\-+]/g, '').replace(/^91/, '').slice(-10);
+    if (!cleanPhone || !/^[6-9]\d{9}$/.test(cleanPhone)) {
+      setCurrentStep(4);
+      AlertService.show({
+        type: 'error',
+        title: 'Phone Number Required',
+        message: 'Please provide a valid 10-digit Indian mobile number for delivery updates before placing your order.'
+      });
+      return;
+    }
+
     setIsPlacingOrder(true);
 
     try {
@@ -496,6 +517,7 @@ export default function CartCheckoutScreen({ navigation }) {
       const body = {
         items: mappedItems,
         shippingAddress: selectedAddress,
+        phone: cleanPhone,
         paymentMethod: paymentMethod === 'COD' ? 'Cash on Delivery' : 'PhonePe',
         prescriptionId: attachedPrescriptionId || null,
         couponCode: appliedPromo || undefined,
@@ -1903,6 +1925,31 @@ export default function CartCheckoutScreen({ navigation }) {
                       {selectedAddress
                         ? `${selectedAddress.id !== 'current_loc' && selectedAddress.title ? `${selectedAddress.title} — ` : ''}${selectedAddress.street}${selectedAddress.city ? `, ${selectedAddress.city}` : ''}${selectedAddress.zipCode ? ` ${selectedAddress.zipCode}` : ''}`
                         : 'No address selected.'}
+                    </Text>
+                  </View>
+
+                  {/* Delivery Contact Phone */}
+                  <View style={styles.recapCard}>
+                    <View style={styles.recapHeader}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: rs(6) }}>
+                        <Ionicons name="call" size={rs(15)} color={C.primary} />
+                        <Text style={styles.recapTitle}>Delivery Contact Mobile *</Text>
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 12, marginTop: 8 }}>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#64748B', marginRight: 6 }}>+91</Text>
+                      <TextInput
+                        style={{ flex: 1, height: 42, fontSize: 14, color: '#1E293B', fontWeight: '600' }}
+                        value={deliveryPhone}
+                        onChangeText={(t) => setDeliveryPhone(t.replace(/\D/g, '').slice(0, 10))}
+                        placeholder="Enter 10-digit mobile number"
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="phone-pad"
+                        maxLength={10}
+                      />
+                    </View>
+                    <Text style={{ fontSize: 11, color: '#64748B', marginTop: 5 }}>
+                      Required for courier delivery updates and live SMS tracking.
                     </Text>
                   </View>
 

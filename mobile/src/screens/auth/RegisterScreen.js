@@ -292,9 +292,14 @@ export default function RegisterScreen({ navigation }) {
       hasError = true;
     }
 
-    if (phone.trim() && phone.trim().length < 10) {
-      setPhoneError('Invalid phone number');
-      if (!hasError) AlertService.show({ type: 'error', title: 'Invalid Phone', message: 'Invalid phone number.' });
+    const cleanPhone = phone.trim().replace(/[\s\-+]/g, '').replace(/^91/, '');
+    if (!phone.trim()) {
+      setPhoneError('Phone number is required');
+      if (!hasError) AlertService.show({ type: 'error', title: 'Invalid Phone', message: 'Phone number is required.' });
+      hasError = true;
+    } else if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      setPhoneError('Enter a valid 10-digit Indian mobile number');
+      if (!hasError) AlertService.show({ type: 'error', title: 'Invalid Phone', message: 'Enter a valid 10-digit Indian mobile number.' });
       hasError = true;
     }
 
@@ -318,7 +323,7 @@ export default function RegisterScreen({ navigation }) {
         name,
         email: email.trim(),
         password,
-        phone: phone.trim()
+        phone: cleanPhone
       });
 
       if (!registerResponse.data.success) {
@@ -474,14 +479,15 @@ export default function RegisterScreen({ navigation }) {
 
             {/* PHONE NUMBER */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Phone Number</Text>
+              <Text style={styles.label}>Phone Number <Text style={{ color: '#ef4444' }}>*</Text></Text>
               <TextInput
                 style={[styles.input, phoneError && styles.inputError]}
-                placeholder="+91 9876543210"
+                placeholder="10-digit mobile number"
                 placeholderTextColor="#9ca3af"
                 keyboardType="phone-pad"
+                maxLength={10}
                 value={phone}
-                onChangeText={(t) => { setPhone(t); setPhoneError(''); }}
+                onChangeText={(t) => { setPhone(t.replace(/\D/g, '').slice(0, 10)); setPhoneError(''); }}
               />
               {phoneError ? <Text style={styles.errorText}>{phoneError}</Text> : null}
             </View>
