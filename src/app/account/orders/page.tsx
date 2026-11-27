@@ -203,7 +203,7 @@ export default function OrdersPage() {
     setOrderToCancel(order);
     setIsClaimMode(isClaim);
     setCancelReason('');
-    setRefundMethod('bank');
+    setRefundMethod('tokens');
     setCancelModalOpen(true);
   };
 
@@ -728,51 +728,37 @@ export default function OrdersPage() {
               )}
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-3">Select Refund Method</label>
+                <label className="block text-sm font-bold text-slate-700 mb-3">Refund Method</label>
 
                 <div className="space-y-3">
-                  {orderToCancel.paymentMethod !== 'COD' ? (
-                    <label className={`flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${refundMethod === 'bank' ? 'border-brand-500 bg-brand-50' : 'border-slate-100 hover:border-slate-200'}`}>
-                      <input type="radio" name="refundMethod" value="bank" checked={refundMethod === 'bank'} onChange={() => setRefundMethod('bank')} className="mt-1" />
-                      <div>
-                        <span className="block font-bold text-slate-900">Original Payment Method</span>
-                        <span className="block text-xs text-slate-500 mt-0.5">Amount (₹{formatCurrency(Number(orderToCancel.finalAmount))}) will be refunded back to your source account/card/UPI within 5-7 business days.</span>
-                      </div>
-                    </label>
-                  ) : (
-                    <label className={`flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${refundMethod === 'bank' ? 'border-brand-500 bg-brand-50' : 'border-slate-100 hover:border-slate-200'}`}>
-                      <input type="radio" name="refundMethod" value="bank" checked={refundMethod === 'bank'} onChange={() => setRefundMethod('bank')} className="mt-1" />
-                      <div>
-                        <span className="block font-bold text-slate-900">Standard Cancel (No Refund Needed)</span>
-                        <span className="block text-xs text-slate-500 mt-0.5">Since this is a Cash on Delivery order, no payment was collected and no money needs to be refunded.</span>
-                      </div>
-                    </label>
-                  )}
-
-                  {/* DoseBox Tokens option */}
-                  <label className={`relative flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${refundMethod === 'tokens' ? 'border-amber-500 bg-amber-50' : 'border-slate-100 hover:border-slate-200'}`}>
-                    <input type="radio" name="refundMethod" value="tokens" checked={refundMethod === 'tokens'} onChange={() => setRefundMethod('tokens')} className="mt-1" />
+                  <label className="relative flex items-start gap-3 p-4 rounded-xl border-2 border-amber-500 bg-amber-50 cursor-pointer transition-all">
+                    <input
+                      type="radio"
+                      name="refundMethod"
+                      value="tokens"
+                      checked={true}
+                      readOnly
+                      className="mt-1 accent-amber-600"
+                    />
                     <div>
                       <span className="block font-bold text-amber-900 flex items-center gap-2">
                         DoseBox Tokens
-                        <span className="bg-amber-100 text-amber-700 text-[10px] px-2 py-0.5 rounded-full">+ Bonus!</span>
+                        <span className="bg-amber-200/80 text-amber-800 text-[10px] font-extrabold px-2 py-0.5 rounded-full">+ Bonus!</span>
                       </span>
-                      <span className="block text-xs text-amber-700/80 mt-0.5">
+                      <span className="block text-xs text-amber-800/90 mt-1 leading-relaxed">
                         {orderToCancel.paymentMethod === 'COD' ? (
                           !isClaimMode && tokenRefundCount >= 2 ? (
                             `0 tokens (lifetime limit of 2 bonus cancellation gestures reached).`
                           ) : (
-                            `Get ${Number(orderToCancel.finalAmount) < 500 ? '50' : '100'} Bonus Tokens instantly as an apology.`
+                            `Get ${Number(orderToCancel.finalAmount) < 500 ? '50' : '100'} Bonus Tokens credited instantly to your account as an apology.`
                           )
                         ) : (
-                          `Get ₹${formatCurrency(Number(orderToCancel.finalAmount))} + ${Number(orderToCancel.finalAmount) < 500 ? '50' : '100'} Bonus Tokens instantly.`
+                          `Get ₹${formatCurrency(Number(orderToCancel.finalAmount))} equivalent in DoseBox Tokens + ${Number(orderToCancel.finalAmount) < 500 ? '50' : '100'} Bonus Tokens credited instantly.`
                         )}
                       </span>
-                      {!isClaimMode && (
-                        <span className="block text-[10px] font-bold text-rose-500 mt-2 bg-rose-50 py-1 px-2 rounded w-fit">
-                          * Note: Bonus tokens are available up to twice per account for self-cancellations.
-                        </span>
-                      )}
+                      <span className="block text-[11px] text-slate-500 mt-2 font-medium">
+                        * Note: In accordance with our store policy, order refunds are issued exclusively as DoseBox Tokens for your next purchase.
+                      </span>
                     </div>
                   </label>
                 </div>
