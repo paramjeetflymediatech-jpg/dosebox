@@ -329,7 +329,7 @@ async function answerOrder(
         if (!eta) response = copy[language].noEta;
         else {
           const date = orderDate(eta, language).split(', ').slice(0, 2).join(', ');
-          response = language === 'hi' ? `ऑर्डर OD-${order.id} की अनुमानित डिलीवरी ${date} है। यह कूरियर का मौजूदा अनुमान है।` : language === 'hinglish' ? `Order OD-${order.id ki estimated delivery ${date} hai. Yeh courier ka current estimate hai.` : `The courier currently estimates delivery for order OD-${order.id} on ${date}.`;
+          response = language === 'hi' ? `ऑर्डर OD-${order.id} की अनुमानित डिलीवरी ${date} है। यह कूरियर का मौजूदा अनुमान है।` : language === 'hinglish' ? `Order OD-${order.id} ki estimated delivery ${date} hai. Yeh courier ka current estimate hai.` : `The courier currently estimates delivery for order OD-${order.id} on ${date}.`;
         }
       } else {
         response = language === 'hi'
