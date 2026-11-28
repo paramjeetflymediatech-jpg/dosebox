@@ -26,7 +26,7 @@ export default function Chatbot() {
       id: '1',
       sender: 'bot',
       type: 'text',
-      text: "👋 Hi! I'm DoseBot. I can help with your Dosebox orders, delivery, prescriptions, invoices, payments, and medicine searches."
+      text: "👋 Hi there! I'm DoseBot, your personal health & pharmacy assistant. How are you doing today? Feel free to chat with me in English, Hindi, or Hinglish!"
     }
   ]);
   const [input, setInput] = useState('');

@@ -5,6 +5,7 @@ import { Op } from 'sequelize';
 import { Medicine, Order, OrderItem, Prescription } from '../../../models';
 import { authenticateJWT } from '../../../middleware/auth';
 import { getLogisticsProvider } from '../../../lib/logistics';
+import { processAdaptiveBotQuery } from '../../../lib/botBrain';
 
 type Language = 'en' | 'hi' | 'hinglish';
 type Intent = 'greeting' | 'thanks' | 'goodbye' | 'about' | 'howToOrder' | 'deliveryInfo' | 'prescriptionInfo' | 'paymentInfo' | 'returns' | 'contact' | 'order' | 'prescriptionStatus' | 'medicineSearch' | 'unrelated';
@@ -390,66 +391,35 @@ export async function POST(req: NextRequest) {
     if (!message) return NextResponse.json({ success: false, message: 'Please enter a message.' }, { status: 400 });
     if (message.length > 1000) return NextResponse.json({ success: false, message: 'Please keep your message under 1,000 characters.' }, { status: 400 });
 
-    const language = detectLanguage(message, body.language);
-    const normalized = normalizeMessage(message);
-    let intent = classifyIntent(message, normalized);
     const contextOrderId = Number.isSafeInteger(Number(body.contextOrderId)) && Number(body.contextOrderId) > 0 ? Number(body.contextOrderId) : null;
-    const contextualOrderDetail = /\b(status|when|quantity|price|cost|mrp|discount|saved|packed|packaging|cold.?chain|confirm|pharmacy|courier|handover|tracking|eta|delivery date|invoice|bill|gst|tax|delayed|delay)\b/i.test(normalized) || /कब|कितनी|कीमत|दाम|एमआरपी|छूट|पैक|कोल्ड.?चेन|फार्मेसी|कूरियर|ट्रैक|स्टेटस|डिलीवरी|इनवॉइस|बिल|जीएसटी|देरी/.test(normalized);
-    if (contextOrderId && contextualOrderDetail && (intent === 'medicineSearch' || intent === 'unrelated')) intent = 'order';
     let userId: number | undefined;
 
     if (req.headers.has('authorization')) {
       const authenticated = await authenticateJWT(req);
-      if (authenticated instanceof NextResponse) {
-        return NextResponse.json({ success: false, message: copy[language].signIn, code: 'AUTH_REQUIRED' }, { status: 401 });
+      if (!(authenticated instanceof NextResponse)) {
+        userId = authenticated.id;
       }
-      userId = authenticated.id;
     }
 
-    if (intent === 'order') {
-      const answer = await answerOrder(message, language, userId, contextOrderId);
-      return NextResponse.json({ success: true, data: { type: 'text', message: answer.message, action: answer.action, contextOrderId: answer.contextOrderId, language } });
-    }
-
-    if (intent === 'prescriptionStatus') {
-      const answer = await answerPrescription(language, userId);
-      return NextResponse.json({ success: true, data: { type: 'text', ...answer, language } });
-    }
-
-    if (intent !== 'medicineSearch' && intent !== 'unrelated') {
-      return NextResponse.json({ success: true, data: { type: 'text', message: copy[language][intent], language } });
-    }
-
-    // A clear off-topic question should not be treated as a medicine search.
-    const offTopic = /\b(date with me|go on a date|weather|football|cricket score|politics|write.*poem|tell me a joke|who won|capital of|dating|girlfriend|boyfriend)\b/i.test(normalized) || /\b(date|weather|politics|football|cricket)\b/i.test(normalized) || /डेट|मौसम|क्रिकेट|फुटबॉल|राजनीति|कविता|चुटकुला/.test(normalized);
-    if (offTopic) return NextResponse.json({ success: true, data: { type: 'text', message: copy[language].unrelated, language } });
-
-    const terms = normalized
-      .replace(/\b(find|search|help|assist|medicine|medication|tablet|capsule|prices?|cost|available|dosebox|please|show|me|for|mujhe|dawa|dawai|chahiye|hai|kya|do|you|have|can|could|would|i|tell|get|what|which|if|is|the|of|a|an|need|want|am|are|does|did|how|much|many|looking|to|buy|sell|selling|in|stock|give|suggest|recommend)\b/gi, ' ')
-      .replace(/मुझे|चाहिए|दवा|दवाई|है|क्या|कीमत|खोजो|दिखाओ|बताइए|बताओ/g, ' ')
-      .replace(/[?!,;:.]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (!terms) return NextResponse.json({ success: true, data: { type: 'text', message: copy[language].unrelated, language } });
-
-    const medicines = await Medicine.findAll({
-      where: {
-        isActive: true,
-        [Op.or]: [
-          { name: { [Op.like]: `%${terms}%` } },
-          { genericName: { [Op.like]: `%${terms}%` } },
-          { composition: { [Op.like]: `%${terms}%` } },
-        ],
-      },
-      limit: 3,
+    // Process using adaptive interaction analysis & language mirroring
+    const botResult = await processAdaptiveBotQuery({
+      query: message,
+      userId,
+      contextOrderId,
+      platform: 'web'
     });
 
-    if (medicines.length > 0) {
-      const medicineMessage = language === 'hi' ? `आपके अनुरोध से मेल खाने वाली ${medicines.length} दवा मिली।` : language === 'hinglish' ? `Aapki request se match karti ${medicines.length} medicine mili.` : `I found ${medicines.length} medicine${medicines.length === 1 ? '' : 's'} matching your request.`;
-      return NextResponse.json({ success: true, data: { type: 'medicine', message: medicineMessage, medicines, language } });
-    }
-
-    return NextResponse.json({ success: true, data: { type: 'text', message: copy[language].unrelated, language } });
+    return NextResponse.json({
+      success: true,
+      data: {
+        type: botResult.type,
+        message: botResult.reply,
+        medicines: botResult.medicines,
+        action: botResult.action,
+        contextOrderId: botResult.contextOrderId,
+        language: botResult.language
+      }
+    });
   } catch (error) {
     console.error('Chatbot API Error:', error);
     return NextResponse.json({ success: false, message: 'The support assistant is temporarily unavailable.' }, { status: 500 });
