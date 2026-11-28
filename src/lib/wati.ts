@@ -1,0 +1,299 @@
+/**
+ * DoseBox WATI WhatsApp Service (v3 REST API)
+ * Handles dispatching direct order details, payment confirmations,
+ * status updates, and auto-replying to customer inquiries.
+ */
+
+const WATI_BASE_URL = (process.env.WATI_BASE_URL || 'https://live-mt-server.wati.io/api/ext/v3').replace(/\/+$/, '');
+const WATI_API_KEY = process.env.WATI_API_KEY;
+export const WATI_ADMIN_PHONE = process.env.WATI_ADMIN_PHONE || '919877817314';
+const WATI_ORDER_TEMPLATE_NAME = process.env.WATI_ORDER_TEMPLATE_NAME || '';
+
+/**
+ * Standardize phone number for WhatsApp / WATI (e.g. 919877817314)
+ */
+export function formatWhatsAppPhone(phone: string | number | undefined | null): string {
+  if (!phone) return '';
+  let clean = String(phone).replace(/[\s\-+()]/g, '').trim();
+  // If 10-digit Indian number without country code, prepend 91
+  if (/^[6-9]\d{9}$/.test(clean)) {
+    clean = `91${clean}`;
+  }
+  return clean;
+}
+
+/**
+ * Send a session / direct text message via WATI v3 API
+ */
+export async function sendWatiTextMessage(phone: string, text: string): Promise<{ success: boolean; data?: any; error?: string }> {
+  if (!WATI_API_KEY) {
+    console.warn('[WATI WhatsApp] WATI_API_KEY is not defined in environment variables.');
+    return { success: false, error: 'WATI_API_KEY missing' };
+  }
+
+  const targetPhone = formatWhatsAppPhone(phone);
+  if (!targetPhone) {
+    return { success: false, error: 'Invalid recipient phone number' };
+  }
+
+  const endpoint = `${WATI_BASE_URL}/conversations/messages/text`;
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${WATI_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        target: targetPhone,
+        text: text,
+        is_bot: true
+      })
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      console.error(`[WATI Text Error] Failed to send to ${targetPhone} (${res.status}):`, data);
+      return { success: false, error: data?.message || `HTTP ${res.status}`, data };
+    }
+
+    console.log(`[WATI WhatsApp] Text message sent successfully to ${targetPhone}`);
+    return { success: true, data };
+  } catch (err: any) {
+    console.error(`[WATI Network Error] Exception while sending to ${targetPhone}:`, err.message);
+    return { success: false, error: err.message };
+  }
+}
+
+/**
+ * Send an approved WhatsApp template message via WATI v3 API
+ */
+export async function sendWatiTemplateMessage({
+  phone,
+  templateName,
+  broadcastName,
+  parameters
+}: {
+  phone: string;
+  templateName: string;
+  broadcastName?: string;
+  parameters: Array<{ name: string; value: string }>;
+}): Promise<{ success: boolean; data?: any; error?: string }> {
+  if (!WATI_API_KEY) {
+    console.warn('[WATI WhatsApp] WATI_API_KEY is not defined in environment variables.');
+    return { success: false, error: 'WATI_API_KEY missing' };
+  }
+
+  const targetPhone = formatWhatsAppPhone(phone);
+  if (!targetPhone) {
+    return { success: false, error: 'Invalid recipient phone number' };
+  }
+
+  const endpoint = `${WATI_BASE_URL}/messageTemplates/send`;
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${WATI_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        template_name: templateName,
+        broadcast_name: broadcastName || `dosebox_broadcast_${Date.now()}`,
+        recipients: [
+          {
+            phone_number: targetPhone,
+            custom_params: parameters
+          }
+        ]
+      })
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      console.error(`[WATI Template Error] Failed to send template ${templateName} to ${targetPhone}:`, data);
+      return { success: false, error: data?.message || `HTTP ${res.status}`, data };
+    }
+
+    console.log(`[WATI WhatsApp] Template ${templateName} sent successfully to ${targetPhone}`);
+    return { success: true, data };
+  } catch (err: any) {
+    console.error(`[WATI Network Error] Template exception for ${targetPhone}:`, err.message);
+    return { success: false, error: err.message };
+  }
+}
+
+export interface WatiOrderDetails {
+  orderId: string | number;
+  customerName: string;
+  phone: string;
+  address?: {
+    street?: string;
+    city?: string;
+    state?: string;
+    zipCode?: string;
+  } | null;
+  items: Array<{
+    medicine?: { name?: string };
+    name?: string;
+    quantity: number;
+    billingPrice?: number;
+    price?: number;
+  }>;
+  totalAmount: number | string;
+  paymentMethod: string;
+  paymentStatus: string;
+  requiresPrescription?: boolean;
+  prescriptionUrl?: string | null;
+}
+
+/**
+ * Sends complete order details directly to Admin / Pharmacy Desk on WhatsApp
+ */
+export async function sendWatiOrderAlertToAdmin(details: WatiOrderDetails): Promise<boolean> {
+  const adminPhone = WATI_ADMIN_PHONE;
+  if (!adminPhone) {
+    console.warn('[WATI WhatsApp] No WATI_ADMIN_PHONE defined to receive order alert.');
+    return false;
+  }
+
+  const itemsList = details.items.map((item, idx) => {
+    const name = item.medicine?.name || item.name || 'Medicine';
+    const price = item.billingPrice || item.price || 0;
+    return `${idx + 1}. *${name}* x ${item.quantity} (₹${price})`;
+  }).join('\n');
+
+  const addr = details.address
+    ? `${details.address.street || ''}, ${details.address.city || ''}, ${details.address.state || ''} - ${details.address.zipCode || ''}`.replace(/^, |, $/g, '')
+    : 'Not provided';
+
+  const adminMessage = `🚨 *NEW DOSEBOX ORDER: #OD-${details.orderId}*
+━━━━━━━━━━━━━━━━━━━━
+👤 *Customer:* ${details.customerName}
+📞 *Mobile:* ${details.phone}
+📍 *Delivery Address:*
+${addr}
+
+💊 *Ordered Medicines:*
+${itemsList}
+
+━━━━━━━━━━━━━━━━━━━━
+💰 *Bill Total:* ₹${details.totalAmount}
+💳 *Payment Mode:* ${details.paymentMethod} (*${details.paymentStatus}*)
+📋 *Prescription:* ${details.requiresPrescription ? '⚠️ YES (Verification Required)' : 'No'}
+🔗 *Admin Panel:* https://dosebox.in/dashboard/admin/orders
+━━━━━━━━━━━━━━━━━━━━`;
+
+  const res = await sendWatiTextMessage(adminPhone, adminMessage);
+  return res.success;
+}
+
+/**
+ * Sends order confirmation message directly to Customer on WhatsApp
+ */
+export async function sendWatiOrderConfirmationToCustomer(details: WatiOrderDetails): Promise<boolean> {
+  const customerPhone = formatWhatsAppPhone(details.phone);
+  if (!customerPhone) return false;
+
+  // If client has configured an approved WATI template, prioritize it
+  if (WATI_ORDER_TEMPLATE_NAME) {
+    const templateRes = await sendWatiTemplateMessage({
+      phone: customerPhone,
+      templateName: WATI_ORDER_TEMPLATE_NAME,
+      broadcastName: `order_od_${details.orderId}`,
+      parameters: [
+        { name: 'name', value: details.customerName || 'Valued Customer' },
+        { name: 'order_id', value: `OD-${details.orderId}` },
+        { name: 'amount', value: `₹${details.totalAmount}` },
+        { name: 'tracking_url', value: 'https://dosebox.in/account/orders' }
+      ]
+    });
+
+    if (templateRes.success) return true;
+    console.warn(`[WATI WhatsApp] Template send failed or not yet active. Falling back to session text message.`);
+  }
+
+  // Fallback to rich session text message
+  const customerMessage = `Hi ${details.customerName || 'Valued Customer'}! 🌿
+
+Thank you for choosing *DoseBox*! Your order *#OD-${details.orderId}* for *₹${details.totalAmount}* has been received.
+
+📦 *Status:* Confirmed & being processed by our licensed pharmacy team.
+💳 *Payment:* ${details.paymentMethod} (${details.paymentStatus})
+
+You can track your live order updates or download your invoice here:
+👉 https://dosebox.in/account/orders
+
+Need help with this order? Just reply to this WhatsApp message!`;
+
+  const res = await sendWatiTextMessage(customerPhone, customerMessage);
+  return res.success;
+}
+
+/**
+ * Sends status update alert to customer on WhatsApp (Packed, Dispatched, Delivered)
+ */
+export async function sendWatiOrderStatusUpdate({
+  phone,
+  customerName,
+  orderId,
+  status,
+  courierName,
+  trackingId
+}: {
+  phone: string;
+  customerName: string;
+  orderId: string | number;
+  status: string;
+  courierName?: string;
+  trackingId?: string;
+}): Promise<boolean> {
+  const targetPhone = formatWhatsAppPhone(phone);
+  if (!targetPhone) return false;
+
+  let emoji = '📦';
+  let statusDetail = `Your order status is now: *${status}*.`;
+
+  switch (status) {
+    case 'Confirmed':
+      emoji = '✅';
+      statusDetail = 'Your order is confirmed and sent to our pharmacists for packing.';
+      break;
+    case 'Packed':
+      emoji = '📦';
+      statusDetail = 'Your medicines are securely packed with temperature-monitored packaging.';
+      break;
+    case 'Shipped':
+    case 'Dispatched':
+      emoji = '🚚';
+      statusDetail = `Your package is on its way${courierName ? ` via *${courierName}*` : ''}${trackingId ? ` (Tracking AWB: *${trackingId}*)` : ''}.`;
+      break;
+    case 'Out For Delivery':
+      emoji = '🛵';
+      statusDetail = 'Your delivery executive is out for delivery today. Please keep your phone reachable!';
+      break;
+    case 'Delivered':
+      emoji = '🎉';
+      statusDetail = 'Your order has been successfully delivered! Thank you for trusting DoseBox for your healthcare needs.';
+      break;
+    case 'Cancelled':
+      emoji = '❌';
+      statusDetail = 'Your order has been cancelled. Please visit your DoseBox account for details and refund options.';
+      break;
+  }
+
+  const message = `${emoji} *DoseBox Order Update (#OD-${orderId})*
+
+Dear ${customerName || 'Customer'},
+${statusDetail}
+
+Track your order anytime:
+👉 https://dosebox.in/account/orders`;
+
+  const res = await sendWatiTextMessage(targetPhone, message);
+  return res.success;
+}

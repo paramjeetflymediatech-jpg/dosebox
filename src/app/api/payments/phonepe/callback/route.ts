@@ -1,7 +1,8 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { Order, Prescription } from '../../../../../models';
+import { Order, Prescription, User } from '../../../../../models';
+import { sendWatiTextMessage } from '../../../../../lib/wati';
 
 const PHONEPE_CLIENT_SECRET = process.env.PHONEPE_CLIENT_SECRET || '099eb0cd-02cf-4e2a-8aca-3e6c6aff0399';
 const PHONEPE_SALT_INDEX = process.env.PHONEPE_SALT_INDEX || '1';
@@ -51,6 +52,15 @@ export async function POST(req: NextRequest) {
         paymentStatus: 'Paid',
         trackingTimeline: JSON.stringify(timeline)
       });
+
+      // Notify customer via WATI WhatsApp
+      const user = await User.findByPk(order.userId);
+      if (user?.phone) {
+        sendWatiTextMessage(
+          user.phone,
+          `✅ *Payment Received for DoseBox Order #OD-${order.id}*\n\nHi ${user.name || 'Customer'},\nYour payment of ₹${order.finalAmount || order.totalAmount} was successful (Ref: ${transactionId}).\nOur licensed pharmacy desk is preparing your order!`
+        ).catch(err => console.error('[WATI Payment Notification Error]:', err));
+      }
     } else {
       await order.update({
         status: 'Payment Pending',

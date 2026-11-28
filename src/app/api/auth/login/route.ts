@@ -187,7 +187,7 @@ export async function POST(req: NextRequest) {
     // Track user FCM Token directly on User model
     if (body.push_token && typeof body.push_token === 'string' && body.push_token.trim()) {
       user.fcmToken = body.push_token.trim();
-      await user.save().catch(e => console.error('Error saving user fcmToken:', e));
+      await user.save().catch((e: any) => console.error('Error saving user fcmToken:', e));
     }
 
     // Track mobile auth device

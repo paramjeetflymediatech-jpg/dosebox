@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateJWT, authorizeRoles } from '../../../middleware/auth';
 import { Order, OrderItem, Medicine, Coupon, Address, User, Notification, Prescription, Supplier, DoseboxTokenTransaction } from '../../../models';
 import { sendPushToUser, sendPushToAdmins } from '../../../lib/push';
+import { sendWatiOrderAlertToAdmin, sendWatiOrderConfirmationToCustomer } from '../../../lib/wati';
 
 export async function POST(req: NextRequest) {
   try {
@@ -259,6 +260,29 @@ export async function POST(req: NextRequest) {
       `Order #OD-${order.id} placed by ${customerName} for ₹${order.finalAmount || order.totalAmount}.`,
       { orderId: String(order.id), status: String(order.status), type: 'new_order_admin' }
     ).catch(e => console.error('[Order Push] Failed to notify admins:', e));
+
+    // 3. Dispatch WhatsApp Notifications via WATI (Admin Desk & Customer)
+    const orderDetailsForWati = {
+      orderId: order.id,
+      customerName,
+      phone: cleanPhone,
+      address,
+      items: checkedItems,
+      totalAmount: order.finalAmount || order.totalAmount,
+      paymentMethod,
+      paymentStatus: order.paymentStatus,
+      requiresPrescription
+    };
+
+    // Send complete order details directly to Admin on WhatsApp
+    sendWatiOrderAlertToAdmin(orderDetailsForWati).catch(e =>
+      console.error('[WATI Order Alert] Failed to notify admin desk:', e)
+    );
+
+    // Send instant confirmation message to Customer on WhatsApp
+    sendWatiOrderConfirmationToCustomer(orderDetailsForWati).catch(e =>
+      console.error('[WATI Order Alert] Failed to notify customer:', e)
+    );
 
     return NextResponse.json({
       success: true,

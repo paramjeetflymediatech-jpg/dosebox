@@ -6,6 +6,7 @@ import { sendOrderStatusEmail, sendOrderCancelledEmail } from '../../../../lib/e
 import { initiatePhonePeRefund } from '../../payments/phonepe/refund/route';
 import { getLogisticsProvider } from '../../../../lib/logistics';
 import { sendPushNotification, sendPushToUser } from '../../../../lib/push';
+import { sendWatiOrderStatusUpdate } from '../../../../lib/wati';
 
 export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   try {
@@ -190,6 +191,18 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
             type: 'order_status_update'
           }
         ).catch(e => console.error('[Order Update Push] Failed to notify user:', e));
+
+        // Send WhatsApp status notification via WATI
+        if (status && user.phone) {
+          sendWatiOrderStatusUpdate({
+            phone: user.phone,
+            customerName: user.name || 'Customer',
+            orderId: order.id,
+            status,
+            courierName: order.courierName,
+            trackingId: order.trackingId
+          }).catch(e => console.error('[WATI Status Update] Failed to notify customer:', e));
+        }
       }
     }
 
