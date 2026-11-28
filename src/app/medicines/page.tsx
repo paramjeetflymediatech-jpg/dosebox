@@ -237,7 +237,7 @@ function MedicinesCatalogContent() {
               </h2>
               <div className="flex items-center gap-2">
                 {/* Scroll buttons for smooth pagination */}
-                <div className="flex items-center gap-1">
+                {/* <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => scrollCategories('left')}
@@ -254,7 +254,7 @@ function MedicinesCatalogContent() {
                   >
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
-                </div>
+                </div> */}
                 <Link 
                   href="/condition" 
                   className="text-xs font-bold text-brand-600 hover:underline flex items-center gap-0.5"

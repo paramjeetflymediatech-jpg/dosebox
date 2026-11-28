@@ -1,11 +1,10 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { MessageSquare, X, Send, User, Bot, ShoppingCart, CheckCircle } from 'lucide-react';
+import { X, Send, User, Bot, ShoppingCart, CheckCircle } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
-import toast from 'react-hot-toast';
 import Link from 'next/link';
 import { showAddedToCart } from '@/lib/sweetalert';
 
@@ -15,7 +14,10 @@ interface Message {
   type: 'text' | 'medicine';
   text: string;
   medicines?: any[];
+  action?: { label: string; href: string };
 }
+
+type ChatLanguage = 'en' | 'hi' | 'hinglish';
 
 export default function Chatbot() {
   const [isOpen, setIsOpen] = useState(false);
@@ -24,12 +26,14 @@ export default function Chatbot() {
       id: '1',
       sender: 'bot',
       type: 'text',
-      text: "👋 Hi there! I'm the DoseBot Assistant. Enter the name of a medicine, and I'll help you find the best purchase option or recommend suitable alternatives if it's unavailable."
+      text: "👋 Hi! I'm DoseBot. I can help with your Dosebox orders, delivery, prescriptions, invoices, payments, and medicine searches."
     }
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [addedItems, setAddedItems] = useState<Record<string, boolean>>({});
+  const [conversationLanguage, setConversationLanguage] = useState<ChatLanguage | null>(null);
+  const [contextOrderId, setContextOrderId] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const { addToCart } = useCart();
@@ -52,6 +56,10 @@ export default function Chatbot() {
     return () => clearTimeout(timer);
   }, []);
 
+  useEffect(() => {
+    setContextOrderId(null);
+  }, [user?.id]);
+
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!input.trim()) return;
@@ -65,21 +73,35 @@ export default function Chatbot() {
     setIsLoading(true);
 
     try {
+      const accessToken = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
       const res = await fetch('/api/chatbot', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: userText })
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+        },
+        body: JSON.stringify({ query: userText, language: conversationLanguage, contextOrderId })
       });
 
       const data = await res.json();
 
       if (data.success && data.data) {
+        if (data.data.language) setConversationLanguage(data.data.language as ChatLanguage);
+        if (data.data.contextOrderId) setContextOrderId(Number(data.data.contextOrderId));
         setMessages(prev => [...prev, {
           id: (Date.now() + 1).toString(),
           sender: 'bot',
           type: data.data.type,
           text: data.data.message,
-          medicines: data.data.medicines
+          medicines: data.data.medicines,
+          action: data.data.action
+        } as Message]);
+      } else if (data.code === 'AUTH_REQUIRED' && data.message) {
+        setMessages(prev => [...prev, {
+          id: (Date.now() + 1).toString(),
+          sender: 'bot',
+          type: 'text',
+          text: data.message
         } as Message]);
       } else {
         throw new Error('Invalid response');
@@ -179,6 +201,17 @@ export default function Chatbot() {
                     {msg.text}
                   </div>
 
+                  {msg.action && (
+                    <Link
+                      href={msg.action.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center px-3 py-2 rounded-xl bg-brand-50 text-brand-700 border border-brand-200 text-xs font-bold hover:bg-brand-100 transition-colors"
+                    >
+                      {msg.action.label}
+                    </Link>
+                  )}
+
                   {/* Medicine Cards rendering */}
                   {msg.type === 'medicine' && msg.medicines && (
                     <div className="space-y-3 mt-2 w-full">
@@ -250,7 +283,7 @@ export default function Chatbot() {
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Type a medicine name..."
+                placeholder="Ask about an order, delivery or medicine..."
                 className="flex-1 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all text-sm font-medium text-slate-700"
                 disabled={isLoading}
               />
