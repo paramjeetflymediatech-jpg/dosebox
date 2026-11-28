@@ -673,28 +673,28 @@ export default function HomePage() {
 
             {/* Desktop Navigation Controls */}
             <div className="hidden md:flex items-center gap-2 flex-shrink-0">
-              <button
+              {/* <button
                 onClick={() => scrollCategories('left')}
                 className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors shadow-2xs cursor-pointer active:scale-95"
                 aria-label="Previous categories"
                 title="Previous"
               >
                 <ChevronLeft className="w-4 h-4" />
-              </button>
+              </button> */}
               <Link
                 href="/condition"
                 className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs sm:text-sm px-4 py-2 rounded-full transition-colors shadow-2xs whitespace-nowrap active:scale-95"
               >
                 View all
               </Link>
-              <button
+              {/* <button
                 onClick={() => scrollCategories('right')}
                 className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors shadow-2xs cursor-pointer active:scale-95"
                 aria-label="Next categories"
                 title="Next"
               >
                 <ChevronRight className="w-4 h-4" />
-              </button>
+              </button> */}
             </div>
           </div>
 
