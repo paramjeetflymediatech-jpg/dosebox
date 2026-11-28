@@ -71,7 +71,14 @@ export async function POST(req: NextRequest) {
       }
     `;
 
-    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash" });
+    const model = genAI.getGenerativeModel({
+      model: "gemini-3.5-flash",
+      generationConfig: {
+        responseMimeType: "application/json",
+        maxOutputTokens: 8192,
+        temperature: 0.2
+      }
+    });
     const result = await model.generateContent(prompt);
     let text = result.response.text();
 

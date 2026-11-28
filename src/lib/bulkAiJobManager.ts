@@ -83,6 +83,54 @@ function getFieldValue(row: any, possibleKeys: string[]): string {
 }
 
 /**
+ * Robust JSON parser and extractor for AI-generated medical sections
+ */
+function parseGeneratedSections(rawText: string): any[] {
+  let cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+
+  // 1. Try standard JSON.parse
+  try {
+    const parsed = JSON.parse(cleaned);
+    if (parsed.sections && Array.isArray(parsed.sections) && parsed.sections.length > 0) {
+      return parsed.sections;
+    }
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed;
+    }
+  } catch (err) {
+    // 2. Try sanitizing unescaped control characters/newlines inside string quotes
+    try {
+      const sanitized = cleaned.replace(/[\x00-\x1F\x7F]/g, (match) => {
+        if (match === '\n') return '\\n';
+        if (match === '\r') return '\\r';
+        if (match === '\t') return '\\t';
+        return '';
+      });
+      const parsed = JSON.parse(sanitized);
+      if (parsed.sections && Array.isArray(parsed.sections) && parsed.sections.length > 0) {
+        return parsed.sections;
+      }
+    } catch (e) {
+      // 3. Fallback: Regex extraction of individual valid section objects
+      const sections: Array<{ title: string; content: string }> = [];
+      const sectionRegex = /\{\s*"title"\s*:\s*"([^"]+)"\s*,\s*"content"\s*:\s*"((?:[^"\\]|\\.)*)"\s*\}/g;
+      let match;
+      while ((match = sectionRegex.exec(cleaned)) !== null) {
+        sections.push({
+          title: match[1],
+          content: match[2].replace(/\\"/g, '"').replace(/\\n/g, '\n')
+        });
+      }
+      if (sections.length > 0) {
+        return sections;
+      }
+    }
+  }
+
+  throw new Error('Could not parse valid sections from AI response');
+}
+
+/**
  * Call Gemini AI to generate standard 9 medical sections
  */
 async function generateMedicineSectionsAI(medicine: {
@@ -131,8 +179,9 @@ The JSON must perfectly match this structure exactly, providing only the "sectio
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: 0.3,
-            maxOutputTokens: 2000
+            responseMimeType: 'application/json',
+            maxOutputTokens: 8192,
+            temperature: 0.2
           }
         })
       });
@@ -140,8 +189,8 @@ The JSON must perfectly match this structure exactly, providing only the "sectio
       const data = await res.json();
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (rawText) {
-        const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-        return JSON.parse(cleaned);
+        const sections = parseGeneratedSections(rawText);
+        return { sections };
       }
     } catch (err: any) {
       console.warn(`[Bulk AI Worker] Model ${modelName} failed, trying next:`, err.message);
