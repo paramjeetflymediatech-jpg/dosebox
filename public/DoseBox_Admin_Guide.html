@@ -3,431 +3,635 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DoseBox Admin & Portal Guide</title>
+  <title>DoseBox™ — Master Administrator & Operations Manual</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
   <style>
+    html {
+      scroll-behavior: smooth;
+    }
     body {
       font-family: 'Plus Jakarta Sans', sans-serif;
       background-color: #f8fafc;
       color: #0f172a;
     }
+    code, pre {
+      font-family: 'JetBrains Mono', monospace;
+    }
     @media print {
-      body { background-color: white; }
+      body { background-color: white !important; font-size: 10.5pt; }
       .no-print { display: none !important; }
       .page-break { page-break-before: always; }
-      .print-shadow-none { box-shadow: none !important; border: 1px solid #e2e8f0; }
+      .print-shadow-none { box-shadow: none !important; border: 1px solid #e2e8f0 !important; }
     }
     .gradient-text {
-      background: linear-gradient(to right, #2563eb, #14b8a6);
+      background: linear-gradient(135deg, #10b981 0%, #0d9488 50%, #0284c7 100%);
       -webkit-background-clip: text;
       background-clip: text;
       -webkit-text-fill-color: transparent;
     }
   </style>
 </head>
-<body class="antialiased py-12 px-4 sm:px-8 max-w-5xl mx-auto">
-  
-  <div class="no-print mb-8 bg-blue-50 border border-blue-200 text-blue-800 p-4 rounded-xl flex items-center justify-between">
-    <p><strong>Tip:</strong> Press <kbd class="bg-white px-2 py-1 rounded shadow-sm">Ctrl + P</kbd> (or Cmd + P) and select <strong>"Save as PDF"</strong> to download this document.</p>
-    <button onclick="window.print()" class="bg-blue-600 text-white px-6 py-2 rounded-lg font-bold hover:bg-blue-700 transition">Download PDF</button>
+<body class="antialiased py-10 px-4 sm:px-8 max-w-5xl mx-auto text-slate-800">
+
+  <!-- Print & PDF Download Bar -->
+  <div class="no-print sticky top-4 z-50 mb-8 bg-emerald-950/95 backdrop-blur-md text-white p-4 rounded-2xl shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4 border border-emerald-700/80">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center font-bold text-emerald-300">
+        📄
+      </div>
+      <div>
+        <h4 class="font-bold text-sm sm:text-base">DoseBox Operations &amp; Admin Manual</h4>
+        <p class="text-xs text-emerald-200">Interactive Standard Operating Procedure (SOP) • Print or Save as PDF</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="window.print()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-5 py-2 rounded-xl text-xs sm:text-sm transition-all shadow-md flex items-center gap-1.5 cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+        Save as PDF / Print
+      </button>
+    </div>
   </div>
 
-  <header class="text-center mb-16">
-    <div class="inline-block mb-4 p-4 bg-white rounded-2xl shadow-sm border border-slate-100">
-      <img src="/Media.jpg" alt="DoseBox Logo" class="h-16 w-auto mx-auto rounded-xl object-contain" />
+  <!-- Document Header -->
+  <header class="text-center mb-12 bg-white p-8 sm:p-12 rounded-3xl border border-slate-200 shadow-sm print-shadow-none">
+    <div class="inline-block mb-4 p-3 bg-slate-50 rounded-2xl border border-slate-100">
+      <img src="/Media.jpg" alt="DoseBox Logo" class="h-14 w-auto mx-auto rounded-xl object-contain" />
     </div>
-    <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight mb-4 text-slate-900">DoseBox <span class="gradient-text">System Guide</span></h1>
-    <p class="text-lg text-slate-500 max-w-2xl mx-auto">A comprehensive overview of the Admin Control Panel, Medico, and Leadership portals, including secure access credentials.</p>
+    <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight mb-3 text-slate-900">
+      DoseBox™ <span class="gradient-text">Administrator &amp; Operations Manual</span>
+    </h1>
+    <p class="text-base sm:text-lg text-slate-500 max-w-3xl mx-auto leading-relaxed">
+      A complete, step-by-step operational manual for managing medicines, pricing, bulk imports, categories, orders, prescriptions, cancellations, refunds, marketing, customer support, and user roles.
+    </p>
+    <div class="mt-6 flex flex-wrap items-center justify-center gap-3 text-xs font-semibold text-slate-500">
+      <span class="bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">Version 2.0 (November 2026)</span>
+      <span class="bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-full border border-emerald-200 font-bold">● Active Production System</span>
+    </div>
   </header>
 
-  <!-- Login Credentials Section -->
-  <section class="mb-16">
-    <h2 class="text-2xl font-bold mb-6 flex items-center gap-3"><span class="bg-slate-900 text-white w-8 h-8 flex items-center justify-center rounded-lg text-sm">1</span> System Access Credentials</h2>
+  <!-- Quick Navigation TOC (Screen only) -->
+  <nav class="no-print mb-12 bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm">
+    <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+      <h3 class="font-extrabold text-sm uppercase tracking-wider text-slate-500 flex items-center gap-2">
+        <span>📑</span> Quick Table of Contents
+      </h3>
+      <span class="text-xs text-slate-400 font-medium">Click any topic to jump directly</span>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs font-semibold">
+      <a href="#credentials" class="p-3 rounded-xl bg-slate-50 hover:bg-emerald-50 hover:text-emerald-700 transition flex items-center gap-2 border border-slate-100 hover:border-emerald-200">
+        <span class="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] font-bold">1</span>
+        <span>🔑 System Credentials &amp; Portals</span>
+      </a>
+      <a href="#medicines" class="p-3 rounded-xl bg-slate-50 hover:bg-emerald-50 hover:text-emerald-700 transition flex items-center gap-2 border border-slate-100 hover:border-emerald-200">
+        <span class="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] font-bold">2</span>
+        <span>💊 Medicines Catalog Management</span>
+      </a>
+      <a href="#bulk-import" class="p-3 rounded-xl bg-slate-50 hover:bg-emerald-50 hover:text-emerald-700 transition flex items-center gap-2 border border-slate-100 hover:border-emerald-200">
+        <span class="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] font-bold">3</span>
+        <span>📥 Bulk Excel / CSV Import Flow</span>
+      </a>
+      <a href="#categories" class="p-3 rounded-xl bg-slate-50 hover:bg-emerald-50 hover:text-emerald-700 transition flex items-center gap-2 border border-slate-100 hover:border-emerald-200">
+        <span class="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] font-bold">4</span>
+        <span>🗂️ Categories, Brands &amp; Suppliers</span>
+      </a>
+      <a href="#orders" class="p-3 rounded-xl bg-slate-50 hover:bg-emerald-50 hover:text-emerald-700 transition flex items-center gap-2 border border-slate-100 hover:border-emerald-200">
+        <span class="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] font-bold">5</span>
+        <span>📦 Order Fulfillment &amp; Invoices</span>
+      </a>
+      <a href="#prescriptions" class="p-3 rounded-xl bg-slate-50 hover:bg-emerald-50 hover:text-emerald-700 transition flex items-center gap-2 border border-slate-100 hover:border-emerald-200">
+        <span class="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] font-bold">6</span>
+        <span>📝 Prescription Review (Clinical Rx)</span>
+      </a>
+      <a href="#refunds" class="p-3 rounded-xl bg-slate-50 hover:bg-emerald-50 hover:text-emerald-700 transition flex items-center gap-2 border border-slate-100 hover:border-emerald-200">
+        <span class="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] font-bold">7</span>
+        <span>🎁 Cancellations &amp; Tokens Policy</span>
+      </a>
+      <a href="#marketing" class="p-3 rounded-xl bg-slate-50 hover:bg-emerald-50 hover:text-emerald-700 transition flex items-center gap-2 border border-slate-100 hover:border-emerald-200">
+        <span class="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] font-bold">8</span>
+        <span>🎟️ Coupons, Banners &amp; Health Blogs</span>
+      </a>
+      <a href="#support" class="p-3 rounded-xl bg-slate-50 hover:bg-emerald-50 hover:text-emerald-700 transition flex items-center gap-2 border border-slate-100 hover:border-emerald-200">
+        <span class="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] font-bold">9</span>
+        <span>💬 AI Chatbot, Simulator &amp; Tickets</span>
+      </a>
+      <a href="#users" class="p-3 rounded-xl bg-slate-50 hover:bg-emerald-50 hover:text-emerald-700 transition flex items-center gap-2 border border-slate-100 hover:border-emerald-200">
+        <span class="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] font-bold">10</span>
+        <span>👥 User Accounts &amp; Staff Roles (RBAC)</span>
+      </a>
+    </div>
+  </nav>
+
+  <!-- ======================================================== -->
+  <!-- Section 1: Credentials -->
+  <!-- ======================================================== -->
+  <section id="credentials" class="mb-14 scroll-mt-24">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center text-sm shadow">1</div>
+      <h2 class="text-2xl font-extrabold text-slate-900">System Access &amp; Portals</h2>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm print-shadow-none">
+        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center mb-4">👑</div>
+        <h3 class="font-bold text-lg text-slate-900 mb-1">Master Admin Portal</h3>
+        <p class="text-xs text-slate-500 mb-4">Full commercial, financial &amp; operational control</p>
+        <div class="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs font-mono space-y-1">
+          <div><b class="text-slate-400">URL:</b> /admin/login</div>
+          <div><b class="text-slate-400">User:</b> admin@dosebox.com</div>
+        </div>
+      </div>
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm print-shadow-none">
+        <div class="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 font-bold flex items-center justify-center mb-4">🩺</div>
+        <h3 class="font-bold text-lg text-slate-900 mb-1">Medico / Pharmacist Portal</h3>
+        <p class="text-xs text-slate-500 mb-4">Clinical Rx review, verification &amp; order dispensing</p>
+        <div class="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs font-mono space-y-1">
+          <div><b class="text-slate-400">URL:</b> /admin/login</div>
+          <div><b class="text-slate-400">User:</b> medico@dosebox.com</div>
+          <div><b class="text-slate-400">Pass:</b> medico123</div>
+        </div>
+      </div>
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm print-shadow-none">
+        <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 font-bold flex items-center justify-center mb-4">📈</div>
+        <h3 class="font-bold text-lg text-slate-900 mb-1">Leadership Portal</h3>
+        <p class="text-xs text-slate-500 mb-4">Executive revenue, sales audit &amp; BI metrics</p>
+        <div class="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs font-mono space-y-1">
+          <div><b class="text-slate-400">URL:</b> /admin/login</div>
+          <div><b class="text-slate-400">User:</b> leadership@dosebox.com</div>
+          <div><b class="text-slate-400">Pass:</b> leadership123</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== -->
+  <!-- Section 2: Medicines Catalog -->
+  <!-- ======================================================== -->
+  <section id="medicines" class="mb-14 page-break scroll-mt-24">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center text-sm shadow">2</div>
+      <h2 class="text-2xl font-extrabold text-slate-900">Medicines Catalog Management</h2>
+    </div>
+
+    <div class="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm print-shadow-none space-y-8">
+      
+      <!-- Add Medicine -->
+      <div>
+        <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2 mb-3">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> How to Add a Single Medicine Manually
+        </h3>
+        <ol class="list-decimal pl-5 space-y-2 text-sm text-slate-600 leading-relaxed">
+          <li>Navigate to <b>Admin Dashboard → Medicines</b> (<code class="bg-slate-100 px-1 py-0.5 rounded text-xs font-mono">/dashboard/admin/medicines</code>).</li>
+          <li>Click the <b>"+ Add Medicine"</b> button at the top right.</li>
+          <li>Enter the <b>Commercial Name</b> (e.g. <i>Augmentin 625 Duo Tablet</i>) and <b>Generic Salt Name</b> (e.g. <i>Amoxicillin 500mg + Clavulanic Acid 125mg</i>).</li>
+          <li>Assign the <b>Category</b> (e.g. <i>Anti Bacterials</i>) and <b>Manufacturer Brand</b> (e.g. <i>GSK</i>).</li>
+          <li>Set the <b>MRP</b> and <b>Offer Price (DoseBox Rate)</b>. The system automatically computes customer savings.</li>
+          <li>Define <b>Stock Units</b> (e.g. 100), <b>Pack Size</b>, and 8-digit <b>HSN Code</b>.</li>
+          <li>Toggle <b>Prescription Required (Rx)</b> to <code class="bg-rose-50 text-rose-700 px-1.5 py-0.5 rounded font-bold text-xs">Yes</code> if the drug legally requires a doctor note.</li>
+          <li>Add structured medical tabs using <b>"+ Add Section"</b> (<i>Uses, Side Effects, Dosage Instructions</i>).</li>
+          <li>Click <b>"Save Medicine"</b>. It is immediately active and listed on Row 1 of your catalog.</li>
+        </ol>
+      </div>
+
+      <hr class="border-slate-100"/>
+
+      <!-- Edit & Delete -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200/80">
+          <h4 class="font-bold text-slate-900 text-sm mb-2 flex items-center gap-2">✏️ How to Edit an Item</h4>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Search for the drug in the Medicines table by name or ID. Click the <b>Edit (Pencil)</b> icon on the right side. Update stock numbers, prices, or packaging and click <b>"Save Changes"</b>.
+          </p>
+        </div>
+        <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200/80">
+          <h4 class="font-bold text-slate-900 text-sm mb-2 flex items-center gap-2">🗑️ How to Delete an Item</h4>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Click the <b>Trash</b> icon next to any medicine and confirm the prompt. To delete in bulk, use the top <b>"Delete All"</b> button with caution.
+          </p>
+        </div>
+      </div>
+
+      <hr class="border-slate-100"/>
+
+      <!-- Status & Visibility -->
+      <div>
+        <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2 mb-3">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Understanding Statuses &amp; Quick Filters
+        </h3>
+        <p class="text-sm text-slate-600 mb-4">The admin catalog includes instant filter pills above the table:</p>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl">
+            <b class="text-emerald-900 block mb-0.5">Approved (Live)</b>
+            <span class="text-emerald-700">Verified and published to web storefront and Android app.</span>
+          </div>
+          <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl">
+            <b class="text-amber-900 block mb-0.5">Draft (Unpublished)</b>
+            <span class="text-amber-700">Imported items waiting for clinical or pricing review.</span>
+          </div>
+          <div class="p-3 bg-blue-50 border border-blue-200 rounded-xl">
+            <b class="text-blue-900 block mb-0.5">Active (Visible)</b>
+            <span class="text-blue-700">Searchable and buyable in store.</span>
+          </div>
+          <div class="p-3 bg-rose-50 border border-rose-200 rounded-xl">
+            <b class="text-rose-900 block mb-0.5">Inactive (Hidden)</b>
+            <span class="text-rose-700">Temporarily hidden from search without deleting.</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ======================================================== -->
+  <!-- Section 3: Bulk Import -->
+  <!-- ======================================================== -->
+  <section id="bulk-import" class="mb-14 page-break scroll-mt-24">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center text-sm shadow">3</div>
+      <h2 class="text-2xl font-extrabold text-slate-900">Bulk Catalog Import (Excel / CSV)</h2>
+    </div>
+
+    <div class="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm print-shadow-none space-y-6">
+      <p class="text-sm text-slate-600 leading-relaxed">
+        The bulk import engine allows adding hundreds of items at once from standard distributor files (<code class="text-xs bg-slate-100 px-1 py-0.5 rounded font-mono">.xlsx</code> or <code class="text-xs bg-slate-100 px-1 py-0.5 rounded font-mono">.csv</code>).
+      </p>
+
+      <div class="bg-slate-900 text-white p-6 rounded-2xl space-y-3">
+        <h4 class="font-bold text-sm text-emerald-400 uppercase tracking-wider">Step-by-Step Bulk Upload SOP:</h4>
+        <ol class="list-decimal pl-5 space-y-2 text-xs sm:text-sm text-slate-300">
+          <li>Click <b>"Bulk Import (CSV / Excel)"</b> at the top right of the Medicines table.</li>
+          <li>Click <b>"Excel (.xlsx)"</b> or <b>"CSV (.csv)"</b> to download the official sample template.</li>
+          <li>Paste or fill your products matching the distributor column headers.</li>
+          <li>Choose publishing mode: <b>"Publish Live Immediately"</b> (recommended) or <b>"Import as Draft"</b>.</li>
+          <li>Upload your file. The system updates existing items and creates new items automatically.</li>
+          <li>Redis cache is cleared and newly added medicines appear directly on Row 1, Page 1.</li>
+        </ol>
+      </div>
+
+      <div>
+        <h4 class="font-bold text-sm text-slate-900 mb-3">Recognized Column Headers:</h4>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
+            <thead class="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
+              <tr>
+                <th class="p-3">Column Name</th>
+                <th class="p-3">Sample Value</th>
+                <th class="p-3">Notes</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr>
+                <td class="p-3 font-mono font-bold text-emerald-700">BRAND NAME</td>
+                <td class="p-3 font-medium">AUGMENTIN 625 DUO TABLET</td>
+                <td class="p-3 text-slate-500">Commercial medicine title (Mandatory)</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-slate-700">COMPOSITION/SALT NAME</td>
+                <td class="p-3 font-medium">AMOXICILLIN 500MG + CLAVULANIC ACID 125MG</td>
+                <td class="p-3 text-slate-500">Chemical salts for substitute matching</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-slate-700">MARKETED BY</td>
+                <td class="p-3 font-medium">GLAXOSMITHKLINE PHARMA LTD</td>
+                <td class="p-3 text-slate-500">Manufacturer brand name</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-slate-700">MRP</td>
+                <td class="p-3 font-medium">201.71</td>
+                <td class="p-3 text-slate-500">Maximum Retail Price (Numeric)</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-slate-700">DOSEBOX RATE</td>
+                <td class="p-3 font-medium">161.37</td>
+                <td class="p-3 text-slate-500">Discounted selling rate (Numeric)</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-slate-700">PACK SIZE</td>
+                <td class="p-3 font-medium">10 TABLETS IN A STRIP</td>
+                <td class="p-3 text-slate-500">Bottle / Strip / Injection volume</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-slate-700">CATEGORY</td>
+                <td class="p-3 font-medium">ANTI BACTERIALS</td>
+                <td class="p-3 text-slate-500">Shelf category (auto-created if new)</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-slate-700">STOCK</td>
+                <td class="p-3 font-medium">150</td>
+                <td class="p-3 text-slate-500">Initial quantity (defaults to 100 if blank)</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-slate-700">HSN CODE</td>
+                <td class="p-3 font-medium">30041010</td>
+                <td class="p-3 text-slate-500">Used for GST calculation on invoices</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-slate-700">PRESCRIPTION REQUIRED</td>
+                <td class="p-3 font-medium">Yes / No</td>
+                <td class="p-3 text-slate-500">Controls Rx upload requirement at checkout</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== -->
+  <!-- Section 4: Categories, Brands & Suppliers -->
+  <!-- ======================================================== -->
+  <section id="categories" class="mb-14 page-break scroll-mt-24">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center text-sm shadow">4</div>
+      <h2 class="text-2xl font-extrabold text-slate-900">Categories, Brands &amp; Wholesale Suppliers</h2>
+    </div>
+
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
       
-      <!-- Medico -->
-      <div class="bg-white p-6 rounded-2xl shadow-sm border border-teal-100 print-shadow-none">
-        <div class="w-12 h-12 bg-teal-50 rounded-xl flex items-center justify-center mb-4">
-          <svg class="w-6 h-6 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-3-3v6m-9 1h18a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
-        </div>
-        <h3 class="font-bold text-lg text-slate-900 mb-1">Medico Portal</h3>
-        <p class="text-sm text-slate-500 mb-4">Clinical & Inventory Access</p>
-        <div class="space-y-3">
-          <div class="bg-slate-50 p-3 rounded-lg border border-slate-100">
-            <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Email</span>
-            <span class="text-slate-800 font-medium font-mono text-sm">medico@dosebox.com</span>
-          </div>
-          <div class="bg-slate-50 p-3 rounded-lg border border-slate-100">
-            <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Password</span>
-            <span class="text-slate-800 font-medium font-mono text-sm">medico123</span>
-          </div>
+      <!-- Categories -->
+      <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm print-shadow-none space-y-4">
+        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-lg">🗂️</div>
+        <h3 class="font-extrabold text-base text-slate-900">Categories Management</h3>
+        <p class="text-xs text-slate-500 leading-relaxed">
+          Categories act as the "aisles" of your digital store (e.g. <i>Oncology, Vaccines, Arthritis, Chronic Care</i>).
+        </p>
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs space-y-2 text-slate-600">
+          <div><b>Add Category:</b> Navigate to <code class="font-mono text-[11px]">/dashboard/admin/categories</code> and click "+ New Category".</div>
+          <div><b>Edit / Banner:</b> Upload high-res icons and category banner images for the storefront grid.</div>
+          <div><b>Active Toggle:</b> Deactivating a category hides all its products from the homepage navigation without deleting data.</div>
         </div>
       </div>
 
-      <!-- Leadership -->
-      <div class="bg-white p-6 rounded-2xl shadow-sm border border-blue-100 print-shadow-none">
-        <div class="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center mb-4">
-          <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
-        </div>
-        <h3 class="font-bold text-lg text-slate-900 mb-1">Leadership Portal</h3>
-        <p class="text-sm text-slate-500 mb-4">Business & Financial Access</p>
-        <div class="space-y-3">
-          <div class="bg-slate-50 p-3 rounded-lg border border-slate-100">
-            <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Email</span>
-            <span class="text-slate-800 font-medium font-mono text-sm">leadership@dosebox.com</span>
-          </div>
-          <div class="bg-slate-50 p-3 rounded-lg border border-slate-100">
-            <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Password</span>
-            <span class="text-slate-800 font-medium font-mono text-sm">leadership123</span>
-          </div>
+      <!-- Brands -->
+      <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm print-shadow-none space-y-4">
+        <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center font-bold text-lg">🏢</div>
+        <h3 class="font-extrabold text-base text-slate-900">Brands &amp; Manufacturers</h3>
+        <p class="text-xs text-slate-500 leading-relaxed">
+          Maintain the verified directory of pharmaceutical manufacturers (e.g. <i>Cipla, GSK, Sun Pharma, MSD</i>).
+        </p>
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs space-y-2 text-slate-600">
+          <div><b>Add Brand:</b> Navigate to <code class="font-mono text-[11px]">/dashboard/admin/brands</code> and add brand name and logo.</div>
+          <div><b>Auto-Creation:</b> When importing via Excel, brand names in the <i>MARKETED BY</i> column are created automatically.</div>
+          <div><b>Customer Search:</b> Customers can filter products directly by trusted pharmaceutical brands.</div>
         </div>
       </div>
 
-      <!-- Admin -->
-      <div class="bg-white p-6 rounded-2xl shadow-sm border border-purple-100 print-shadow-none">
-        <div class="w-12 h-12 bg-purple-50 rounded-xl flex items-center justify-center mb-4">
-          <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
-        </div>
-        <h3 class="font-bold text-lg text-slate-900 mb-1">Master Admin</h3>
-        <p class="text-sm text-slate-500 mb-4">Full System Control</p>
-        <div class="space-y-3">
-          <div class="bg-slate-50 p-3 rounded-lg border border-slate-100">
-            <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Email</span>
-            <span class="text-slate-800 font-medium font-mono text-sm">admin@dosebox.com</span>
-          </div>
-          <div class="bg-slate-50 p-3 rounded-lg border border-slate-100">
-            <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Password</span>
-            <span class="text-slate-800 font-medium font-mono text-sm">admin123</span>
-          </div>
+      <!-- Suppliers -->
+      <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm print-shadow-none space-y-4">
+        <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center font-bold text-lg">🚚</div>
+        <h3 class="font-extrabold text-base text-slate-900">Wholesale Suppliers</h3>
+        <p class="text-xs text-slate-500 leading-relaxed">
+          A private administrative directory of authorized distributors, stockists, and wholesale vendors.
+        </p>
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs space-y-2 text-slate-600">
+          <div><b>Vendor Profiles:</b> Navigate to <code class="font-mono text-[11px]">/dashboard/admin/suppliers</code>.</div>
+          <div><b>Compliance Details:</b> Store Drug License Numbers (DL No.), GSTIN, contact numbers, and warehouse addresses.</div>
+          <div><b>Purchase Orders:</b> Tag which supplier supplies which medicines for fast re-ordering.</div>
         </div>
       </div>
 
     </div>
   </section>
 
-  <!-- Role Breakdown -->
-  <section class="mb-16 page-break">
-    <h2 class="text-2xl font-bold mb-6 flex items-center gap-3"><span class="bg-slate-900 text-white w-8 h-8 flex items-center justify-center rounded-lg text-sm">2</span> Portal & Role Breakdown</h2>
-    <p class="text-slate-600 mb-8 leading-relaxed text-lg">This section explains the critical difference between the two specialized portals: <strong>Medico</strong> and <strong>Leadership</strong>. If your online pharmacy was a physical brick-and-mortar store, the Medico acts as the <strong>Head Pharmacist</strong> managing the counter and inventory, while the Leadership acts as the <strong>Store Manager or Owner</strong> working in the back office handling finances, marketing, and strategy.</p>
-    
-    <div class="grid grid-cols-1 gap-12">
+  <!-- ======================================================== -->
+  <!-- Section 5: Orders & Fulfillment -->
+  <!-- ======================================================== -->
+  <section id="orders" class="mb-14 page-break scroll-mt-24">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center text-sm shadow">5</div>
+      <h2 class="text-2xl font-extrabold text-slate-900">Order Management &amp; Fulfillment</h2>
+    </div>
+
+    <div class="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm print-shadow-none space-y-6">
+      <p class="text-sm text-slate-600 leading-relaxed">
+        Access the order fulfillment center at <b>Admin Dashboard → Orders</b> (<code class="text-xs bg-slate-100 px-1 py-0.5 rounded font-mono">/dashboard/admin/orders</code>).
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-5 gap-3 text-center text-xs font-bold">
+        <div class="p-3 rounded-xl bg-blue-50 text-blue-800 border border-blue-200">1. Placed / New</div>
+        <div class="p-3 rounded-xl bg-amber-50 text-amber-800 border border-amber-200">2. Processing / Packed</div>
+        <div class="p-3 rounded-xl bg-indigo-50 text-indigo-800 border border-indigo-200">3. Shipped</div>
+        <div class="p-3 rounded-xl bg-purple-50 text-purple-800 border border-purple-200">4. Out for Delivery</div>
+        <div class="p-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">5. Delivered</div>
+      </div>
+
+      <div class="space-y-4 text-sm text-slate-600">
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-100">
+          <b class="text-slate-900 block mb-1">📄 Printing Packing Slips &amp; Tax Invoices</b>
+          <p class="text-xs">Click into any order to view customer delivery details, prescription notes, and click <b>"Download Invoice"</b> to print the official GST-compliant PDF invoice with HSN breakdown.</p>
+        </div>
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-100">
+          <b class="text-slate-900 block mb-1">🚚 Adding Courier Tracking Numbers</b>
+          <p class="text-xs">When handing the package to a courier (e.g. BlueDart, Delhivery), change status to <b>"Shipped"</b> and input the AWB/Tracking number. Live SMS and push notifications are instantly sent to the customer.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== -->
+  <!-- Section 6: Prescription Review -->
+  <!-- ======================================================== -->
+  <section id="prescriptions" class="mb-14 page-break scroll-mt-24">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center text-sm shadow">6</div>
+      <h2 class="text-2xl font-extrabold text-slate-900">Prescription Verification Pipeline (Clinical Duty)</h2>
+    </div>
+
+    <div class="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm print-shadow-none space-y-6">
+      <p class="text-sm text-slate-600 leading-relaxed">
+        Restricted prescription drugs (Rx) legally require certified doctor verification. Access this pipeline at <b>Admin Dashboard → Prescriptions</b> (<code class="text-xs bg-slate-100 px-1 py-0.5 rounded font-mono">/dashboard/admin/prescriptions</code>) or in the <b>Medico Portal</b>.
+      </p>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div class="p-5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+          <div class="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm">1</div>
+          <h4 class="font-bold text-slate-900 text-sm">Customer Upload &amp; OCR</h4>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            During checkout or via the <i>Upload Prescription</i> page, the patient uploads a prescription photo. The built-in AI scans and highlights medicine names and dosages.
+          </p>
+        </div>
+
+        <div class="p-5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+          <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-sm">2</div>
+          <h4 class="font-bold text-slate-900 text-sm">Pharmacist Clinical Audit</h4>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            A licensed pharmacist opens the high-resolution file. They verify: (1) Doctor's Name &amp; Reg. Number, (2) Patient's Name &amp; Date, (3) Legality and dosage validity.
+          </p>
+        </div>
+
+        <div class="p-5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+          <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm">3</div>
+          <h4 class="font-bold text-slate-900 text-sm">Approval &amp; Dispensing</h4>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Click <b>"Approve"</b> to advance the order to packaging. If the note is expired or blurry, click <b>"Reject"</b> with a mandatory reason to notify the patient.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== -->
+  <!-- Section 7: Cancellations & Refunds -->
+  <!-- ======================================================== -->
+  <section id="refunds" class="mb-14 scroll-mt-24">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center text-sm shadow">7</div>
+      <h2 class="text-2xl font-extrabold text-slate-900">Order Cancellations &amp; DoseBox Tokens Policy</h2>
+    </div>
+
+    <div class="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm print-shadow-none space-y-6">
+      <div class="bg-emerald-50 border border-emerald-200 p-5 rounded-2xl text-emerald-950">
+        <h4 class="font-extrabold text-sm mb-1">Strict Policy: Customer Cancellations Are Refunded Exclusively as Tokens</h4>
+        <p class="text-xs sm:text-sm text-emerald-800 leading-relaxed">
+          Per platform policy, when a customer cancels an order from the web or Android app, refunds are credited <b>strictly as DoseBox Tokens</b> into their digital wallet. Cash/bank refunds are not issued for customer-initiated cancellations.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+          <b class="text-slate-900 text-sm block">1. Customer Cancellation Tokens</b>
+          <p class="text-slate-600 leading-relaxed">
+            - Order value <b>&lt; ₹500:</b> Full token refund + <b>50 Bonus Tokens</b>.<br/>
+            - Order value <b>≥ ₹500:</b> Full token refund + <b>100 Bonus Tokens</b>.<br/>
+            - Customer receives goodwill bonus tokens for up to <b>2 lifetime cancellations</b>.
+          </p>
+        </div>
+        <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+          <b class="text-slate-900 text-sm block">2. Admin-Initiated Cancellation</b>
+          <p class="text-slate-600 leading-relaxed">
+            If the Admin cancels an order (due to stock shortage, damaged lot, or rejected prescription), it is treated as a platform fault. The customer receives a <b>100% full monetary refund</b> to their original bank/card/UPI account.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== -->
+  <!-- Section 8: Marketing & Store Configuration -->
+  <!-- ======================================================== -->
+  <section id="marketing" class="mb-14 page-break scroll-mt-24">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center text-sm shadow">8</div>
+      <h2 class="text-2xl font-extrabold text-slate-900">Marketing, Promotions &amp; Content</h2>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
       
-      <!-- Medico -->
-      <div class="bg-white rounded-3xl p-8 shadow-sm border border-slate-200 print-shadow-none relative overflow-hidden">
-        <div class="absolute top-0 right-0 w-48 h-48 bg-teal-50 rounded-bl-[150px] -z-10"></div>
-        <h3 class="text-3xl font-extrabold text-teal-700 mb-2">The "Medico" Portal</h3>
-        <p class="text-slate-500 font-medium mb-6 text-lg">Target Audience: Pharmacists, Inventory Managers, & Dispensary Staff</p>
-        
-        <p class="text-slate-700 mb-8 leading-relaxed text-lg">The Medico's primary responsibility is ensuring clinical accuracy and inventory fulfillment. They do not worry about profit margins or marketing campaigns; their sole focus is making sure that the correct medicines are in stock, properly categorized, safely dispensed, and legally verified. They are the medical gatekeepers of your platform.</p>
-        
-        <div class="space-y-6">
-          <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100">
-            <h4 class="font-bold text-slate-900 text-lg flex items-center gap-2 mb-2"><div class="w-2 h-2 rounded-full bg-teal-500"></div> Dashboard</h4>
-            <p class="text-slate-600">Provides a daily operational checklist. Medicos can immediately see how many orders are pending packaging and dispatch, and how many new prescriptions have been uploaded by patients that require urgent medical review.</p>
-          </div>
-
-          <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100">
-            <h4 class="font-bold text-slate-900 text-lg flex items-center gap-2 mb-2"><div class="w-2 h-2 rounded-full bg-teal-500"></div> Orders</h4>
-            <p class="text-slate-600">The fulfillment center. Medicos use this tab to physically process sales. When a customer buys something, the Medico prints the packing slip, verifies the physical stock, boxes the items, and marks the order as "Shipped".</p>
-          </div>
-
-          <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100">
-            <h4 class="font-bold text-slate-900 text-lg flex items-center gap-2 mb-2"><div class="w-2 h-2 rounded-full bg-teal-500"></div> Medicines</h4>
-            <p class="text-slate-600">The master inventory list. Medicos have full control over the catalog. They can add new drugs, update MRP and discount prices, update physical stock levels, input HSN codes for GST, and define active compositions and side effects.</p>
-          </div>
-
-          <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100">
-            <h4 class="font-bold text-slate-900 text-lg flex items-center gap-2 mb-2"><div class="w-2 h-2 rounded-full bg-teal-500"></div> Generate AI</h4>
-            <p class="text-slate-600">A productivity tool that helps Medicos quickly write professional, legally-compliant medical descriptions for new catalog items without spending hours typing them manually.</p>
-          </div>
-
-          <div class="bg-rose-50 p-5 rounded-2xl border border-rose-100">
-            <h4 class="font-bold text-rose-900 text-lg flex items-center gap-2 mb-2"><div class="w-2 h-2 rounded-full bg-rose-500"></div> Prescriptions (Core Clinical Duty)</h4>
-            <p class="text-rose-800">This is their most critical clinical function. For medicines that require a doctor's note (Rx), patients will upload images of their prescriptions. The Medico, as a licensed professional, reviews these images to ensure they are valid, within date, and authentic before approving the order to be shipped.</p>
-          </div>
-        </div>
+      <!-- Coupons -->
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm print-shadow-none space-y-3">
+        <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">🎟️ Coupons &amp; Promos</h3>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Create codes like <code class="bg-slate-100 px-1 py-0.5 rounded font-mono">SAVE20</code>. Configure percentage or flat discounts, minimum cart values, usage limits, and expiration dates at <code class="text-xs font-mono">/dashboard/admin/coupons</code>.
+        </p>
       </div>
 
-      <!-- Leadership -->
-      <div class="bg-white rounded-3xl p-8 shadow-sm border border-slate-200 print-shadow-none relative overflow-hidden mt-8">
-        <div class="absolute top-0 right-0 w-48 h-48 bg-blue-50 rounded-bl-[150px] -z-10"></div>
-        <h3 class="text-3xl font-extrabold text-blue-700 mb-2">The "Leadership" Portal</h3>
-        <p class="text-slate-500 font-medium mb-6 text-lg">Target Audience: Business Owners, Financial Managers, & Customer Experience Directors</p>
-        
-        <p class="text-slate-700 mb-8 leading-relaxed text-lg">The Leadership team focuses exclusively on business growth, tracking revenue, auditing finances, and ensuring the customer experience is absolutely flawless. They do not handle the day-to-day packing of pills; they handle the money, the people, and the high-level strategy.</p>
-        
-        <div class="space-y-6">
-          <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100">
-            <h4 class="font-bold text-slate-900 text-lg flex items-center gap-2 mb-2"><div class="w-2 h-2 rounded-full bg-blue-500"></div> Dashboard</h4>
-            <p class="text-slate-600">Shows high-level business intelligence metrics. Leadership can track daily/monthly revenue, user growth rates, average order values, and overall profit margins at a glance.</p>
-          </div>
+      <!-- Banners -->
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm print-shadow-none space-y-3">
+        <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">🖼️ Hero Sliders &amp; Banners</h3>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Upload promotional homepage slider images for desktop and mobile apps at <code class="text-xs font-mono">/dashboard/admin/banners</code>. Set redirect links to specific product categories or deals.
+        </p>
+      </div>
 
-          <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100">
-            <h4 class="font-bold text-slate-900 text-lg flex items-center gap-2 mb-2"><div class="w-2 h-2 rounded-full bg-blue-500"></div> Orders & Transactions</h4>
-            <p class="text-slate-600">While Medicos use "Orders" to pack boxes, Leadership uses this section to audit finances. They track every payment gateway transaction, resolve failed payments, process customer refunds, and ensure the bank deposits match the system records.</p>
-          </div>
-
-          <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100">
-            <h4 class="font-bold text-slate-900 text-lg flex items-center gap-2 mb-2"><div class="w-2 h-2 rounded-full bg-blue-500"></div> Reward Points</h4>
-            <p class="text-slate-600">A powerful marketing tool. Leadership dictates how the loyalty program works—setting rules for how many points customers earn per purchase, and establishing the conversion rate for when customers redeem points for discounts to drive repeat business.</p>
-          </div>
-
-          <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100">
-            <h4 class="font-bold text-slate-900 text-lg flex items-center gap-2 mb-2"><div class="w-2 h-2 rounded-full bg-blue-500"></div> Doctors</h4>
-            <p class="text-slate-600">Allows Leadership to manage B2B relationships and partnerships with medical professionals who operate on the platform, track their consultation volume, and manage their payouts.</p>
-          </div>
-
-          <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100">
-            <h4 class="font-bold text-slate-900 text-lg flex items-center gap-2 mb-2"><div class="w-2 h-2 rounded-full bg-blue-500"></div> Support Tickets & Bot Simulator</h4>
-            <p class="text-slate-600">Oversees customer satisfaction. Leadership can review escalated customer complaints or disputes. Additionally, they use the Bot Simulator to train and test the automated Chatbot to ensure it gives polite, accurate answers to customers automatically.</p>
-          </div>
-        </div>
+      <!-- Blogs -->
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm print-shadow-none space-y-3">
+        <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">📰 Health Blogs &amp; Articles</h3>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Publish educational health content with the rich text editor at <code class="text-xs font-mono">/dashboard/admin/blogs</code>. Configure custom SEO slugs to boost Google organic search rankings.
+        </p>
       </div>
 
     </div>
   </section>
 
-  <!-- Full Admin Guide -->
-  <section class="page-break mt-16">
-    <h2 class="text-2xl font-bold mb-8 flex items-center gap-3"><span class="bg-slate-900 text-white w-8 h-8 flex items-center justify-center rounded-lg text-sm">3</span> Master Admin Features Glossary</h2>
-    <p class="text-slate-600 mb-8 leading-relaxed text-lg">The <strong>Master Admin</strong> portal is the highest level of access. It combines every single feature of the Medico and Leadership portals, plus exclusive system configuration settings. Below is a deep dive into exactly what every single tab accomplishes.</p>
-    
-    <div class="space-y-8">
-      
-      <div class="pb-8 border-b border-slate-200">
-        <h4 class="text-xl font-bold text-slate-900 mb-2">📊 Dashboard</h4>
-        <p class="text-slate-700 leading-relaxed"><strong>What it is:</strong> The command center of your store.<br/><strong>Detailed Explanation:</strong> Think of this as the "front page" of your business. It gives you a quick snapshot of how your store is doing today—showing your total sales revenue, how many new orders came in, new user registrations, and quick alerts on stock shortages or pending prescriptions that need your immediate attention.</p>
-      </div>
+  <!-- ======================================================== -->
+  <!-- Section 9: AI Chatbot, Support & Bot Simulator -->
+  <!-- ======================================================== -->
+  <section id="support" class="mb-14 page-break scroll-mt-24">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center text-sm shadow">9</div>
+      <h2 class="text-2xl font-extrabold text-slate-900">Customer Support, AI Chatbot &amp; Bot Simulator</h2>
+    </div>
 
-      <div class="pb-8 border-b border-slate-200">
-        <h4 class="text-xl font-bold text-slate-900 mb-2">👥 Users & 🛡️ Roles</h4>
-        <p class="text-slate-700 leading-relaxed"><strong>What it is:</strong> Customer and Staff management.<br/><strong>Detailed Explanation:</strong> The Users tab is your customer address book. You can view everyone who has created an account, see their purchase history, reset their passwords, or block malicious accounts. The Roles tab allows you to create employee accounts (like a Support Agent) and strictly control what they are allowed to see and do, ensuring they can't access sensitive financial data.</p>
-      </div>
+    <div class="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm print-shadow-none space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        
+        <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200/80 space-y-2">
+          <h4 class="font-bold text-slate-900 text-sm flex items-center gap-2">🎧 Support Tickets</h4>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Located at <code class="font-mono text-[11px]">/dashboard/admin/support</code>. Customer inquiries submitted via contact forms, app complaints, or order questions appear here. Staff can reply directly and mark tickets resolved.
+          </p>
+        </div>
 
-      <div class="pb-8 border-b border-slate-200">
-        <h4 class="text-xl font-bold text-slate-900 mb-2">📦 Orders & 💳 Transactions</h4>
-        <p class="text-slate-700 leading-relaxed"><strong>What it is:</strong> The heart of your operations and financial history.<br/><strong>Detailed Explanation:</strong> The Orders section is where you process physical sales. You can update the status of a purchase from "Processing" to "Packed" to "Shipped", generate PDF tax invoices, and print shipping labels. The Transactions tab acts as your digital cash register tape—it tracks the exact status of every payment gateway transaction, including successful payments, failed cards, and any refunds you've issued.</p>
-      </div>
+        <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200/80 space-y-2">
+          <h4 class="font-bold text-slate-900 text-sm flex items-center gap-2">🤖 24/7 AI Chatbot</h4>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            The automated AI chatbot is active 24/7 across the website. It answers store policy questions, explains delivery schedules, checks stock, and offers direct <b>"Add to Cart"</b> links in chat.
+          </p>
+        </div>
 
-      <div class="pb-8 border-b border-slate-200">
-        <h4 class="text-xl font-bold text-slate-900 mb-2">💊 Medicines & 🤖 Generate AI</h4>
-        <p class="text-slate-700 leading-relaxed"><strong>What it is:</strong> Your product inventory and AI assistant.<br/><strong>Detailed Explanation:</strong> The Medicines tab is where you add the actual products you are selling. You can upload images, set the MRP, apply discount prices, update physical stock levels, and assign HSN codes for accurate GST billing. The Generate AI tool is a smart assistant that helps you write these product descriptions automatically in seconds, saving you hours of manual typing.</p>
-      </div>
+        <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200/80 space-y-2">
+          <h4 class="font-bold text-slate-900 text-sm flex items-center gap-2">🧪 Bot Simulator</h4>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Located at <code class="font-mono text-[11px]">/dashboard/admin/bot-simulator</code>. A private testing ground where administrators can chat with the AI, simulate edge cases, test policy changes, and verify clinical tone.
+          </p>
+        </div>
 
-      <div class="pb-8 border-b border-slate-200">
-        <h4 class="text-xl font-bold text-slate-900 mb-2">🗂️ Categories, 🏢 Brands, & 🚚 Suppliers</h4>
-        <p class="text-slate-700 leading-relaxed"><strong>What it is:</strong> Product organization and vendor management.<br/><strong>Detailed Explanation:</strong> Categories act as the "aisles" of your digital store (e.g., "Vitamins", "Pain Relief") so customers can browse easily. Brands is a list of the pharmaceutical companies whose products you sell (like Cipla, Sun Pharma). Suppliers is a private address book of the wholesale distributors who supply you with stock, making it easy to know who to call when you need to reorder.</p>
       </div>
-
-      <div class="pb-8 border-b border-slate-200">
-        <h4 class="text-xl font-bold text-slate-900 mb-2">📝 Prescriptions</h4>
-        <p class="text-slate-700 leading-relaxed"><strong>What it is:</strong> Clinical Rx verification.<br/><strong>Detailed Explanation:</strong> For medicines that legally require a doctor's note, customers will upload a photo of their prescription during checkout. This tab allows your pharmacist to review the uploaded image, verify the doctor's signature and date, and either approve or reject the order based on clinical validity.</p>
-      </div>
-
-      <div class="pb-8 border-b border-slate-200">
-        <h4 class="text-xl font-bold text-slate-900 mb-2">🩺 Doctors & 📅 Appointments</h4>
-        <p class="text-slate-700 leading-relaxed"><strong>What it is:</strong> Doctor directory and Consultation bookings.<br/><strong>Detailed Explanation:</strong> A database of doctors partnered with your platform. If your platform offers online telemedicine consultations, this is the calendar where you track and manage all upcoming and past patient bookings, as well as manage the doctors' profiles and schedules.</p>
-      </div>
-
-      <div class="pb-8 border-b border-slate-200">
-        <h4 class="text-xl font-bold text-slate-900 mb-2">📰 Blogs, ❓ FAQs, & 🔍 SEO Rules</h4>
-        <p class="text-slate-700 leading-relaxed"><strong>What it is:</strong> Content marketing and Search Engine Optimization.<br/><strong>Detailed Explanation:</strong> Blogs allow you to write health articles to attract visitors from Google. FAQs provide a self-help section so customers can find answers to common questions (like "How long does delivery take?") without calling support. SEO Rules give you technical control over meta titles and keywords to ensure your store ranks high on Google search results.</p>
-      </div>
-
-      <div class="pb-8 border-b border-slate-200">
-        <h4 class="text-xl font-bold text-slate-900 mb-2">🎧 Support Tickets & 🗑️ Data Deletion</h4>
-        <p class="text-slate-700 leading-relaxed"><strong>What it is:</strong> Customer service desk and Privacy compliance.<br/><strong>Detailed Explanation:</strong> When a customer has a complaint or a question about their order, it creates a "ticket" here. You and your staff can reply to them directly from this panel until the issue is resolved. Data Deletion allows you to safely process requests from users who want their accounts and personal data erased, keeping you compliant with privacy laws.</p>
-      </div>
-
-      <div class="pb-8 border-b border-slate-200">
-        <h4 class="text-xl font-bold text-slate-900 mb-2">🎟️ Coupons & 🖼️ Banners</h4>
-        <p class="text-slate-700 leading-relaxed"><strong>What it is:</strong> Promotions and Homepage advertisements.<br/><strong>Detailed Explanation:</strong> Coupons allow you to create special discount codes (like "DIWALI20" for 20% off) and set rules like minimum order amounts or expiry dates. Banners allow you to easily swap out the big, eye-catching promotional images on the front page of your app or website to advertise sales or popular products.</p>
-      </div>
-
-      <div class="pb-8 border-b border-slate-200">
-        <h4 class="text-xl font-bold text-slate-900 mb-2">💬 Bot Simulator</h4>
-        <p class="text-slate-700 leading-relaxed"><strong>What it is:</strong> Chatbot testing.<br/><strong>Detailed Explanation:</strong> A safe testing ground for your automated AI customer service bot. You can chat with it here to simulate customer interactions, ensuring it gives polite, accurate answers about your store policies before you deploy it to interact with real customers.</p>
-      </div>
-
-      <div class="pb-8 border-b border-transparent">
-        <h4 class="text-xl font-bold text-slate-900 mb-2">🎁 Reward Points & 👤 Admin Profile</h4>
-        <p class="text-slate-700 leading-relaxed"><strong>What it is:</strong> Loyalty program and Personal settings.<br/><strong>Detailed Explanation:</strong> Reward Points is a system to keep customers coming back by allowing you to configure how points are earned and spent. Admin Profile is simply where you manage your own account details, update your login email, change your password, and set up your security preferences.</p>
-      </div>
-
     </div>
   </section>
 
-  <!-- User Portal Guide -->
-  <section class="page-break mt-16">
-    <h2 class="text-2xl font-bold mb-8 flex items-center gap-3"><span class="bg-slate-900 text-white w-8 h-8 flex items-center justify-center rounded-lg text-sm">4</span> Customer Portal & User Dashboard</h2>
-    <p class="text-slate-600 mb-8 leading-relaxed text-lg">This section breaks down the features available to your registered customers when they log into the DoseBox platform. It also details the specific business logic regarding order cancellations, refunds, and prescription handling.</p>
-    
-    <div class="space-y-8">
-      
-      <!-- Customer Tabs -->
-      <div class="pb-8 border-b border-slate-200">
-        <h3 class="text-xl font-extrabold text-indigo-700 mb-4">Customer Dashboard Sections</h3>
-        <ul class="space-y-4 text-slate-700">
-          <li class="flex gap-4"><div class="w-2 h-2 rounded-full bg-indigo-500 mt-2 shrink-0"></div><p><strong>Dashboard:</strong> A quick welcome screen showing their recent orders, current wallet balance, and quick links.</p></li>
-          <li class="flex gap-4"><div class="w-2 h-2 rounded-full bg-indigo-500 mt-2 shrink-0"></div><p><strong>My Prescriptions:</strong> A digital health locker. Users can view all their historically uploaded prescriptions and check whether the Admin has Approved or Rejected them.</p></li>
-          <li class="flex gap-4"><div class="w-2 h-2 rounded-full bg-indigo-500 mt-2 shrink-0"></div><p><strong>My Consultations:</strong> A history log of all their online telemedicine appointments booked through the platform.</p></li>
-          <li class="flex gap-4"><div class="w-2 h-2 rounded-full bg-indigo-500 mt-2 shrink-0"></div><p><strong>Reward Points:</strong> Their digital wallet. Users can track how many DoseBox Tokens they have earned, and see a history of when they spent them on previous orders.</p></li>
-          <li class="flex gap-4"><div class="w-2 h-2 rounded-full bg-indigo-500 mt-2 shrink-0"></div><p><strong>Manage Addresses:</strong> Allows users to save multiple delivery locations (e.g., Home, Office, Parents' House) for faster checkout.</p></li>
-          <li class="flex gap-4"><div class="w-2 h-2 rounded-full bg-indigo-500 mt-2 shrink-0"></div><p><strong>Personal Information:</strong> Where the user can update their name, contact phone number, and change their password.</p></li>
-        </ul>
-      </div>
+  <!-- ======================================================== -->
+  <!-- Section 10: Users & Permissions (RBAC) -->
+  <!-- ======================================================== -->
+  <section id="users" class="mb-14 page-break scroll-mt-24">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center text-sm shadow">10</div>
+      <h2 class="text-2xl font-extrabold text-slate-900">User Accounts &amp; Staff Permissions (RBAC)</h2>
+    </div>
 
-      <!-- Orders & Invoices -->
-      <div class="pb-8 border-b border-slate-200">
-        <h3 class="text-xl font-extrabold text-indigo-700 mb-4">My Orders & Invoices</h3>
-        <p class="text-slate-700 leading-relaxed mb-4">In the <strong>My Orders</strong> tab, customers can view their complete purchase history. Clicking on an individual order opens the <strong>Order Details</strong> page.</p>
-        <ul class="space-y-4 text-slate-700">
-          <li class="flex gap-4"><div class="w-2 h-2 rounded-full bg-indigo-500 mt-2 shrink-0"></div><p><strong>Detailed Breakdown:</strong> Users see a full breakdown of their purchase, including exact items ordered, GST/Tax calculations, promo discounts applied, and shipping charges.</p></li>
-          <li class="flex gap-4"><div class="w-2 h-2 rounded-full bg-indigo-500 mt-2 shrink-0"></div><p><strong>PDF Invoices:</strong> Once an order is processed, customers can instantly download a highly detailed, professional, GST-compliant <strong>PDF Tax Invoice</strong> for their personal health records or medical insurance claims.</p></li>
-          <li class="flex gap-4"><div class="w-2 h-2 rounded-full bg-indigo-500 mt-2 shrink-0"></div><p><strong>Order Tracking:</strong> Users can track the live status of their order (e.g., Pending → Processing → Packed → Shipped → Delivered).</p></li>
-        </ul>
-      </div>
-
-      <!-- Prescription Cases -->
-      <div class="pb-8 border-b border-slate-200">
-        <h3 class="text-xl font-extrabold text-indigo-700 mb-4">Prescription Rules & Cases</h3>
-        <p class="text-slate-700 leading-relaxed mb-4">The platform dynamically handles prescriptions based on what the user is buying:</p>
-        <ul class="space-y-4 text-slate-700">
-          <li class="flex gap-4"><div class="w-2 h-2 rounded-full bg-indigo-500 mt-2 shrink-0"></div><p><strong>Non-Rx Orders:</strong> If a cart only contains general wellness items (like Vitamins or Shampoo), the user can check out instantly without uploading anything.</p></li>
-          <li class="flex gap-4"><div class="w-2 h-2 rounded-full bg-indigo-500 mt-2 shrink-0"></div><p><strong>Rx Orders (Upload Required):</strong> If the cart contains a restricted drug, the checkout is strictly paused. The user MUST upload an image of a valid doctor's prescription to proceed.</p></li>
-          <li class="flex gap-4"><div class="w-2 h-2 rounded-full bg-indigo-500 mt-2 shrink-0"></div><p><strong>Admin Approval:</strong> Once uploaded, the order status becomes "Pending Approval". The Medico team reviews the image. If approved, the order begins processing and is shipped.</p></li>
-          <li class="flex gap-4"><div class="w-2 h-2 rounded-full bg-indigo-500 mt-2 shrink-0"></div><p><strong>Admin Rejection:</strong> If the prescription is invalid, blurry, or expired, the Medico rejects it. The order is halted, and the user is notified to provide a valid prescription or their order is canceled and refunded.</p></li>
-        </ul>
-      </div>
-
-      <!-- Cancellation Policy -->
-      <div class="pb-8 border-b border-transparent">
-        <h3 class="text-xl font-extrabold text-rose-700 mb-4">Cancellations, Refunds & DoseBox Tokens Policy</h3>
-        <p class="text-slate-700 leading-relaxed mb-6">DoseBox has a very specific, customer-friendly wallet logic to handle canceled orders and compensate users.</p>
+    <div class="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm print-shadow-none space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         
-        <div class="space-y-6">
-          <div class="bg-rose-50 p-5 rounded-2xl border border-rose-100">
-            <h4 class="font-bold text-rose-900 text-lg mb-2">1. User-Initiated Cancellations (The 2-Time Limit)</h4>
-            <p class="text-rose-800 mb-2">Customers are allowed to cancel an order from their dashboard up to <strong>2 times</strong> for any personal reason. As a goodwill gesture, when they use these free cancellations, they are compensated with <strong>DoseBox Tokens</strong> (Reward Points) added directly to their wallet:</p>
-            <ul class="list-disc pl-5 text-rose-800 font-medium">
-              <li>If the canceled Order Value is <strong>less than ₹500</strong> → The user receives <strong>50 DoseBox Tokens</strong>.</li>
-              <li>If the canceled Order Value is <strong>₹500 or more</strong> → The user receives <strong>100 DoseBox Tokens</strong>.</li>
-            </ul>
-          </div>
+        <div>
+          <h3 class="font-bold text-slate-900 text-base mb-2">Customer Account Management</h3>
+          <p class="text-xs text-slate-600 leading-relaxed mb-4">
+            Manage users at <code class="font-mono text-xs">/dashboard/admin/users</code>:
+          </p>
+          <ul class="list-disc pl-5 text-xs text-slate-600 space-y-2">
+            <li>Search customers by name, registered email, or 10-digit mobile number.</li>
+            <li>Inspect user purchase history, lifetime order values, and wallet token balances.</li>
+            <li>Review saved customer delivery addresses.</li>
+            <li>Deactivate or block suspicious accounts to prevent fraudulent orders.</li>
+            <li>Handle legal privacy requests at <code class="font-mono text-xs">/dashboard/admin/data-deletion</code>.</li>
+          </ul>
+        </div>
 
-          <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200">
-            <h4 class="font-bold text-slate-900 text-lg mb-2">2. Exceeding the Cancellation Limit</h4>
-            <p class="text-slate-700">Once a user reaches their strict 2-time cancellation limit, they can no longer freely cancel orders and farm reward tokens. If they need to cancel a 3rd order, they must reach out to Customer Support. For these excess cancellations, they will receive a standard monetary refund as per their original order amount, but they will <strong>not</strong> receive any bonus DoseBox Tokens.</p>
-          </div>
-
-          <div class="bg-blue-50 p-5 rounded-2xl border border-blue-100">
-            <h4 class="font-bold text-blue-900 text-lg mb-2">3. Admin-Initiated Cancellations (Platform Fault)</h4>
-            <p class="text-blue-800">If the Admin has to cancel an order (for example, due to an item being Out of Stock, a delivery logistics issue, or a rejected prescription), the user is not penalized. Because this is an administrative fault, the user automatically receives a <strong>full 100% monetary refund</strong> to their original payment method for the exact order amount.</p>
+        <div>
+          <h3 class="font-bold text-slate-900 text-base mb-2">Staff Role-Based Access Control</h3>
+          <p class="text-xs text-slate-600 leading-relaxed mb-4">
+            DoseBox strictly enforces granular permissions based on employee roles:
+          </p>
+          <div class="space-y-2 text-xs">
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <b class="text-slate-900">Role 1: Master Admin</b> — Unrestricted access to finances, catalog, server settings, and user data.
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <b class="text-teal-800">Role 2: Medico / Pharmacist</b> — Restricted to clinical Rx review, stock counts, and order packaging. Financial statements are hidden.
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <b class="text-blue-800">Role 3: Leadership</b> — High-level revenue charts, sales audits, and order totals.
+            </div>
           </div>
         </div>
-      </div>
 
+      </div>
     </div>
   </section>
 
-  <!-- Deep Dive Features -->
-  <section class="page-break mt-16 mb-16">
-    <div class="text-center mb-12">
-      <h2 class="text-3xl font-extrabold text-slate-900 inline-flex items-center justify-center gap-3"><span class="bg-indigo-600 text-white w-10 h-10 flex items-center justify-center rounded-xl shadow-lg shadow-indigo-200">5</span> Deep Dive: Core Platform Features</h2>
-      <p class="text-slate-500 mt-4 text-lg max-w-2xl mx-auto">A closer look at the advanced logic powering your platform's most powerful capabilities.</p>
-    </div>
-    
-    <div class="space-y-16">
-      
-      <!-- Prescription Upload Flow -->
-      <div class="bg-white rounded-[2.5rem] p-10 lg:p-14 shadow-2xl shadow-emerald-900/5 border border-emerald-100 print-shadow-none relative overflow-hidden">
-        <!-- Decoration -->
-        <div class="absolute -top-32 -right-32 w-96 h-96 bg-emerald-400/20 blur-[100px] rounded-full -z-10 pointer-events-none"></div>
-        
-        <div class="mb-12">
-          <h3 class="text-3xl font-extrabold text-emerald-900 mb-4 flex items-center gap-3">
-            <div class="bg-emerald-100 text-emerald-600 p-3 rounded-xl border border-emerald-200">
-              <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-            </div>
-            How "Upload Prescription" Works
-          </h3>
-          <p class="text-slate-600 text-lg">Handling restricted medical drugs legally and safely is a core feature of the platform. Here is the end-to-end flow.</p>
-        </div>
-        
-        <div class="relative border-l-4 border-emerald-100 pl-10 ml-6 space-y-12">
-          
-          <div class="relative">
-            <div class="absolute -left-[3.45rem] top-0 w-12 h-12 bg-emerald-500 rounded-full border-4 border-white shadow-lg flex items-center justify-center text-white font-bold text-xl">1</div>
-            <h4 class="text-2xl font-bold text-slate-900 mb-2">Seamless Upload & AI Scanning</h4>
-            <p class="text-slate-600 text-lg leading-relaxed">Customers can upload a photo of their doctor's note or a written format name. The system's AI automatically scans and reads the image to identify the medicines.</p>
-          </div>
-
-          <div class="relative">
-            <div class="absolute -left-[3.45rem] top-0 w-12 h-12 bg-emerald-500 rounded-full border-4 border-white shadow-lg flex items-center justify-center text-white font-bold text-xl">2</div>
-            <h4 class="text-2xl font-bold text-slate-900 mb-2">Instant Non-Rx Checkout & Alternatives</h4>
-            <p class="text-slate-600 text-lg leading-relaxed">If the AI identifies the medicine as Non-Rx (over-the-counter), the user can directly add it to their cart and checkout instantly. The system also intelligently recommends alternative medicines by showing salt names and compositions so the user has cheaper or better options.</p>
-          </div>
-
-          <div class="relative">
-            <div class="absolute -left-[3.45rem] top-0 w-12 h-12 bg-amber-500 rounded-full border-4 border-white shadow-lg flex items-center justify-center text-white font-bold text-xl">3</div>
-            <h4 class="text-2xl font-bold text-slate-900 mb-2">Admin Review (Rx & Unreadable)</h4>
-            <p class="text-slate-600 text-lg leading-relaxed">If the medicine requires a prescription (Rx), or if the AI is unable to clearly read the handwritten text, the application automatically goes into "Admin Review".</p>
-          </div>
-
-          <div class="relative">
-            <div class="absolute -left-[3.45rem] top-0 w-12 h-12 bg-emerald-500 rounded-full border-4 border-white shadow-lg flex items-center justify-center text-white font-bold text-xl">4</div>
-            <h4 class="text-2xl font-bold text-slate-900 mb-2">Approval & Add to Cart</h4>
-            <p class="text-slate-600 text-lg leading-relaxed">The Medico reviews the uploaded image, manually adds the correct medicine to the user's application, and approves it. The user then sees "Application Approved" in their prescription section, along with a direct "Add to Cart" button for the exact medicines the admin approved.</p>
-          </div>
-
-        </div>
-      </div>
-
-      <!-- Chatbot AI -->
-      <div class="bg-gradient-to-br from-slate-900 via-[#1e1b4b] to-indigo-950 rounded-[2.5rem] p-10 lg:p-14 shadow-2xl border border-indigo-500/30 print-shadow-none relative overflow-hidden text-white">
-        <!-- Glow effect -->
-        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[90%] h-[90%] bg-indigo-500/10 blur-[120px] rounded-full pointer-events-none"></div>
-
-        <div class="relative z-10">
-          <div class="mb-14 text-center">
-            <div class="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-indigo-500/20 text-indigo-300 mb-6 border border-indigo-400/30 shadow-inner">
-              <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path></svg>
-            </div>
-            <h3 class="text-4xl font-extrabold text-white mb-4">AI Customer Service Chatbot</h3>
-            <p class="text-indigo-200 text-xl max-w-3xl mx-auto leading-relaxed">DoseBox includes a 24/7 intelligent AI Chatbot designed to drastically reduce the workload of human support agents by automatically answering customer queries and driving direct sales.</p>
-          </div>
-          
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-            
-            <div class="bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 hover:bg-white/10 transition-colors">
-              <div class="text-4xl mb-6">💬</div>
-              <h4 class="text-xl font-bold text-white mb-3">Instant Customer Support</h4>
-              <p class="text-indigo-200/80 leading-relaxed">Customers can access the chatbot on the homepage at any time. The bot can instantly answer normal questions about store policies, delivery times, refund statuses, and how to navigate the website.</p>
-            </div>
-            
-            <div class="bg-indigo-500/20 backdrop-blur-xl border border-indigo-400/50 rounded-3xl p-8 relative overflow-hidden shadow-[0_0_40px_rgba(99,102,241,0.2)]">
-              <div class="absolute -right-10 -top-10 w-32 h-32 bg-indigo-400/40 blur-3xl rounded-full"></div>
-              <div class="text-4xl mb-6 relative z-10">🛒</div>
-              <h4 class="text-xl font-bold text-white mb-3 relative z-10">Direct Cart Integration</h4>
-              <p class="text-indigo-100 leading-relaxed relative z-10">This is the most powerful feature. If a user types a medicine name, the AI directly queries the database. If in stock, it immediately provides a direct <strong>"Add to Cart"</strong> button right inside the chat window.</p>
-            </div>
-            
-            <div class="bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 hover:bg-white/10 transition-colors">
-              <div class="text-4xl mb-6">⚙️</div>
-              <h4 class="text-xl font-bold text-white mb-3">Admin Bot Simulator</h4>
-              <p class="text-indigo-200/80 leading-relaxed">Before deploying, Leadership can use the "Bot Simulator" tab in the Admin Panel to privately chat with the AI, test its responses to tricky questions, and ensure it sounds polite.</p>
-            </div>
-
-          </div>
-        </div>
-      </div>
-
-    </div>
-  </section>
-
-  <footer class="mt-16 text-center text-slate-400 text-sm pb-8">
-    <p>&copy; DoseBox Platform Guide - Strictly Confidential</p>
+  <!-- Footer -->
+  <footer class="mt-16 text-center text-slate-400 text-xs pb-12 border-t border-slate-200 pt-8">
+    <p class="font-bold text-slate-600 mb-1">&copy; 2026 DoseBox™ Healthcare Platform. All rights reserved.</p>
+    <p>Confidential Operations Manual • Distributed for Authorized Staff Only</p>
   </footer>
 
 </body>
