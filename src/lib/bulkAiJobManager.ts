@@ -1,0 +1,270 @@
+import { GoogleGenerativeAI } from '@google/generative-ai';
+import { Medicine, MedicineSection } from '../models';
+import redisClient from '../config/redis';
+
+export interface BulkAiJob {
+  id: string;
+  fileName: string;
+  totalRows: number;
+  processedRows: number;
+  successRows: number;
+  errorRows: number;
+  status: 'queued' | 'processing' | 'completed' | 'failed' | 'stopped';
+  startedAt: string;
+  completedAt?: string;
+  currentMedicine?: string;
+  errors: Array<{ index: number; name: string; error: string }>;
+  successData: any[];
+  fileHeaders: string[];
+}
+
+// Global in-memory storage to survive hot reloads and cross-request state
+const globalJobs: Map<string, BulkAiJob> = (global as any).__bulkAiJobsMap || new Map();
+(global as any).__bulkAiJobsMap = globalJobs;
+
+export function createBulkJob(fileName: string, rows: any[], fileHeaders: string[]): BulkAiJob {
+  const id = `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const job: BulkAiJob = {
+    id,
+    fileName,
+    totalRows: rows.length,
+    processedRows: 0,
+    successRows: 0,
+    errorRows: 0,
+    status: 'queued',
+    startedAt: new Date().toISOString(),
+    errors: [],
+    successData: [],
+    fileHeaders
+  };
+
+  globalJobs.set(id, job);
+  // Asynchronously kick off the background worker on the server
+  startBackgroundWorker(id, rows).catch(err => {
+    console.error(`[Bulk AI Job ${id} Fatal Error]:`, err);
+    job.status = 'failed';
+  });
+
+  return job;
+}
+
+export function getBulkJob(id: string): BulkAiJob | undefined {
+  return globalJobs.get(id);
+}
+
+export function getAllBulkJobs(): BulkAiJob[] {
+  return Array.from(globalJobs.values()).sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+}
+
+export function getActiveJob(): BulkAiJob | undefined {
+  return Array.from(globalJobs.values()).find(j => j.status === 'processing' || j.status === 'queued');
+}
+
+export function stopBulkJob(id: string): boolean {
+  const job = globalJobs.get(id);
+  if (job && (job.status === 'processing' || job.status === 'queued')) {
+    job.status = 'stopped';
+    job.completedAt = new Date().toISOString();
+    return true;
+  }
+  return false;
+}
+
+function getFieldValue(row: any, possibleKeys: string[]): string {
+  for (const key of possibleKeys) {
+    const exact = row[key];
+    if (exact !== undefined && exact !== null && String(exact).trim() !== '') return String(exact).trim();
+    const foundKey = Object.keys(row).find(k => k.toLowerCase().trim() === key.toLowerCase().trim());
+    if (foundKey && row[foundKey] !== undefined && row[foundKey] !== null && String(row[foundKey]).trim() !== '') {
+      return String(row[foundKey]).trim();
+    }
+  }
+  return '';
+}
+
+/**
+ * Call Gemini AI to generate standard 9 medical sections
+ */
+async function generateMedicineSectionsAI(medicine: {
+  name: string;
+  genericName: string;
+  manufacturer?: string;
+  composition?: string;
+  dosage?: string;
+}): Promise<any> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error('GEMINI_API_KEY is not configured in .env');
+
+  const prompt = `
+You are a specialized medical content writer for a licensed digital pharmacy. 
+Write high-quality, professional, and medically accurate content for the following medicine:
+- Brand Name: ${medicine.name}
+- Generic Name: ${medicine.genericName}
+- Manufacturer: ${medicine.manufacturer || 'Standard'}
+- Composition: ${medicine.composition || medicine.genericName}
+- Dosage: ${medicine.dosage || 'As prescribed'}
+
+Output strictly valid JSON with NO markdown formatting, NO backticks, NO "json" word at the start. 
+The JSON must perfectly match this structure exactly, providing only the "sections" array. Make sure the content is detailed and formatted well with HTML tags (like <p>, <ul>, <li>, <strong>) as it will be rendered in a rich text editor.
+{
+  "sections": [
+    { "title": "Introduction", "content": "Detailed introduction to the medicine." },
+    { "title": "Uses", "content": "What the medicine is used for." },
+    { "title": "How ${medicine.name} Works", "content": "Mechanism of action." },
+    { "title": "Interaction with Other Drugs", "content": "Potential drug interactions." },
+    { "title": "Storage Conditions", "content": "How to properly store it." },
+    { "title": "How to Use ${medicine.name}", "content": "Dosage and administration instructions." },
+    { "title": "Safety Advices", "content": "Warnings about pregnancy, alcohol, driving, kidney/liver etc." },
+    { "title": "Side Effects", "content": "Common and severe side effects." },
+    { "title": "Frequently Asked Questions (FAQs)", "content": "Common questions and answers." }
+  ]
+}
+`;
+
+  const candidateModels = ['gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-flash-latest'];
+
+  for (const modelName of candidateModels) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.3,
+            maxOutputTokens: 2000
+          }
+        })
+      });
+
+      const data = await res.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (rawText) {
+        const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+        return JSON.parse(cleaned);
+      }
+    } catch (err: any) {
+      console.warn(`[Bulk AI Worker] Model ${modelName} failed, trying next:`, err.message);
+    }
+  }
+
+  throw new Error('All AI models failed to generate content');
+}
+
+/**
+ * Server-Side Background Worker Loop
+ */
+async function startBackgroundWorker(jobId: string, rows: any[]) {
+  const job = globalJobs.get(jobId);
+  if (!job) return;
+
+  job.status = 'processing';
+  console.log(`[Bulk AI Job ${jobId}] Started processing ${rows.length} rows in the background.`);
+
+  for (let i = 0; i < rows.length; i++) {
+    // Check if job was paused or stopped by admin
+    if ((job.status as string) === 'stopped') {
+      console.log(`[Bulk AI Job ${jobId}] Stopped by user at row ${i}/${rows.length}`);
+      break;
+    }
+
+    const row = rows[i];
+    const name = getFieldValue(row, ['BRAND NAME', 'name', 'Brand Name', 'Item Name']);
+    const genericName = getFieldValue(row, ['COMPOSITION/SALT NAME', 'genericName', 'Generic Name', 'genericname', 'Composition']);
+    const manufacturer = getFieldValue(row, ['MARKETED BY', 'manufacturer', 'Manufacturer']);
+    const dosage = getFieldValue(row, ['DOSAGE', 'dosage', 'Dosage']);
+
+    job.currentMedicine = name || `Row #${i + 1}`;
+
+    if (!name || !genericName) {
+      job.errorRows++;
+      job.errors.push({
+        index: i + 1,
+        name: name || `Row #${i + 1}`,
+        error: 'Missing Brand Name or Generic Name (Composition)'
+      });
+      job.processedRows = i + 1;
+      continue;
+    }
+
+    try {
+      // 1. Check if medicine already has sections in the database to avoid duplicate AI spend
+      let sections: any[] = [];
+      const existingMed: any = await (Medicine as any).findOne({
+        where: { name },
+        include: [{ model: MedicineSection, as: 'sections' }]
+      });
+
+      if (existingMed && existingMed.sections && existingMed.sections.length > 0) {
+        sections = existingMed.sections.map((s: any) => ({ title: s.title, content: s.content }));
+      } else {
+        // 2. Generate with AI
+        const aiData = await generateMedicineSectionsAI({
+          name,
+          genericName,
+          manufacturer,
+          composition: genericName,
+          dosage
+        });
+        sections = aiData?.sections || [];
+
+        // 3. Auto-save sections directly into database if medicine exists in catalog
+        if (existingMed && sections.length > 0) {
+          for (let sIdx = 0; sIdx < sections.length; sIdx++) {
+            const sec = sections[sIdx];
+            await (MedicineSection as any).create({
+              medicineId: existingMed.id,
+              title: sec.title,
+              content: sec.content,
+              sortOrder: sIdx
+            }).catch(() => {});
+          }
+        }
+      }
+
+      if (sections.length > 0) {
+        const enrichedRow = { ...row };
+        sections.forEach((sec: any) => {
+          enrichedRow[`Section: ${sec.title}`] = sec.content;
+        });
+
+        job.successData.push(enrichedRow);
+        job.successRows++;
+      } else {
+        job.errorRows++;
+        job.errors.push({
+          index: i + 1,
+          name,
+          error: 'AI generated empty sections'
+        });
+      }
+    } catch (err: any) {
+      job.errorRows++;
+      job.errors.push({
+        index: i + 1,
+        name,
+        error: err.message || 'Generation failed'
+      });
+      console.error(`[Bulk AI Job ${jobId}] Row error on "${name}":`, err.message);
+    }
+
+    job.processedRows = i + 1;
+
+    // Rate-limiting pause (800ms) to ensure quota compliance
+    await new Promise(r => setTimeout(r, 800));
+  }
+
+  job.status = (job.status as string) === 'stopped' ? 'stopped' : 'completed';
+  job.completedAt = new Date().toISOString();
+  job.currentMedicine = undefined;
+
+  // Clear medicines cache so all new AI content shows up immediately
+  if (redisClient.isOpen) {
+    try {
+      const keys = await redisClient.keys('medicines:*');
+      if (keys.length > 0) await redisClient.del(keys);
+    } catch {}
+  }
+
+  console.log(`[Bulk AI Job ${jobId}] Finished. ✅ Success: ${job.successRows}, ❌ Errors: ${job.errorRows}`);
+}

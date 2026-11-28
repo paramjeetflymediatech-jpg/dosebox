@@ -1,67 +1,93 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Wand2, Upload, Download, CheckCircle, AlertCircle, FileSpreadsheet, ArrowRight } from 'lucide-react';
+import { Wand2, Upload, Download, CheckCircle, AlertCircle, FileSpreadsheet, ArrowRight, Server, Play, StopCircle, RefreshCw } from 'lucide-react';
 import api from '@/lib/api';
 import * as XLSX from 'xlsx';
 import Swal from 'sweetalert2';
 
-let globalState = {
-  fileData: [] as any[],
-  fileHeaders: [] as string[],
-  fileName: '',
-  processing: false,
-  progress: { current: 0, total: 0 },
-  results: { success: [] as any[], error: [] as any[] },
-  processComplete: false
-};
+interface JobState {
+  id: string;
+  fileName: string;
+  totalRows: number;
+  processedRows: number;
+  successRows: number;
+  errorRows: number;
+  status: 'queued' | 'processing' | 'completed' | 'failed' | 'stopped';
+  startedAt: string;
+  completedAt?: string;
+  currentMedicine?: string;
+  errors?: Array<{ index: number; name: string; error: string }>;
+  successData?: any[];
+}
 
 export default function GenerateAIBulkPage() {
-  const [fileData, setFileData] = useState<any[]>(globalState.fileData);
-  const [fileHeaders, setFileHeaders] = useState<string[]>(globalState.fileHeaders);
-  const [fileName, setFileName] = useState(globalState.fileName);
-  
-  const [processing, setProcessing] = useState(globalState.processing);
-  const [progress, setProgress] = useState(globalState.progress);
-  
-  const [results, setResults] = useState<{ success: any[], error: any[] }>(globalState.results);
-  const [processComplete, setProcessComplete] = useState(globalState.processComplete);
+  const [fileData, setFileData] = useState<any[]>([]);
+  const [fileHeaders, setFileHeaders] = useState<string[]>([]);
+  const [fileName, setFileName] = useState('');
 
-  // Sync state to global when it changes
-  React.useEffect(() => { globalState.fileData = fileData; }, [fileData]);
-  React.useEffect(() => { globalState.fileHeaders = fileHeaders; }, [fileHeaders]);
-  React.useEffect(() => { globalState.fileName = fileName; }, [fileName]);
-  React.useEffect(() => { globalState.processing = processing; }, [processing]);
-  React.useEffect(() => { globalState.progress = progress; }, [progress]);
-  React.useEffect(() => { globalState.results = results; }, [results]);
-  React.useEffect(() => { globalState.processComplete = processComplete; }, [processComplete]);
+  const [activeJob, setActiveJob] = useState<JobState | null>(null);
+  const [isStarting, setIsStarting] = useState(false);
+  const [recentJobs, setRecentJobs] = useState<any[]>([]);
+  const pollingRef = useRef<NodeJS.Timeout | null>(null);
 
-  // If we return to the page while processing is still happening in the background loop
-  React.useEffect(() => {
-    let interval: any;
-    if (globalState.processing) {
-      interval = setInterval(() => {
-        setProgress(globalState.progress);
-        if (!globalState.processing) {
-          setProcessing(false);
-          setProcessComplete(globalState.processComplete);
-          setResults(globalState.results);
-          clearInterval(interval);
+  // 1. Initial check: Fetch any currently active background job or recent jobs from server
+  const fetchCurrentJobStatus = async () => {
+    try {
+      const res = await api.get('/admin/medicines/generate-ai-bulk');
+      if (res.data?.success) {
+        if (res.data.activeJob) {
+          setActiveJob(res.data.activeJob);
+        } else if (res.data.recentJobs && res.data.recentJobs.length > 0 && !activeJob) {
+          // If no active job, show the latest completed job
+          const latest = res.data.recentJobs[0];
+          const fullJobRes = await api.get(`/admin/medicines/generate-ai-bulk?jobId=${latest.id}`);
+          if (fullJobRes.data?.job) {
+            setActiveJob(fullJobRes.data.job);
+          }
         }
-      }, 1000);
+        if (res.data.recentJobs) {
+          setRecentJobs(res.data.recentJobs);
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to fetch background job status', err);
     }
-    return () => clearInterval(interval);
+  };
+
+  useEffect(() => {
+    fetchCurrentJobStatus();
   }, []);
+
+  // 2. Real-time background polling when a job is active
+  useEffect(() => {
+    if (activeJob && (activeJob.status === 'processing' || activeJob.status === 'queued')) {
+      pollingRef.current = setInterval(async () => {
+        try {
+          const res = await api.get(`/admin/medicines/generate-ai-bulk?jobId=${activeJob.id}`);
+          if (res.data?.success && res.data.job) {
+            setActiveJob(res.data.job);
+            if (res.data.job.status === 'completed' || res.data.job.status === 'failed' || res.data.job.status === 'stopped') {
+              if (pollingRef.current) clearInterval(pollingRef.current);
+            }
+          }
+        } catch (err) {
+          console.error('Polling error:', err);
+        }
+      }, 2000);
+    }
+
+    return () => {
+      if (pollingRef.current) clearInterval(pollingRef.current);
+    };
+  }, [activeJob?.id, activeJob?.status]);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setFileName(file.name);
-    setProcessComplete(false);
-    setResults({ success: [], error: [] });
-    setProgress({ current: 0, total: 0 });
 
     try {
       const isExcel = file.name.toLowerCase().endsWith('.xlsx') || file.name.toLowerCase().endsWith('.xls');
@@ -78,41 +104,36 @@ export default function GenerateAIBulkPage() {
         const workbook = XLSX.read(bstr, { type: 'binary' });
         const wsname = workbook.SheetNames[0];
         const ws = workbook.Sheets[wsname];
-        
-        // Read as array of arrays to handle potential title rows at the top
+
         const rawData: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-        
         const parsedData: any[] = [];
         let currentHeaders: string[] = [];
 
         for (let i = 0; i < rawData.length; i++) {
           const row = rawData[i];
           const rowStr = row.map(c => String(c ?? '').toLowerCase()).join('\t');
-          
-          // Detect header row
+
           if (rowStr.includes('brand name') || (rowStr.includes('name') && rowStr.includes('price'))) {
             currentHeaders = row.map(h => String(h).trim());
             continue;
           }
 
-          // Skip if no headers found yet or row is empty
           if (currentHeaders.length === 0 || row.every(c => !String(c).trim())) continue;
 
-          // Check if it's a valid data row (e.g. has an S.No or a valid name in the right column)
-          // Just making sure at least one column has data to map
           const rowObj: any = {};
           currentHeaders.forEach((h, idx) => {
             if (h) rowObj[h] = row[idx];
           });
-          
+
           parsedData.push(rowObj);
         }
-        
+
         if (parsedData.length > 0) {
           setFileHeaders(currentHeaders.filter(Boolean));
           setFileData(parsedData);
+          Swal.fire('File Loaded', `${parsedData.length} medicines detected. Click "Start Background Generation" to proceed!`, 'success');
         } else {
-          Swal.fire('Error', 'The file appears to be empty.', 'error');
+          Swal.fire('Error', 'The file appears to be empty or missing headers.', 'error');
           setFileData([]);
         }
       };
@@ -123,140 +144,123 @@ export default function GenerateAIBulkPage() {
     }
   };
 
-  const getFieldValue = (row: any, possibleKeys: string[]) => {
-    for (const key of possibleKeys) {
-      const exactMatch = row[key];
-      if (exactMatch) return exactMatch;
-      
-      const foundKey = Object.keys(row).find(k => k.toLowerCase().trim() === key.toLowerCase().trim());
-      if (foundKey && row[foundKey]) return row[foundKey];
+  // 3. Start Server-Side Background Job
+  const handleStartBackgroundJob = async () => {
+    if (fileData.length === 0) return;
+
+    setIsStarting(true);
+    try {
+      const res = await api.post('/admin/medicines/generate-ai-bulk', {
+        fileName,
+        rows: fileData,
+        fileHeaders
+      });
+
+      if (res.data?.success) {
+        Swal.fire({
+          icon: 'success',
+          title: 'Background Job Started! 🚀',
+          html: `<p class="text-sm">The server is now generating content for <strong>${fileData.length}</strong> medicines.</p><p class="text-xs text-slate-500 mt-2">✓ You can safely close this tab or navigate anywhere. The server will continue processing in the background.</p>`,
+          confirmButtonColor: '#059669'
+        });
+
+        // Set initial active job state and begin polling
+        setActiveJob({
+          id: res.data.jobId,
+          fileName,
+          totalRows: fileData.length,
+          processedRows: 0,
+          successRows: 0,
+          errorRows: 0,
+          status: 'processing',
+          startedAt: new Date().toISOString()
+        });
+      } else {
+        Swal.fire('Notice', res.data?.message || 'Could not start job.', 'info');
+      }
+    } catch (err: any) {
+      Swal.fire('Error', err.response?.data?.message || err.message, 'error');
+    } finally {
+      setIsStarting(false);
     }
-    return '';
   };
 
-  const handleGenerate = async () => {
-    if (fileData.length === 0) return;
-    
-    setProcessing(true);
-    globalState.processing = true;
-    setProgress({ current: 0, total: fileData.length });
-    globalState.progress = { current: 0, total: fileData.length };
-    
-    const successRows: any[] = [];
-    const errorRows: any[] = [];
+  // 4. Stop Active Job
+  const handleStopJob = async () => {
+    if (!activeJob) return;
 
-    for (let i = 0; i < fileData.length; i++) {
-      const row = fileData[i];
-      
-      const name = getFieldValue(row, ['BRAND NAME', 'name', 'Brand Name']);
-      const genericName = getFieldValue(row, ['COMPOSITION/SALT NAME', 'genericName', 'Generic Name', 'genericname']);
-      const manufacturer = getFieldValue(row, ['MARKETED BY', 'manufacturer', 'Manufacturer']);
-      const dosage = getFieldValue(row, ['DOSAGE', 'dosage', 'Dosage']);
-      
-      if (!name || !genericName) {
-        errorRows.push({ ...row, _Error: 'Missing Brand Name or Generic Name (Composition)' });
-        setProgress(p => ({ ...p, current: i + 1 }));
-        continue;
-      }
+    const confirm = await Swal.fire({
+      title: 'Stop Background Generation?',
+      text: 'This will pause generation after the current item. Processed items are already saved.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Yes, Stop Job',
+      confirmButtonColor: '#dc2626'
+    });
 
+    if (confirm.isConfirmed) {
       try {
-        const res = await api.post('/admin/medicines/generate-ai', {
-          name,
-          genericName,
-          manufacturer,
-          composition: genericName,
-          dosage
-        });
-
-        if (res.data?.success && res.data?.data?.sections) {
-          const generatedData = res.data.data;
-          const newRow = { ...row };
-          
-          generatedData.sections.forEach((sec: any) => {
-            newRow[`Section: ${sec.title}`] = sec.content;
-          });
-          
-          successRows.push(newRow);
-        } else {
-          errorRows.push({ ...row, _Error: res.data?.message || 'Failed to generate valid sections' });
-        }
+        await api.delete(`/admin/medicines/generate-ai-bulk?jobId=${activeJob.id}`);
+        setActiveJob(prev => prev ? { ...prev, status: 'stopped' } : null);
+        Swal.fire('Job Stopped', 'The background generation was stopped.', 'info');
       } catch (err: any) {
-        const errMsg = (err?.response?.data?.message || '').toLowerCase();
-        const status = err?.response?.status;
-        errorRows.push({ ...row, _Error: err?.response?.data?.message || 'API Error during generation' });
-        
-        if (errMsg.includes('quota') || status === 429 || errMsg.includes('too many requests')) {
-          for (let j = i + 1; j < fileData.length; j++) {
-            errorRows.push({ ...fileData[j], _Error: 'Execution stopped early due to API Limits (Quota Exceeded)' });
-          }
-          // Break the main generation loop
-          break;
-        }
+        Swal.fire('Error', err.message, 'error');
       }
-      
-      const newProgress = { current: i + 1, total: fileData.length };
-      setProgress(newProgress);
-      globalState.progress = newProgress;
-    }
-
-    setResults({ success: successRows, error: errorRows });
-    globalState.results = { success: successRows, error: errorRows };
-    
-    setProcessComplete(true);
-    globalState.processComplete = true;
-    
-    setProcessing(false);
-    globalState.processing = false;
-    
-    // Auto-import successes directly to catalog
-    if (successRows.length > 0) {
-      try {
-        const worksheet = XLSX.utils.json_to_sheet(successRows);
-        const csv = XLSX.utils.sheet_to_csv(worksheet);
-        const blob = new Blob([csv], { type: 'text/csv' });
-        const file = new File([blob], 'auto_import.csv', { type: 'text/csv' });
-        const formData = new FormData();
-        formData.append('file', file);
-        await api.post('/medicines/upload-csv', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' }
-        });
-      } catch (e) {
-        console.error('Auto import failed', e);
-      }
-    }
-    
-    if (errorRows.length === 0) {
-      Swal.fire('Success', 'All rows generated and auto-imported successfully!', 'success');
-    } else {
-      Swal.fire('Warning', `Generated and auto-imported ${successRows.length} successfully. ${errorRows.length} failed or were skipped due to limits.`, 'warning');
     }
   };
 
   const downloadExcel = (data: any[], filename: string) => {
-    if (data.length === 0) return;
+    if (!data || data.length === 0) return;
     const worksheet = XLSX.utils.json_to_sheet(data);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Sheet1');
     XLSX.writeFile(workbook, filename);
   };
 
+  const isRunning = activeJob?.status === 'processing' || activeJob?.status === 'queued';
+  const isFinished = activeJob?.status === 'completed' || activeJob?.status === 'stopped';
+  const progressPercent = activeJob && activeJob.totalRows > 0
+    ? Math.round((activeJob.processedRows / activeJob.totalRows) * 100)
+    : 0;
+
   return (
     <div className="p-4 md:p-8 space-y-6">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 flex items-center gap-2">
             <Wand2 className="w-8 h-8 text-brand-600" /> Generate AI (Bulk)
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Upload an Excel/CSV file to bulk generate dynamic content for medicines using AI.
+            Server-side asynchronous AI generation for medicine descriptions, safety tips, and FAQs.
           </p>
         </div>
-        <Link
-          href="/dashboard/admin/medicines"
-          className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm text-sm"
-        >
-          Go to Medicines Catalog
-        </Link>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={fetchCurrentJobStatus}
+            title="Refresh Server Job Status"
+            className="p-2.5 bg-white border border-slate-200 text-slate-600 hover:text-slate-900 rounded-xl hover:bg-slate-50 transition-all shadow-sm"
+          >
+            <RefreshCw className="w-4 h-4" />
+          </button>
+          <Link
+            href="/dashboard/admin/medicines"
+            className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm text-sm"
+          >
+            Go to Medicines Catalog
+          </Link>
+        </div>
+      </div>
+
+      {/* Background Processing Highlight Banner */}
+      <div className="bg-emerald-50 border border-emerald-200/80 rounded-2xl p-4 sm:p-5 flex items-start gap-3">
+        <Server className="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
+        <div className="text-sm">
+          <p className="font-bold text-emerald-950">Runs in Background on the Server</p>
+          <p className="text-emerald-800 text-xs sm:text-sm mt-0.5">
+            Once started, this job runs directly on the server. <strong>You can safely close this browser tab, navigate to other pages, or shut down your laptop.</strong> The server will continue generating content and auto-saving medicines to your catalog.
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -274,14 +278,13 @@ export default function GenerateAIBulkPage() {
                 <li>BRAND NAME (or name)</li>
                 <li>COMPOSITION/SALT NAME (or genericName)</li>
               </ul>
-              <p className="mt-2 text-xs opacity-80">This process runs in your browser. Do not close this tab while generating.</p>
             </div>
 
             <input
               type="file"
               accept=".csv,.xlsx,.xls"
               onChange={handleFileUpload}
-              disabled={processing}
+              disabled={isRunning}
               className="file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 w-full border border-slate-200 rounded-xl p-2 cursor-pointer disabled:opacity-50"
             />
             
@@ -289,126 +292,203 @@ export default function GenerateAIBulkPage() {
               <div className="mt-4 p-3 bg-slate-50 rounded-lg border border-slate-200 text-sm">
                 <span className="font-semibold text-slate-700">Selected: </span> 
                 <span className="text-slate-600">{fileName}</span>
-                <span className="block text-xs text-slate-500 mt-1">({fileData.length} rows detected)</span>
+                <span className="block text-xs text-slate-500 mt-1">({fileData.length} rows ready)</span>
               </div>
             )}
           </div>
 
           <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
             <h3 className="font-bold text-slate-800 text-lg mb-4 flex items-center gap-2">
-              <Wand2 className="w-5 h-5 text-brand-500" /> Step 2: Generate Content
+              <Wand2 className="w-5 h-5 text-brand-500" /> Step 2: Start Generation
             </h3>
             
-            <button
-              onClick={handleGenerate}
-              disabled={processing || fileData.length === 0}
-              className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {processing ? (
-                <>
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                  Generating...
-                </>
-              ) : (
-                <>Generate AI Content</>
-              )}
-            </button>
-
-            {processing && (
-              <div className="mt-6 space-y-2">
-                <div className="flex justify-between text-sm font-semibold text-slate-700">
-                  <span>Progress</span>
-                  <span>{progress.current} / {progress.total}</span>
-                </div>
-                <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
-                  <div 
-                    className="bg-brand-500 h-full transition-all duration-300"
-                    style={{ width: `${Math.max(5, (progress.current / progress.total) * 100)}%` }}
-                  ></div>
-                </div>
+            {!isRunning ? (
+              <button
+                onClick={handleStartBackgroundJob}
+                disabled={isStarting || fileData.length === 0}
+                className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-3.5 px-4 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+              >
+                {isStarting ? (
+                  <>
+                    <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                    Starting Background Job...
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4 fill-current" /> Start Background AI Generation
+                  </>
+                )}
+              </button>
+            ) : (
+              <div className="space-y-4">
+                <button
+                  onClick={handleStopJob}
+                  className="w-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold py-3 px-4 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer text-sm"
+                >
+                  <StopCircle className="w-4 h-4" /> Stop Running Job
+                </button>
               </div>
             )}
           </div>
         </div>
 
-        {/* Right Column: Results & Export */}
+        {/* Right Column: Live Server Progress & Results */}
         <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm h-full flex flex-col">
-            <h3 className="font-bold text-slate-800 text-lg mb-4 flex items-center gap-2">
-              <FileSpreadsheet className="w-5 h-5 text-emerald-500" /> Step 3: Export Results
-            </h3>
-            
-            {!processComplete && !processing && (
-              <div className="flex-1 flex flex-col items-center justify-center text-slate-400 py-12">
-                <FileSpreadsheet className="w-16 h-16 mb-4 opacity-20" />
-                <p className="font-semibold text-lg">No Results Yet</p>
-                <p className="text-sm">Upload a file and click generate to see results.</p>
+          <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm min-h-[420px] flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-bold text-slate-800 text-lg flex items-center gap-2">
+                  <FileSpreadsheet className="w-5 h-5 text-emerald-500" /> Server Job Status
+                </h3>
+                {isRunning && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 animate-pulse">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Running in Background
+                  </span>
+                )}
+                {activeJob?.status === 'completed' && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <CheckCircle className="w-3.5 h-3.5" /> Completed
+                  </span>
+                )}
+                {activeJob?.status === 'stopped' && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                    Stopped by User
+                  </span>
+                )}
               </div>
-            )}
 
-            {processing && (
-              <div className="flex-1 flex flex-col items-center justify-center text-brand-500 py-12">
-                <div className="w-12 h-12 border-4 border-brand-200 border-t-brand-600 rounded-full animate-spin mb-4"></div>
-                <p className="font-bold text-lg animate-pulse">AI is working its magic...</p>
-                <p className="text-sm text-slate-500">This may take a while depending on file size.</p>
-              </div>
-            )}
-
-            {processComplete && (
-              <div className="flex-1 flex flex-col justify-center space-y-6">
-                
-                {/* Success Card */}
-                <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-5 flex items-center justify-between">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center">
-                      <CheckCircle className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-emerald-900 text-lg">Successfully Generated</h4>
-                      <p className="text-emerald-700 text-sm">{results.success.length} medicines processed</p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => downloadExcel(results.success, 'AI_Generated_Success.xlsx')}
-                    disabled={results.success.length === 0}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-4 rounded-lg transition-colors flex items-center gap-2 disabled:opacity-50"
-                  >
-                    <Download className="w-4 h-4" /> Download Success File
-                  </button>
-                </div>
-
-                {/* Error Card */}
-                <div className="bg-rose-50 border border-rose-100 rounded-2xl p-5 flex items-center justify-between">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center">
-                      <AlertCircle className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-rose-900 text-lg">Failed to Generate</h4>
-                      <p className="text-rose-700 text-sm">{results.error.length} medicines failed</p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => downloadExcel(results.error, 'AI_Generated_Errors.xlsx')}
-                    disabled={results.error.length === 0}
-                    className="bg-rose-600 hover:bg-rose-700 text-white font-bold py-2 px-4 rounded-lg transition-colors flex items-center gap-2 disabled:opacity-50"
-                  >
-                    <Download className="w-4 h-4" /> Download Error File
-                  </button>
-                </div>
-
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
-                  <h5 className="font-bold text-slate-800 text-sm flex items-center gap-2 mb-2">
-                    <ArrowRight className="w-4 h-4 text-brand-500" /> Next Steps
-                  </h5>
-                  <p className="text-sm text-slate-600">
-                    1. The <strong className="text-emerald-600">Successfully Generated</strong> medicines have already been auto-imported into your catalog as Drafts!<br/>
-                    2. Download the Error File, fix any missing data or wait for API limits to reset, and re-upload it here to continue.
+              {!activeJob && (
+                <div className="flex flex-col items-center justify-center text-slate-400 py-20 text-center">
+                  <FileSpreadsheet className="w-16 h-16 mb-4 opacity-20" />
+                  <p className="font-semibold text-lg text-slate-600">No Active Background Job</p>
+                  <p className="text-sm mt-1 max-w-sm">
+                    Upload your Excel or CSV file on the left and click start. You can close this tab anytime while it runs.
                   </p>
                 </div>
+              )}
 
+              {/* Running State */}
+              {isRunning && activeJob && (
+                <div className="space-y-6 py-6">
+                  <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl">
+                    <div className="flex justify-between items-center text-sm font-semibold text-slate-700 mb-2">
+                      <span>Server Progress:</span>
+                      <span className="text-brand-600 font-bold">{activeJob.processedRows} / {activeJob.totalRows} ({progressPercent}%)</span>
+                    </div>
+                    <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
+                      <div 
+                        className="bg-brand-600 h-full transition-all duration-500"
+                        style={{ width: `${Math.max(4, progressPercent)}%` }}
+                      ></div>
+                    </div>
+                    {activeJob.currentMedicine && (
+                      <p className="text-xs text-slate-500 mt-2 flex items-center gap-1.5">
+                        <Wand2 className="w-3.5 h-3.5 text-brand-500 animate-spin" />
+                        Currently generating: <strong className="text-slate-700">{activeJob.currentMedicine}</strong>
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                      <p className="text-xs text-emerald-700 font-semibold uppercase tracking-wider">Success</p>
+                      <p className="text-2xl font-extrabold text-emerald-950 mt-1">{activeJob.successRows}</p>
+                    </div>
+                    <div className="p-4 rounded-xl bg-rose-50/70 border border-rose-100">
+                      <p className="text-xs text-rose-700 font-semibold uppercase tracking-wider">Errors / Skipped</p>
+                      <p className="text-2xl font-extrabold text-rose-950 mt-1">{activeJob.errorRows}</p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 bg-amber-50/80 border border-amber-200/60 rounded-xl text-xs text-amber-800 space-y-1">
+                    <p className="font-bold">✨ Safe to leave this page:</p>
+                    <p>The server manages API limits, automatic retries, and database saving in the background. Return anytime to view or download results.</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Completed / Stopped State */}
+              {isFinished && activeJob && (
+                <div className="space-y-6 py-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Success Card */}
+                    <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-5 flex flex-col justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center shrink-0">
+                          <CheckCircle className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-emerald-950 text-base">Successfully Generated</h4>
+                          <p className="text-emerald-700 text-xs">{activeJob.successRows} medicines processed & auto-saved</p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => downloadExcel(activeJob.successData || [], 'AI_Generated_Success.xlsx')}
+                        disabled={!activeJob.successData || activeJob.successData.length === 0}
+                        className="mt-4 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 text-xs disabled:opacity-50 cursor-pointer shadow-sm"
+                      >
+                        <Download className="w-4 h-4" /> Download Success Excel
+                      </button>
+                    </div>
+
+                    {/* Error Card */}
+                    <div className="bg-rose-50 border border-rose-100 rounded-2xl p-5 flex flex-col justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center shrink-0">
+                          <AlertCircle className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-rose-950 text-base">Failed / Skipped</h4>
+                          <p className="text-rose-700 text-xs">{activeJob.errorRows} medicines had errors</p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => downloadExcel(activeJob.errors || [], 'AI_Generated_Errors.xlsx')}
+                        disabled={!activeJob.errors || activeJob.errors.length === 0}
+                        className="mt-4 w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 text-xs disabled:opacity-50 cursor-pointer shadow-sm"
+                      >
+                        <Download className="w-4 h-4" /> Download Error Log
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <h5 className="font-bold text-slate-800 text-xs sm:text-sm flex items-center gap-2 mb-2">
+                      <ArrowRight className="w-4 h-4 text-brand-500" /> Next Steps & Status
+                    </h5>
+                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                      1. All <strong className="text-emerald-700">{activeJob.successRows} successfully generated medicines</strong> have already been automatically saved to your database and catalog.<br />
+                      2. If there were errors, download the Error Log to check missing columns or composition names, and re-upload when ready.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Recent Jobs Footer */}
+            {recentJobs.length > 0 && (
+              <div className="border-t border-slate-100 pt-4 mt-6">
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Recent Server Jobs</p>
+                <div className="space-y-1.5">
+                  {recentJobs.slice(0, 3).map((job: any) => (
+                    <div
+                      key={job.id}
+                      onClick={async () => {
+                        const fullJob = await api.get(`/admin/medicines/generate-ai-bulk?jobId=${job.id}`);
+                        if (fullJob.data?.job) setActiveJob(fullJob.data.job);
+                      }}
+                      className="flex items-center justify-between text-xs p-2 rounded-lg hover:bg-slate-50 cursor-pointer text-slate-600 transition-colors"
+                    >
+                      <span className="font-medium text-slate-800 truncate max-w-[200px]">{job.fileName}</span>
+                      <span className="text-slate-400">
+                        {job.successRows}/{job.totalRows} ({job.status})
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
+
           </div>
         </div>
         
