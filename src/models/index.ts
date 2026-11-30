@@ -1313,7 +1313,8 @@ Prescription.hasOne(DraftCart, { foreignKey: 'prescriptionId', as: 'draftCart' }
 DraftCart.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 DraftCart.hasMany(DraftCartItem, { foreignKey: 'draftCartId', as: 'items' });
 DraftCartItem.belongsTo(DraftCart, { foreignKey: 'draftCartId', as: 'draftCart' });
-DraftCartItem.belongsTo(Medicine, { foreignKey: 'medicineId', as: 'medicine' });
+Medicine.hasMany(DraftCartItem, { foreignKey: 'medicineId', as: 'draftCartItems', onDelete: 'CASCADE' });
+DraftCartItem.belongsTo(Medicine, { foreignKey: 'medicineId', as: 'medicine', onDelete: 'CASCADE' });
 
 ExtractedMedicine.belongsTo(Prescription, { foreignKey: 'prescriptionId', as: 'prescription' });
 Prescription.hasMany(ExtractedMedicine, { foreignKey: 'prescriptionId', as: 'extractedMedicines' });
@@ -1324,8 +1325,8 @@ Prescription.hasMany(MatchedProduct, { foreignKey: 'prescriptionId', as: 'matche
 MatchedProduct.belongsTo(ExtractedMedicine, { foreignKey: 'extractedMedicineId', as: 'extractedMedicine' });
 ExtractedMedicine.hasOne(MatchedProduct, { foreignKey: 'extractedMedicineId', as: 'matchedProduct' });
 
-MatchedProduct.belongsTo(Medicine, { foreignKey: 'productId', as: 'product' });
-Medicine.hasMany(MatchedProduct, { foreignKey: 'productId', as: 'matchedIn' });
+MatchedProduct.belongsTo(Medicine, { foreignKey: 'productId', as: 'product', onDelete: 'CASCADE' });
+Medicine.hasMany(MatchedProduct, { foreignKey: 'productId', as: 'matchedIn', onDelete: 'CASCADE' });
 
 
 // ----------------------------------------------------

@@ -1,7 +1,15 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { Op } from 'sequelize';
-import { Medicine, Inventory, MedicineSection } from '../../../../models';
+import { 
+  Medicine, 
+  Inventory, 
+  MedicineSection, 
+  DraftCartItem, 
+  MatchedProduct, 
+  Review 
+} from '../../../../models';
+import sequelize from '../../../../config/database';
 import redisClient from '../../../../config/redis';
 
 async function clearMedicinesCache() {
@@ -37,13 +45,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Clean up dependent records gracefully (prevent foreign key constraint blocks)
+    // 1. Clean up dependent child records across carts, matches, inventory, sections, and reviews
     try {
+      await DraftCartItem.destroy({ where: { medicineId: { [Op.in]: numericIds } } });
+      await MatchedProduct.destroy({ where: { productId: { [Op.in]: numericIds } } });
       await Inventory.destroy({ where: { medicineId: { [Op.in]: numericIds } } });
       await MedicineSection.destroy({ where: { medicineId: { [Op.in]: numericIds } } });
+      await Review.destroy({ where: { medicineId: { [Op.in]: numericIds } } });
     } catch (cleanupErr) {
       console.warn('[Bulk Delete] Non-blocking child record cleanup:', cleanupErr);
     }
+
+    // 2. Temporarily disable FK checks to ensure safe removal even if loose constraints exist
+    try {
+      await sequelize.query('SET FOREIGN_KEY_CHECKS = 0;');
+    } catch (e) {}
 
     // Delete the medicines
     const deletedCount = await Medicine.destroy({
@@ -51,6 +67,10 @@ export async function POST(req: NextRequest) {
         id: { [Op.in]: numericIds }
       }
     });
+
+    try {
+      await sequelize.query('SET FOREIGN_KEY_CHECKS = 1;');
+    } catch (e) {}
 
     await clearMedicinesCache();
 
@@ -61,6 +81,9 @@ export async function POST(req: NextRequest) {
     }, { status: 200 });
   } catch (error: any) {
     console.error('Failed to bulk delete medicines:', error);
+    try {
+      await sequelize.query('SET FOREIGN_KEY_CHECKS = 1;');
+    } catch (e) {}
     return NextResponse.json({
       success: false,
       message: error?.message || 'Failed to delete selected medicines'

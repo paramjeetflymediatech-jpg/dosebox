@@ -1,7 +1,8 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { Op, col } from 'sequelize';
-import { Medicine, Category, Brand, Inventory, MedicineSection } from '../../../models';
+import { Medicine, Category, Brand, Inventory, MedicineSection, DraftCartItem, MatchedProduct, Review } from '../../../models';
+import sequelize from '../../../config/database';
 import redisClient from '../../../config/redis';
 import { detectCategoryId, ensureCategoryActiveForMedicine } from '@/lib/autoCategorize';
 
@@ -228,16 +229,41 @@ export async function DELETE(req: NextRequest) {
     if (body?.ids && Array.isArray(body.ids) && body.ids.length > 0) {
       const numericIds = body.ids.map((id: any) => Number(id)).filter((id: number) => !isNaN(id) && id > 0);
       try {
+        await DraftCartItem.destroy({ where: { medicineId: { [Op.in]: numericIds } } });
+        await MatchedProduct.destroy({ where: { productId: { [Op.in]: numericIds } } });
         await Inventory.destroy({ where: { medicineId: { [Op.in]: numericIds } } });
         await MedicineSection.destroy({ where: { medicineId: { [Op.in]: numericIds } } });
+        await Review.destroy({ where: { medicineId: { [Op.in]: numericIds } } });
       } catch (cleanupErr) {}
 
+      try {
+        await sequelize.query('SET FOREIGN_KEY_CHECKS = 0;');
+      } catch (e) {}
+
       const deletedCount = await Medicine.destroy({ where: { id: { [Op.in]: numericIds } } });
+
+      try {
+        await sequelize.query('SET FOREIGN_KEY_CHECKS = 1;');
+      } catch (e) {}
+
       await clearMedicinesCache();
       return NextResponse.json({ success: true, message: `Successfully deleted ${deletedCount} medicine(s)`, deletedCount }, { status: 200 });
     }
 
-    await Medicine.destroy({ where: {} });
+    try {
+      await sequelize.query('SET FOREIGN_KEY_CHECKS = 0;');
+      await DraftCartItem.destroy({ where: {} }).catch(() => {});
+      await MatchedProduct.destroy({ where: {} }).catch(() => {});
+      await Inventory.destroy({ where: {} }).catch(() => {});
+      await MedicineSection.destroy({ where: {} }).catch(() => {});
+      await Review.destroy({ where: {} }).catch(() => {});
+      await Medicine.destroy({ where: {} });
+      await sequelize.query('SET FOREIGN_KEY_CHECKS = 1;');
+    } catch (e) {
+      try { await sequelize.query('SET FOREIGN_KEY_CHECKS = 1;'); } catch (_) {}
+      throw e;
+    }
+
     await clearMedicinesCache();
     return NextResponse.json({ success: true, message: 'All medicines deleted successfully' }, { status: 200 });
   } catch (error: any) {

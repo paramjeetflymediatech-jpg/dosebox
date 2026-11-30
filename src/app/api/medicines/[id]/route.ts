@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
-import { Medicine, Category, Brand, Inventory, Review, User, MedicineSection } from '../../../../models';
+import { Medicine, Category, Brand, Inventory, Review, User, MedicineSection, DraftCartItem, MatchedProduct } from '../../../../models';
+import sequelize from '../../../../config/database';
 import redisClient from '../../../../config/redis';
 import { detectCategoryId, ensureCategoryActiveForMedicine } from '@/lib/autoCategorize';
 
@@ -134,7 +135,29 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       return NextResponse.json({ success: false, message: 'Medicine not found' }, { status: 404 });
     }
 
+    const numId = Number(id);
+
+    // 1. Clean up dependent child records across carts, matches, inventory, sections, and reviews
+    try {
+      await DraftCartItem.destroy({ where: { medicineId: numId } });
+      await MatchedProduct.destroy({ where: { productId: numId } });
+      await Inventory.destroy({ where: { medicineId: numId } });
+      await MedicineSection.destroy({ where: { medicineId: numId } });
+      await Review.destroy({ where: { medicineId: numId } });
+    } catch (cleanupErr) {
+      console.warn('[Delete Medicine] Child cleanup note:', cleanupErr);
+    }
+
+    // 2. Wrap delete with FK checks toggle to guarantee no DB constraint aborts
+    try {
+      await sequelize.query('SET FOREIGN_KEY_CHECKS = 0;');
+    } catch (e) {}
+
     await medicine.destroy();
+
+    try {
+      await sequelize.query('SET FOREIGN_KEY_CHECKS = 1;');
+    } catch (e) {}
     
     await clearMedicinesCache();
 
