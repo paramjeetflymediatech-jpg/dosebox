@@ -92,7 +92,7 @@ export default function FDAGuidelinesPage() {
                 3. Cold-Chain & Good Storage Practices (GSDP)
               </h2>
               <p>
-                Specialty medications, such as chemotherapy injections, biologicals, and immunology drugs, require strict temperature management to prevent denaturation. We adhere strictly to Good Storage and Distribution Practices (GSDP):
+                Speciality medications, such as chemotherapy injections, biologicals, and immunology drugs, require strict temperature management to prevent denaturation. We adhere strictly to Good Storage and Distribution Practices (GSDP):
               </p>
               <ul className="list-disc pl-6 space-y-2">
                 <li><strong>Continuous Cold Chain (2°C - 8°C):</strong> Storage facilities are equipped with clinical-grade refrigeration systems and digital temperature monitors linked to alert systems.</li>

@@ -533,16 +533,16 @@ export default function HomePage() {
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 relative z-20 flex flex-col items-center text-center">
 
           {/* <div className="bg-brand-100/80 text-brand-800 font-bold text-[10px] sm:text-xs uppercase tracking-widest px-4 py-1.5 rounded-full flex items-center gap-2 mb-6 border border-brand-200/50 shadow-sm backdrop-blur-sm">
-            <Activity className="w-3.5 h-3.5 text-brand-600" /> DoseBox Specialty Smart Pharmacy
+            <Activity className="w-3.5 h-3.5 text-brand-600" /> DoseBox Speciality Smart Pharmacy
           </div> */}
 
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-slate-900 leading-[1.15] tracking-tight mb-6 max-w-3xl">
-            Specialty Medicines, <br className="hidden sm:inline" />
+          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-slate-900 leading-[1.15] tracking-tight mb-6 max-w-3xl">
+            Speciality Medicines, <br className="hidden sm:inline" />
             <span className="text-brand-600">Up To 85% Off.</span>
           </h1>
 
           <p className="text-slate-600 text-base sm:text-lg max-w-xl leading-relaxed mb-8 font-medium">
-            DoseBox is India's digital super-specialty pharmacy. Find life-saving oncology, kidney, and transplant medications with absolute cold-chain logistics and deep price transparency.
+            DoseBox is India's digital super-speciality pharmacy. Find life-saving oncology, kidney, and transplant medications with absolute cold-chain logistics and deep price transparency.
           </p>
 
           {/* Centered Search Bar */}
@@ -575,7 +575,7 @@ export default function HomePage() {
               <Clipboard className="w-5 h-5" /> Upload Rx & Order
             </Link>
             <Link href="/medicines" className="w-full sm:w-auto bg-white hover:bg-slate-50 text-brand-700 font-bold py-3.5 px-8 rounded-full border border-slate-200 transition-all flex items-center justify-center gap-2 shadow-sm">
-              <Pill className="w-5 h-5" /> Browse Specialties
+              <Pill className="w-5 h-5" /> Browse Specialities
             </Link>
             <button 
               type="button"
@@ -654,17 +654,17 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 3. SHOP BY CHRONIC CATEGORY / SPECIALTY */}
+      {/* 3. SHOP BY CHRONIC CATEGORY / SPECIALITY */}
       <section ref={categoriesRef} className="py-10 sm:py-12 bg-white">
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Header Row: Target Specific Ailments / Shop by Specialty on Left, Nav Controls on Right */}
+          {/* Header Row: Target Specific Ailments / Shop by Speciality on Left, Nav Controls on Right */}
           <div className="mb-6 sm:mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
               <span className="text-xs font-bold text-[#108098] tracking-widest uppercase block mb-1">
                 Target Specific Ailments
               </span>
               <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mb-2">
-                Shop by Specialty
+                Shop by Speciality
               </h2>
               <p className="text-slate-600 text-xs sm:text-sm font-normal max-w-2xl leading-relaxed">
                 We bring Advanced Care Medicines for complex conditions to your doorstep, helping families spend less time searching and more time where it matters: caring for the people they love.
@@ -877,26 +877,26 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* 4. DIGITAL SPECIALTY SHELF */}
+      {/* 4. DIGITAL SPECIALITY SHELF */}
       <section ref={trendingRef} className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-20">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-10 gap-4">
           <div>
-            <span className="text-[10px] text-brand-600 font-bold uppercase tracking-widest">Digital Specialty Shelf</span>
+            <span className="text-[10px] text-brand-600 font-bold uppercase tracking-widest">Digital Speciality Shelf</span>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">DoseBox Smart Savings</h2>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="relative">
+          <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-48">
               <input
                 type="text"
                 placeholder="Search generics..."
                 value={shelfSearch}
                 onChange={e => setShelfSearch(e.target.value)}
-                className="bg-slate-50 border border-slate-200 text-slate-800 rounded-full py-2 pl-4 pr-10 focus:outline-none focus:border-brand-500 text-sm w-48 shadow-inner"
+                className="bg-slate-50 border border-slate-200 text-slate-800 rounded-full py-2 pl-4 pr-10 focus:outline-none focus:border-brand-500 text-sm w-full shadow-inner"
               />
               <Search className="absolute right-3 top-2.5 w-4 h-4 text-slate-400" />
             </div>
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
                 onClick={() => setShowFilterMenu(v => !v)}
                 className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-colors shadow-sm border ${shelfFilter !== 'all'
@@ -1085,13 +1085,13 @@ export default function HomePage() {
               {/* Left: header */}
               <div className="lg:w-72 flex-shrink-0 text-center lg:text-left flex flex-col items-center lg:items-start">
                 <span className="inline-flex items-center gap-1.5 bg-brand-950/40 border border-brand-800/30 text-brand-300 text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 rounded-full mb-5">
-                  <Sparkles className="w-3 h-3" /> Specialty Health Sorter
+                  <Sparkles className="w-3 h-3" /> Speciality Health Sorter
                 </span>
                 <h2 className="text-2xl sm:text-3xl font-black text-white leading-tight mb-4">
                   Find Your Personal Care Routine
                 </h2>
                 <p className="text-brand-200/80 text-sm leading-relaxed max-w-md lg:max-w-none">
-                  Struggling to find the right vitamins, specialty nutrients, or natural palliative remedies? Check your support goal to see matched recommendations.
+                  Struggling to find the right vitamins, speciality nutrients, or natural palliative remedies? Check your support goal to see matched recommendations.
                 </p>
               </div>
 
@@ -1146,13 +1146,13 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 6. CHRONIC & SPECIALTY CARE INSIGHTS */}
+      {/* 6. CHRONIC & SPECIALITY CARE INSIGHTS */}
       <section className="py-20 ">
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-end mb-10">
             <div>
               <span className="text-[10px] text-brand-600 font-bold uppercase tracking-widest">Medical Literature</span>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">Chronic & Specialty Care Insights</h2>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">Chronic & Speciality Care Insights</h2>
             </div>
             <Link href="/blogs" className="text-brand-600 hover:text-brand-700 font-bold text-sm flex items-center gap-1">
               Read All Articles <ArrowRight className="w-4 h-4" />
@@ -1627,7 +1627,7 @@ export default function HomePage() {
                 </div>
 
                 <div className="text-xs text-slate-400 text-center leading-relaxed">
-                  *Calculation based on average 65% discount across our specialty catalog. Actual savings may vary.
+                  *Calculation based on average 65% discount across our speciality catalog. Actual savings may vary.
                 </div>
               </div>
 

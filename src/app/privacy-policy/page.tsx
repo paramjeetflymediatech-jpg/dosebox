@@ -62,7 +62,7 @@ export default function PrivacyPolicyPage() {
                 1. Scope & Definitions
               </h2>
               <p>
-                DoseBox (referred to as "we", "us", "our", or the "Platform") is owned and operated by DoseBox Smart Specialty Distribution. The platform serves as a secure smart-pharmacy fulfillment bridge, digital consultation facilitator, and cold-chain shipping orchestrator.
+                DoseBox (referred to as "we", "us", "our", or the "Platform") is owned and operated by DoseBox Smart Speciality Distribution. The platform serves as a secure smart-pharmacy fulfillment bridge, digital consultation facilitator, and cold-chain shipping orchestrator.
               </p>
               <p>
                 This Policy covers all users of our digital platforms, including our web platform, mobile applications, API endpoints, and direct communication services. We act as both a **data fiduciary** (managing your preferences) and a **data processor** (fulfilling clinical instructions and pharmacy shipments under certified supervisor review).
@@ -91,7 +91,7 @@ export default function PrivacyPolicyPage() {
 
               <h3 className="font-bold text-slate-900 mt-3">2.2 Protected Health Information (PHI) & Prescriptions</h3>
               <p>
-                Due to the life-saving and controlled nature of specialty oncology, transplant, and nephrology medications:
+                Due to the life-saving and controlled nature of speciality oncology, transplant, and nephrology medications:
               </p>
               <ul className="list-disc pl-6 space-y-2">
                 <li><strong>Uploaded Prescription Files (Rx):</strong> High-resolution images or PDFs of prescriptions issued by registered medical practitioners (RMPs), including doctor seals, license numbers, and clinic headers.</li>
@@ -112,7 +112,7 @@ export default function PrivacyPolicyPage() {
                 <li><strong>Prescription Validation:</strong> By law under the Drugs and Cosmetics Act, generic and brand-name schedule prescription drugs can only be dispensed after a registered pharmacist validates a genuine prescription.</li>
                 <li><strong>Clinical Telehealth:</strong> To connect you with general practitioners and specialists via our consultation service, ensuring they have access to relevant symptoms and history.</li>
                 <li><strong>Cold-Chain Validation Logs:</strong> Processing address data to calculate temperature-sensitive transit durations, ensuring oncology and temperature-controlled items arrive within safe 2°C - 8°C guidelines.</li>
-                <li><strong>Patient Assistance Programs (PAP):</strong> Sharing required transaction data with certified pharmaceutical manufacturer PAP agents, strictly upon your written request, to claim subsidised specialty medicines.</li>
+                <li><strong>Patient Assistance Programs (PAP):</strong> Sharing required transaction data with certified pharmaceutical manufacturer PAP agents, strictly upon your written request, to claim subsidised speciality medicines.</li>
               </ul>
             </section>
 

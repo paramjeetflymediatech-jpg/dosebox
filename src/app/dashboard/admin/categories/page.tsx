@@ -365,7 +365,7 @@ export default function AdminCategoriesPage() {
                   </div>
                 </div>
                 <p className="text-[11px] text-slate-400 mt-1.5">
-                  Upload a photo to be displayed as the full-bleed card background on the home page Specialty section.
+                  Upload a photo to be displayed as the full-bleed card background on the home page Speciality section.
                 </p>
               </div>
 

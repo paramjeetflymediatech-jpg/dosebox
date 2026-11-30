@@ -178,7 +178,7 @@ export default function ConsultationsPage() {
                 <div key={i} className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm h-48 animate-pulse" />
               ))
             ) : filteredDoctors.length === 0 ? (
-              <p className="text-slate-400 italic font-semibold py-6 text-center bg-white rounded-2xl border border-slate-200/80">No active doctors found for this specialty.</p>
+              <p className="text-slate-400 italic font-semibold py-6 text-center bg-white rounded-2xl border border-slate-200/80">No active doctors found for this speciality.</p>
             ) : (
               filteredDoctors.map((doc) => {
                 let slots: string[] = [];

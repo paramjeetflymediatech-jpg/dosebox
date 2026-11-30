@@ -56,8 +56,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <title>DoseBox.in | Specialty Smart Pharmacy</title>
-        <meta name="description" content="India's digital super-specialty pharmacy. Save up to 85% on oncology, kidney, and transplant medicines." />
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover" />
+        <meta name="theme-color" content="#0f766e" />
+        <title>DoseBox.in | Speciality Smart Pharmacy</title>
+        <meta name="description" content="India's digital super-speciality pharmacy. Save up to 85% on oncology, kidney, and transplant medicines." />
         <link rel="icon" href="/favicon-512x512.png" sizes="512x512" type="image/png" />
         <link rel="icon" href="/favicon.png" type="image/png" />
         <link rel="icon" href="/favicon.ico" sizes="any" />
@@ -427,16 +429,16 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
 
       {/* TOP ANNOUNCEMENT BANNER */}
       {!hideHeaderFooter && (
-        <div className="bg-brand-700 text-white text-center py-2 px-4 text-xs font-medium flex items-center justify-center gap-2">
-          <span className="text-accent-light">⚡</span>
-          Regulatory Compliance Indian Specialty Drugs. Swapping branded oncology & kidney medications saves up to 85% under Special Patient Assistance programs!
+        <div className="bg-brand-700 text-white text-center py-1.5 sm:py-2 px-3 sm:px-4 text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1.5 sm:gap-2 leading-snug">
+          <span className="text-accent-light shrink-0">⚡</span>
+          <span>Regulatory Compliance Indian Speciality Drugs. Swapping branded oncology &amp; kidney medications saves up to 85% under Special Patient Assistance programs!</span>
         </div>
       )}
 
       {/* HEADER SECTION */}
       {!hideHeaderFooter && (
         <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-neutral-border shadow-sm">
-          <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 h-[88px] flex items-center justify-between gap-4 sm:gap-6">
+          <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 lg:h-[88px] flex items-center justify-between gap-4 sm:gap-6">
 
             {/* LEFT: Hamburger + LOGO + LOCATION */}
             <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
@@ -448,7 +450,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
               </button>
 
               <Link href="/" className="flex items-center gap-2">
-                <img src={globalSettings['logo_url'] || "/Media.jpg"} alt="Logo" className="h-10 sm:h-16 w-auto rounded-lg object-contain" />
+                <img src={globalSettings['logo_url'] || "/Media.jpg"} alt="Logo" className="h-9 sm:h-14 lg:h-16 w-auto rounded-lg object-contain" />
               </Link>
 
               <div
@@ -700,22 +702,22 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          {/* MOBILE SEARCH BAR (Visible on mobile and tablet for medicine detail pages) */}
-          {pathname?.startsWith('/medicines/detail') && (
-            <div className="lg:hidden px-4 py-2.5 bg-white border-t border-slate-100" ref={mobileSearchContainerRef}>
+          {/* MOBILE SEARCH BAR — Always visible on mobile & tablet so search is immediately accessible without scrolling */}
+          {!pathname?.startsWith('/dashboard') && (
+            <div className="lg:hidden px-3.5 sm:px-4 py-2 bg-white border-t border-slate-100 shadow-2xs" ref={mobileSearchContainerRef}>
               <div className="relative w-full">
                 <input
                   type="text"
-                  placeholder="Search chronic care drugs..."
+                  placeholder="Search chronic care drugs, Galvus, Trastuzumab..."
                   value={searchVal}
                   onChange={(e) => setSearchVal(e.target.value)}
                   onFocus={() => { if (searchVal.trim().length >= 2) setShowSuggestions(true); }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleSearch();
                   }}
-                  className="w-full bg-slate-50/50 border border-slate-200 text-slate-800 rounded-full py-2 pl-10 pr-4 focus:outline-none focus:border-brand-500 focus:bg-white transition-all text-xs sm:text-sm font-medium"
+                  className="w-full bg-slate-50/70 border border-slate-200 text-slate-800 rounded-full py-2 pl-9 pr-4 focus:outline-none focus:border-brand-500 focus:bg-white transition-all text-xs sm:text-sm font-medium shadow-inner"
                 />
-                <button onClick={handleSearch} className="absolute left-2.5 top-1 p-1 text-slate-400">
+                <button onClick={handleSearch} className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-brand-600 transition-colors">
                   <Search className="w-4 h-4" />
                 </button>
 
@@ -786,7 +788,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
             </div>
             <div className="p-4 flex-1 overflow-y-auto space-y-2">
               <Link href="/medicines" onClick={() => setIsMobileMenuOpen(false)} className="block px-4 py-3 text-slate-700 font-semibold hover:bg-slate-50 rounded-xl">Browse Medicines</Link>
-              <Link href="/condition" onClick={() => setIsMobileMenuOpen(false)} className="block px-4 py-3 text-brand-600 font-semibold bg-brand-50/50 rounded-xl">Shop by Condition / Specialty</Link>
+              <Link href="/condition" onClick={() => setIsMobileMenuOpen(false)} className="block px-4 py-3 text-brand-600 font-semibold bg-brand-50/50 rounded-xl">Shop by Condition / Speciality</Link>
               <Link href="/medicines?pap=true" onClick={() => setIsMobileMenuOpen(false)} className="block px-4 py-3 text-amber-700 font-semibold bg-amber-50 rounded-xl flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-amber-500" />
                 <span>PAP Assist (Patient Program)</span>
@@ -814,7 +816,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
                   <Shield className="w-6 h-6" />
                 </div>
                 <h4 className="text-white font-bold text-sm">Regulatory Compliance Pharmacy</h4>
-                <p className="text-[11px] text-slate-400/80">Legal license for specialty medicines (Schedule H, H1, X)</p>
+                <p className="text-[11px] text-slate-400/80">Legal license for speciality medicines (Schedule H, H1, X)</p>
               </div>
               <div className="flex flex-col items-center gap-3">
                 <div className="w-12 h-12 rounded-full bg-brand-950/40 flex items-center justify-center text-brand-300">
@@ -847,7 +849,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
                 <img src={globalSettings['logo_url'] || "/Media.jpg"} alt="Logo" className="h-16 w-auto rounded-lg object-contain bg-white p-1" />
               </Link>
               <p className="text-sm text-slate-400 leading-relaxed mb-6">
-                {globalSettings['site_name'] || 'DoseBox.in'} is India's pioneering specialty generic healthcare delivery portal. By shortening distribution chains and sourcing from exclusively accredited formulators, we protect daily chronic patients from heavy financial stress.
+                {globalSettings['site_name'] || 'DoseBox.in'} is India's pioneering speciality generic healthcare delivery portal. By shortening distribution chains and sourcing from exclusively accredited formulators, we protect daily chronic patients from heavy financial stress.
               </p>
               <div className="space-y-2 text-xs font-semibold">
                 <div className="flex items-center gap-2 text-slate-300"><div className="w-2 h-2 bg-emerald-500 rounded-full"></div> License No: DL-05-320092 | FSSAI: 13320011000329</div>

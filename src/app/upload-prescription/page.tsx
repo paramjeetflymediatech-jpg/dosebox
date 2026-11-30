@@ -340,7 +340,7 @@ export default function UploadPrescriptionPage() {
                     </div>
                     <div>
                       <h4 className="text-brand-800 font-bold">Overall Generic Savings: {savings.percentage}%</h4>
-                      <p className="text-sm text-brand-600 mt-0.5">By swapping to DoseBox specialty generics, you save ₹{formatCurrency(savings.savedAmount)} on this order!</p>
+                      <p className="text-sm text-brand-600 mt-0.5">By swapping to DoseBox speciality generics, you save ₹{formatCurrency(savings.savedAmount)} on this order!</p>
                     </div>
                   </div>
                   <div className="text-left sm:text-right shrink-0 sm:ml-4">

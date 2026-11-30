@@ -34,7 +34,7 @@ export default function NotFound() {
 
   const quickLinks = [
     {
-      title: 'Specialty Medicines',
+      title: 'Speciality Medicines',
       desc: 'Browse oncology, nephrology & critical care medicines',
       href: '/medicines',
       icon: Pill,
@@ -245,7 +245,7 @@ export default function NotFound() {
                 Can&apos;t find your prescribed medicine?
               </p>
               <p className="text-[11px] sm:text-xs text-slate-600 font-medium">
-                Our licensed super-specialty pharmacists can source hard-to-find oncology &amp; critical medicines.
+                Our licensed super-speciality pharmacists can source hard-to-find oncology &amp; critical medicines.
               </p>
             </div>
           </div>

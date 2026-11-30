@@ -35,10 +35,14 @@ export async function POST(req: NextRequest) {
     // --- Helper: extract category name from a "CATEGORY (...)" row ---
     const extractCategoryFromRow = (rowStr: string): string | null => {
       const lower = rowStr.toLowerCase();
-      if (!lower.includes('category (by speciality)') && !lower.includes('category (by condition)')) return null;
+      if (
+        !lower.includes('category (by specialty)') &&
+        !lower.includes('category (by speciality)') &&
+        !lower.includes('category (by condition)')
+      ) return null;
       // Extract condition part: "BY (CONDITION) ANTI BACTERIALS"
       const condMatch = rowStr.match(/BY\s*\(CONDITION\)\s*(.+?)(?:$|\t|\r|\n)/i);
-      const specMatch = rowStr.match(/CATEGORY\s*\(BY SPECIALITY\)\s*(.+?)(?:\/\/|$|\t|\r|\n)/i);
+      const specMatch = rowStr.match(/CATEGORY\s*\(BY SPECIALI?TY\)\s*(.+?)(?:\/\/|$|\t|\r|\n)/i);
       if (condMatch) return condMatch[1].trim();
       if (specMatch) return specMatch[1].trim();
       return null;

@@ -832,7 +832,7 @@ export default function HomeScreen({ navigation }) {
               <View style={styles.sectionBlock}>
                 <View style={[styles.sectionHeader, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
                   <View style={{ flex: 1, marginRight: rs(10) }}>
-                    <Text style={styles.sectionOverline}>DIGITAL SPECIALTY SHELF</Text>
+                    <Text style={styles.sectionOverline}>DIGITAL SPECIALITY SHELF</Text>
                     <Text style={styles.sectionTitle} numberOfLines={1}>DoseBox Smart Savings</Text>
                   </View>
                   <TouchableOpacity

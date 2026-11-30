@@ -38,7 +38,7 @@ export default function ReturnPolicyPage() {
               Return, Replacement & Refund Policy
             </h1>
             <p className="text-slate-300 text-sm sm:text-base max-w-2xl leading-relaxed">
-              To guarantee the clinical authenticity, safety, and cold-chain compliance of specialty oncology, nephrology, and transplant medications, all returns are governed by strict safety regulations.
+              To guarantee the clinical authenticity, safety, and cold-chain compliance of speciality oncology, nephrology, and transplant medications, all returns are governed by strict safety regulations.
             </p>
           </div>
 
@@ -70,7 +70,7 @@ export default function ReturnPolicyPage() {
                 The following products are strictly excluded from returns, exchanges, or replacements under any circumstance:
               </p>
               <ul className="list-disc pl-6 space-y-2">
-                <li><strong>Cold-Chain Items (2°C - 8°C):</strong> Insulin, specialty oncology injections, vaccines, and monoclonal antibody therapies. Once these leave our temperature-controlled cold chain logistics packaging, they can never be returned.</li>
+                <li><strong>Cold-Chain Items (2°C - 8°C):</strong> Insulin, speciality oncology injections, vaccines, and monoclonal antibody therapies. Once these leave our temperature-controlled cold chain logistics packaging, they can never be returned.</li>
                 <li><strong>Opened or Partially Used Items:</strong> Any medicine box, bottle, or foil strip with broken safety seals, cut strips, or opened packages.</li>
                 <li><strong>Subsidized PAP Orders:</strong> Medicines obtained through Patient Assistance Programs (PAP) in coordination with pharmaceutical companies are non-refundable and non-exchangeable.</li>
                 <li><strong>Delayed Reports:</strong> Any request submitted after **7 days** from the verified delivery stamp.</li>

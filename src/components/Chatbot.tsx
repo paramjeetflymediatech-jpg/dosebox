@@ -50,9 +50,13 @@ export default function Chatbot() {
   }, [messages, isOpen]);
 
   useEffect(() => {
+    // Only auto-open on desktop screens (>= 1024px) after a gentle delay; never hijack the mobile phone screen
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      return;
+    }
     const timer = setTimeout(() => {
       setIsOpen(true);
-    }, 2000);
+    }, 4000);
     return () => clearTimeout(timer);
   }, []);
 
@@ -139,19 +143,28 @@ export default function Chatbot() {
 
   return (
     <>
+      {/* Mobile Backdrop when Chatbot is open */}
+      {isOpen && (
+        <div 
+          className="fixed inset-0 bg-slate-900/30 backdrop-blur-xs z-[90] sm:hidden animate-in fade-in duration-200" 
+          onClick={() => setIsOpen(false)} 
+        />
+      )}
+
       {/* Chatbot Toggle Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className={`fixed bottom-6 right-6 z-[60] flex items-center justify-center rounded-full shadow-2xl transition-all duration-300 hover:scale-110 focus:outline-none ${isOpen
-            ? 'bg-slate-800 text-white p-4'
-            : 'bg-gradient-to-tr from-brand-600 via-brand-500 to-indigo-500 text-white p-4 shadow-brand-500/40'
+        aria-label={isOpen ? 'Close chat' : 'Open DoseBot assistant'}
+        className={`fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[95] flex items-center justify-center rounded-full shadow-2xl transition-all duration-300 hover:scale-110 focus:outline-none ${isOpen
+            ? 'bg-slate-800 text-white p-3.5 sm:p-4'
+            : 'bg-gradient-to-tr from-brand-600 via-brand-500 to-indigo-500 text-white p-3.5 sm:p-4 shadow-brand-500/40'
           }`}
       >
-        {isOpen ? <X className="w-6 h-6" /> : <Bot className="w-7 h-7" />}
+        {isOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6" /> : <Bot className="w-6 h-6 sm:w-7 sm:h-7" />}
         {!isOpen && (
-          <span className="absolute top-0 right-0 flex h-4 w-4">
+          <span className="absolute top-0 right-0 flex h-3.5 w-3.5 sm:h-4 sm:w-4">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-4 w-4 bg-rose-500 border-2 border-white"></span>
+            <span className="relative inline-flex rounded-full h-full w-full bg-rose-500 border-2 border-white"></span>
           </span>
         )}
       </button>
@@ -159,19 +172,18 @@ export default function Chatbot() {
       {/* Chatbot Window */}
       {isOpen && (
         <div className="fixed z-[100] flex flex-col bg-white overflow-hidden shadow-2xl animate-in slide-in-from-bottom-5 duration-300 
-          bottom-24 right-4 w-[calc(100vw-32px)] max-w-[350px] h-[450px] max-h-[75vh] rounded-3xl border border-slate-200
-          sm:right-6"
+          bottom-16 sm:bottom-24 right-2 sm:right-6 w-[calc(100vw-16px)] sm:w-[360px] max-w-[360px] h-[390px] sm:h-[480px] max-h-[62vh] sm:max-h-[75vh] rounded-2xl sm:rounded-3xl border border-slate-200/90"
         >
 
           {/* Header */}
-          <div className="bg-brand-600 p-4 flex items-center justify-between shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
-                <Bot className="w-6 h-6 text-white" />
+          <div className="bg-brand-600 p-3.5 sm:p-4 flex items-center justify-between shadow-sm">
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/20 flex items-center justify-center">
+                <Bot className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
               </div>
               <div>
-                <h3 className="font-extrabold text-white leading-tight">DoseBot Assistant</h3>
-                <p className="text-xs text-brand-100 font-medium flex items-center gap-1">
+                <h3 className="font-extrabold text-white text-sm sm:text-base leading-tight">DoseBot Assistant</h3>
+                <p className="text-[11px] sm:text-xs text-brand-100 font-medium flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-emerald-400"></span> Online
                 </p>
               </div>
@@ -180,11 +192,11 @@ export default function Chatbot() {
             {/* Close Button inside the chatbot */}
             <button
               onClick={() => setIsOpen(false)}
-              className="p-1.5 text-white/80 hover:text-white hover:bg-white/20 bg-white/10 rounded-full transition-all active:scale-95 cursor-pointer"
+              className="p-1.5 text-white/90 hover:text-white hover:bg-white/20 bg-white/10 rounded-full transition-all active:scale-95 cursor-pointer"
               aria-label="Close Chatbot"
               title="Close"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
           </div>
 

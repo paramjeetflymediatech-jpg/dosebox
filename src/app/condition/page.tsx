@@ -76,7 +76,7 @@ export default function ConditionsPage() {
           <span className="text-[10px] text-brand-600 font-bold uppercase tracking-widest">Target Specific Ailments</span>
           <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 mt-1">Shop by Condition</h1>
           <p className="text-slate-500 mt-2 max-w-xl text-sm sm:text-base">
-            Browse our complete list of health conditions and specialty categories to find the exact medicines and verified generics you need.
+            Browse our complete list of health conditions and speciality categories to find the exact medicines and verified generics you need.
           </p>
         </div>
         <div className="relative w-full md:w-72 flex-shrink-0">

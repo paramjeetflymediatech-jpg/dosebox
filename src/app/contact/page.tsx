@@ -201,7 +201,7 @@ export default function ContactPage() {
                 Emergency Medical Notice
               </div>
               <p className="text-xs text-amber-900/80 leading-relaxed">
-                DoseBox is an e-pharmacy and specialty delivery platform. For medical emergencies or acute conditions, please immediately call 112 (India) or visit the nearest hospital emergency department.
+                DoseBox is an e-pharmacy and speciality delivery platform. For medical emergencies or acute conditions, please immediately call 112 (India) or visit the nearest hospital emergency department.
               </p>
             </div>
           </div>
