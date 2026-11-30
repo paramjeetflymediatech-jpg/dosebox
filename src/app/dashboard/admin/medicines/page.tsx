@@ -2,7 +2,12 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Pill, Plus, Search, Edit2, Trash2, ShieldAlert, Download, UploadCloud, CheckCircle2, Clock, Eye, EyeOff, FileText, Sparkles, Filter } from 'lucide-react';
+import { 
+  Pill, Plus, Search, Edit2, Trash2, ShieldAlert, Download, 
+  UploadCloud, CheckCircle2, Clock, Eye, EyeOff, FileText, 
+  Sparkles, Filter, Image as ImageIcon, CheckSquare, Square, 
+  X, Upload 
+} from 'lucide-react';
 import api from '@/lib/api';
 import Swal from 'sweetalert2';
 import Pagination from '../../../../components/admin/Pagination';
@@ -16,11 +21,70 @@ interface Medicine {
   stock: number;
   prescriptionRequired: boolean;
   hsnCode?: string;
+  images?: string | string[];
   categoryDetail?: { id?: number; name: string };
   brand?: { id?: number; name: string };
   contentStatus?: string;
   isActive?: boolean;
   createdAt?: string;
+}
+
+// Helper to safely extract the primary image URL
+function getMedicineImageUrl(images: any): string | null {
+  if (!images) return null;
+  if (Array.isArray(images) && images.length > 0) {
+    const first = images[0];
+    if (typeof first === 'string' && first.trim()) return first.trim();
+    if (first && typeof first === 'object' && first.url) return first.url;
+  }
+  if (typeof images === 'string') {
+    const trimmed = images.trim();
+    if (!trimmed || trimmed === '[]' || trimmed === '""' || trimmed === "''") return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const first = parsed[0];
+        if (typeof first === 'string' && first.trim()) return first.trim();
+        if (first && typeof first === 'object' && first.url) return first.url;
+      }
+      if (typeof parsed === 'string' && parsed.trim()) return parsed.trim();
+    } catch {
+      if (trimmed.startsWith('http') || trimmed.startsWith('/') || trimmed.startsWith('data:')) {
+        return trimmed;
+      }
+      if (trimmed.includes(',')) {
+        return trimmed.split(',')[0].trim();
+      }
+    }
+  }
+  return null;
+}
+
+// Helper to safely extract all image URLs for preview modal
+function getAllMedicineImages(images: any): string[] {
+  if (!images) return [];
+  if (Array.isArray(images)) {
+    return images.map(img => (typeof img === 'string' ? img : img?.url)).filter(Boolean);
+  }
+  if (typeof images === 'string') {
+    const trimmed = images.trim();
+    if (!trimmed || trimmed === '[]' || trimmed === '""' || trimmed === "''") return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.map(img => (typeof img === 'string' ? img : img?.url)).filter(Boolean);
+      }
+      if (typeof parsed === 'string' && parsed.trim()) return [parsed.trim()];
+    } catch {
+      if (trimmed.includes(',')) {
+        return trimmed.split(',').map(s => s.trim()).filter(Boolean);
+      }
+      if (trimmed.startsWith('http') || trimmed.startsWith('/') || trimmed.startsWith('data:')) {
+        return [trimmed];
+      }
+    }
+  }
+  return [];
 }
 
 export default function AdminMedicinesPage() {
@@ -32,8 +96,20 @@ export default function AdminMedicinesPage() {
   const [uploadingCsv, setUploadingCsv] = useState(false);
   const [importStatusMode, setImportStatusMode] = useState<'Approved' | 'Draft'>('Approved');
   
+  // Selection and Bulk Actions
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  // Image Preview & Quick Upload Modals
+  const [previewMedicine, setPreviewMedicine] = useState<Medicine | null>(null);
+  const [selectedPreviewImg, setSelectedPreviewImg] = useState<string>('');
+  const [uploadMedicine, setUploadMedicine] = useState<Medicine | null>(null);
+  const [uploadingQuickImage, setUploadingQuickImage] = useState(false);
+  const [quickImageUrl, setQuickImageUrl] = useState('');
+
   // Filtering & Sorting States
   const [statusFilter, setStatusFilter] = useState<'all' | 'Approved' | 'Draft' | 'Under Review' | 'Active' | 'Inactive'>('all');
+  const [imageFilter, setImageFilter] = useState<'all' | 'with_image' | 'no_image'>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [categories, setCategories] = useState<{ id: number; name: string; slug: string }[]>([]);
   const [sortBy, setSortBy] = useState<string>('newest');
@@ -81,7 +157,8 @@ export default function AdminMedicinesPage() {
     if (!result.isConfirmed) return;
     try {
       await api.delete(`/medicines/${id}`);
-      setMedicines(medicines.filter(m => m.id !== id));
+      setMedicines(prev => prev.filter(m => m.id !== id));
+      setSelectedIds(prev => prev.filter(selId => selId !== id));
       Swal.fire({
         title: 'Deleted',
         text: 'Medicine removed successfully',
@@ -94,6 +171,160 @@ export default function AdminMedicinesPage() {
     } catch (err) {
       console.error('Failed to delete medicine', err);
       alert('Failed to delete medicine. Please try again.');
+    }
+  };
+
+  const handleOpenPreview = (med: Medicine) => {
+    setPreviewMedicine(med);
+    const first = getMedicineImageUrl(med.images);
+    setSelectedPreviewImg(first || '');
+  };
+
+  // Bulk Selection Handlers
+  const toggleSelectRow = (id: number) => {
+    setSelectedIds(prev => 
+      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectCurrentPage = () => {
+    if (isAllCurrentPageSelected) {
+      setSelectedIds(prev => prev.filter(id => !currentPageIds.includes(id)));
+    } else {
+      setSelectedIds(prev => Array.from(new Set([...prev, ...currentPageIds])));
+    }
+  };
+
+  const selectAllFiltered = () => {
+    setSelectedIds(filteredMedicines.map(m => m.id));
+  };
+
+  const clearSelection = () => {
+    setSelectedIds([]);
+  };
+
+  const handleDeleteSelected = async () => {
+    if (selectedIds.length === 0) return;
+
+    const result = await Swal.fire({
+      title: `Delete ${selectedIds.length} Selected Medicine${selectedIds.length === 1 ? '' : 's'}?`,
+      text: `Are you sure you want to delete ${selectedIds.length} selected medicine(s)? This action cannot be undone.`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#e11d48',
+      cancelButtonColor: '#64748b',
+      confirmButtonText: `Yes, Delete (${selectedIds.length})!`,
+      cancelButtonText: 'Cancel'
+    });
+
+    if (!result.isConfirmed) return;
+
+    setBulkDeleting(true);
+    try {
+      const res = await api.post('/medicines/bulk-delete', { ids: selectedIds });
+      if (res.data?.success) {
+        const deletedIdsSet = new Set(selectedIds);
+        setMedicines(prev => prev.filter(m => !deletedIdsSet.has(m.id)));
+        setSelectedIds([]);
+        Swal.fire({
+          title: 'Deleted!',
+          text: res.data.message || `${selectedIds.length} medicines deleted successfully.`,
+          icon: 'success',
+          toast: true,
+          position: 'bottom-end',
+          showConfirmButton: false,
+          timer: 3000
+        });
+      } else {
+        Swal.fire('Error', res.data?.message || 'Failed to delete selected medicines.', 'error');
+      }
+    } catch (err: any) {
+      console.error('Failed to bulk delete', err);
+      Swal.fire('Error', err.response?.data?.message || 'Failed to delete selected medicines.', 'error');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  // Quick Image Upload Handlers
+  const handleQuickFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!uploadMedicine || !e.target.files || e.target.files.length === 0) return;
+    const file = e.target.files[0];
+    const formData = new FormData();
+    formData.append('file', file);
+
+    setUploadingQuickImage(true);
+    try {
+      const uploadRes = await api.post('/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+
+      if (uploadRes.data?.success && uploadRes.data.fileUrl) {
+        const newUrl = uploadRes.data.fileUrl;
+        const existing = getAllMedicineImages(uploadMedicine.images);
+        const updatedImages = [newUrl, ...existing.filter(u => u !== newUrl)];
+
+        await api.put(`/medicines/${uploadMedicine.id}`, {
+          images: JSON.stringify(updatedImages)
+        });
+
+        setMedicines(prev => prev.map(m => m.id === uploadMedicine.id ? { ...m, images: JSON.stringify(updatedImages) } : m));
+        
+        Swal.fire({
+          title: 'Image Uploaded!',
+          text: 'Medicine image updated successfully.',
+          icon: 'success',
+          toast: true,
+          position: 'bottom-end',
+          showConfirmButton: false,
+          timer: 3000
+        });
+
+        setUploadMedicine(null);
+      } else {
+        Swal.fire('Upload Failed', uploadRes.data?.message || 'Failed to upload image.', 'error');
+      }
+    } catch (err: any) {
+      console.error('Failed to upload image', err);
+      Swal.fire('Error', err.response?.data?.message || 'Failed to upload image file.', 'error');
+    } finally {
+      setUploadingQuickImage(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveQuickImageUrl = async () => {
+    if (!uploadMedicine || !quickImageUrl.trim()) return;
+    const url = quickImageUrl.trim();
+
+    setUploadingQuickImage(true);
+    try {
+      const existing = getAllMedicineImages(uploadMedicine.images);
+      const updatedImages = [url, ...existing.filter(u => u !== url)];
+
+      await api.put(`/medicines/${uploadMedicine.id}`, {
+        images: JSON.stringify(updatedImages)
+      });
+
+      setMedicines(prev => prev.map(m => m.id === uploadMedicine.id ? { ...m, images: JSON.stringify(updatedImages) } : m));
+
+      Swal.fire({
+        title: 'Image Saved!',
+        text: 'Medicine image URL saved successfully.',
+        icon: 'success',
+        toast: true,
+        position: 'bottom-end',
+        showConfirmButton: false,
+        timer: 3000
+      });
+
+      setQuickImageUrl('');
+      setUploadMedicine(null);
+    } catch (err: any) {
+      console.error('Failed to save image URL', err);
+      Swal.fire('Error', err.response?.data?.message || 'Failed to update image URL.', 'error');
+    } finally {
+      setUploadingQuickImage(false);
     }
   };
 
@@ -124,6 +355,7 @@ export default function AdminMedicinesPage() {
         setSortBy('newest');
         setCurrentPage(1);
         setStatusFilter('all');
+        setSelectedIds([]);
         await loadMedicines();
       }
     } catch (err: any) {
@@ -133,76 +365,6 @@ export default function AdminMedicinesPage() {
       setUploadingCsv(false);
       e.target.value = '';
     }
-  };
-
-  const handleDownloadSampleTemplate = () => {
-    const headers = [
-      'BRAND NAME',
-      'COMPOSITION/SALT NAME',
-      'MARKETED BY',
-      'MRP',
-      'DOSEBOX RATE',
-      'PACK SIZE',
-      'CATEGORY',
-      'STOCK',
-      'STORAGE REQUIREMENT',
-      'PAP OFFER',
-      'HSN CODE',
-      'PRESCRIPTION REQUIRED',
-      'Section: Overview',
-      'Section: Uses',
-      'Section: Side Effects'
-    ];
-    const sampleRows = [
-      [
-        'AUGMENTIN 625 DUO TABLET',
-        'AMOXICILLIN 500MG + CLAVULANIC ACID 125MG',
-        'GLAXOSMITHKLINE PHARMACEUTICALS LTD',
-        '201.71',
-        '161.37',
-        '10 TABLETS IN A STRIP',
-        'ANTI BACTERIALS',
-        '150',
-        'Store below 25°C',
-        'Buy 2 Get 1 Free',
-        '30041010',
-        'Yes',
-        'Augmentin 625 Duo Tablet is a penicillin-type of antibiotic that helps your body fight infections caused by bacteria.',
-        'Used to treat infections of the lungs, ear, nasal sinus, urinary tract, skin and soft tissue.',
-        'Diarrhea, nausea, vomiting, skin rash.'
-      ],
-      [
-        'GARDASIL 9 INJECTION 0.5ML',
-        'HUMAN PAPILLOMAVIRUS 9-VALENT VACCINE',
-        'MSD PHARMACEUTICALS PVT LTD',
-        '10850.00',
-        '9500.00',
-        '1 PREFILLED SYRINGE OF 0.5ML',
-        'VACCINES',
-        '40',
-        'Store in refrigerator (2°C to 8°C). Do not freeze.',
-        '',
-        '30022019',
-        'Yes',
-        'Gardasil 9 is a vaccine indicated in individuals 9 through 45 years of age for prevention of cervical, vulvar, vaginal, and anal cancers.',
-        'Prevention of cancers caused by 9 HPV types.',
-        'Injection site pain, swelling, erythema, headache, fever.'
-      ]
-    ];
-
-    const csvContent = [
-      headers.join(','),
-      ...sampleRows.map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', 'dosebox_catalog_template.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   };
 
   const handleStatusChange = async (id: number, newStatus: string) => {
@@ -250,7 +412,7 @@ export default function AdminMedicinesPage() {
   const handleBulkActiveState = async (makeActive: boolean) => {
     const result = await Swal.fire({
       title: 'Are you sure?',
-      text: `Are you sure you want to make ALL medicines ${makeActive ? 'Active' : 'Inactive'}?`,
+      text: `Are you sure you want to make ALL filtered medicines ${makeActive ? 'Active' : 'Inactive'}?`,
       icon: 'warning',
       showCancelButton: true,
       confirmButtonColor: '#3085d6',
@@ -348,21 +510,17 @@ export default function AdminMedicinesPage() {
         'Generic Name',
         'Manufacturer',
         'Brand',
-        'Composition',
-        'Dosage',
-        'Pack Size',
         'Category',
-        'HSN Code',
         'Price',
         'Discount Price',
         'Stock',
+        'HSN Code',
         'Prescription Required',
-        'Content Status',
+        'Status',
         'Is Active',
-        'Images',
         ...sectionHeaders
       ];
-      
+
       const rows = finalExportData.map((m: any) => {
         const row = [
           m.id,
@@ -370,23 +528,20 @@ export default function AdminMedicinesPage() {
           `"${(m.genericName || '').replace(/"/g, '""')}"`,
           `"${(m.manufacturer || '').replace(/"/g, '""')}"`,
           `"${(m.brand?.name || '').replace(/"/g, '""')}"`,
-          `"${(m.composition || '').replace(/"/g, '""')}"`,
-          `"${(m.dosage || '').replace(/"/g, '""')}"`,
-          `"${(m.packSize || '').replace(/"/g, '""')}"`,
           `"${(m.categoryDetail?.name || '').replace(/"/g, '""')}"`,
+          m.price,
+          m.discountPrice || '',
+          m.stock,
           `"${(m.hsnCode || '').replace(/"/g, '""')}"`,
-          m.price ?? 0,
-          m.discountPrice ?? 0,
-          m.stock ?? 0,
           m.prescriptionRequired ? 'Yes' : 'No',
-          `"${(m.contentStatus || 'Draft').replace(/"/g, '""')}"`,
-          m.isActive ? 'Yes' : 'No',
-          `"${(m.images || '').replace(/"/g, '""')}"`
+          m.contentStatus || 'Draft',
+          m.isActive !== false ? 'Active' : 'Inactive'
         ];
-        
-        Array.from(sectionTitles).forEach(title => {
+
+        sectionHeaders.forEach(sh => {
+          const title = sh.replace('Section: ', '');
           const sec = m.sections?.find((s: any) => s.title === title);
-          const content = sec ? String(sec.content) : '';
+          const content = sec ? sec.content : '';
           row.push(`"${content.replace(/"/g, '""')}"`);
         });
         
@@ -413,12 +568,12 @@ export default function AdminMedicinesPage() {
   const handleDeleteAll = async () => {
     const result = await Swal.fire({
       title: 'Are you sure?',
-      text: 'Are you absolutely sure you want to delete ALL medicines? This action cannot be undone.',
+      text: 'Are you absolutely sure you want to delete ALL medicines in the database? This action cannot be undone.',
       icon: 'warning',
       showCancelButton: true,
       confirmButtonColor: '#d33',
       cancelButtonColor: '#3085d6',
-      confirmButtonText: 'Yes, delete it!'
+      confirmButtonText: 'Yes, delete all!'
     });
     if (!result.isConfirmed) return;
     try {
@@ -426,6 +581,7 @@ export default function AdminMedicinesPage() {
       const res = await api.delete('/medicines');
       if (res.data?.success) {
         setMedicines([]);
+        setSelectedIds([]);
         Swal.fire('Deleted!', 'All medicines deleted successfully.', 'success');
       } else {
         alert(res.data?.message || 'Failed to delete all medicines.');
@@ -445,6 +601,8 @@ export default function AdminMedicinesPage() {
     drafts: medicines.filter(m => m.contentStatus === 'Draft').length,
     active: medicines.filter(m => m.isActive !== false).length,
     inactive: medicines.filter(m => m.isActive === false).length,
+    withImages: medicines.filter(m => !!getMedicineImageUrl(m.images)).length,
+    withoutImages: medicines.filter(m => !getMedicineImageUrl(m.images)).length,
   };
 
   const filteredMedicines = medicines
@@ -466,7 +624,11 @@ export default function AdminMedicinesPage() {
       if (statusFilter === 'Active' && m.isActive === false) return false;
       if (statusFilter === 'Inactive' && m.isActive !== false) return false;
 
-      // 3. Category Filter
+      // 3. Image Status Filter
+      if (imageFilter === 'with_image' && !getMedicineImageUrl(m.images)) return false;
+      if (imageFilter === 'no_image' && getMedicineImageUrl(m.images)) return false;
+
+      // 4. Category Filter
       if (selectedCategory !== 'all' && m.categoryDetail?.name !== selectedCategory) return false;
 
       return true;
@@ -482,6 +644,12 @@ export default function AdminMedicinesPage() {
       return b.id - a.id;
     });
 
+  // Current page medicines
+  const currentPageMedicines = filteredMedicines.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const currentPageIds = currentPageMedicines.map(m => m.id);
+  const isAllCurrentPageSelected = currentPageIds.length > 0 && currentPageIds.every(id => selectedIds.includes(id));
+  const isSomeCurrentPageSelected = currentPageIds.some(id => selectedIds.includes(id));
+
   return (
     <div className="p-4 md:p-8 space-y-6">
       {/* Header and Main Actions */}
@@ -491,7 +659,7 @@ export default function AdminMedicinesPage() {
             <Pill className="w-8 h-8 text-brand-600" /> Medicines Catalog
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Manage your pharmaceuticals, pricing, inventory stock, and bulk imports.
+            Manage your pharmaceuticals, pricing, inventory stock, images, and bulk imports.
           </p>
         </div>
         
@@ -634,7 +802,7 @@ export default function AdminMedicinesPage() {
       <div className="bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-6 shadow-sm overflow-hidden">
         
         {/* Filters and Controls Bar */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 mb-6">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 mb-4">
           <div className="relative flex-1">
             <Search className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
             <input
@@ -647,6 +815,18 @@ export default function AdminMedicinesPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {/* Image Status Filter */}
+            <select
+              value={imageFilter}
+              onChange={e => { setImageFilter(e.target.value as any); setCurrentPage(1); }}
+              className="bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold rounded-xl px-3 py-2.5 focus:outline-none focus:border-brand-500 cursor-pointer"
+              title="Filter by image availability"
+            >
+              <option value="all">Images: All ({counts.total})</option>
+              <option value="with_image">Has Image ({counts.withImages})</option>
+              <option value="no_image">Missing Image ({counts.withoutImages})</option>
+            </select>
+
             {/* Category Filter */}
             <select
               value={selectedCategory}
@@ -689,22 +869,92 @@ export default function AdminMedicinesPage() {
             >
               Inactive All
             </button>
-            <button
-              onClick={handleDeleteAll}
-              className="p-2.5 text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
-              title="Delete all medicines in database"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+
+            {/* Bulk Delete Selected Button */}
+            {selectedIds.length > 0 ? (
+              <button
+                onClick={handleDeleteSelected}
+                disabled={bulkDeleting}
+                className="bg-rose-600 hover:bg-rose-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs flex items-center gap-1.5 transition-colors shadow-sm disabled:opacity-50"
+                title={`Delete ${selectedIds.length} selected medicines`}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete Selected ({selectedIds.length})
+              </button>
+            ) : (
+              <button
+                onClick={handleDeleteAll}
+                className="p-2.5 text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
+                title="Delete all medicines in database"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Floating Bulk Selection Action Banner */}
+        {selectedIds.length > 0 && (
+          <div className="mb-4 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl flex flex-wrap items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2 duration-200 border border-slate-800">
+            <div className="flex items-center gap-3">
+              <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-teal-500 text-white font-bold text-xs shadow-sm">
+                {selectedIds.length}
+              </span>
+              <span className="text-sm font-semibold text-slate-200">
+                <b>{selectedIds.length}</b> medicine{selectedIds.length === 1 ? '' : 's'} selected
+              </span>
+              
+              <div className="hidden sm:flex items-center gap-2 ml-2 border-l border-slate-700 pl-3">
+                <button
+                  type="button"
+                  onClick={selectAllFiltered}
+                  className="text-xs text-teal-300 hover:text-teal-200 underline font-medium cursor-pointer"
+                >
+                  Select all {filteredMedicines.length} filtered
+                </button>
+                <span className="text-slate-600">•</span>
+                <button
+                  type="button"
+                  onClick={clearSelection}
+                  className="text-xs text-slate-400 hover:text-white font-medium cursor-pointer"
+                >
+                  Deselect all
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleDeleteSelected}
+                disabled={bulkDeleting}
+                className="bg-rose-600 hover:bg-rose-700 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all shadow-sm disabled:opacity-50 cursor-pointer"
+              >
+                {bulkDeleting ? (
+                  <div className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin"></div>
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
+                Delete Selected ({selectedIds.length})
+              </button>
+              <button
+                type="button"
+                onClick={clearSelection}
+                className="sm:hidden text-xs text-slate-400 hover:text-white px-2 py-1"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Results Info */}
         <div className="flex items-center justify-between text-xs text-slate-500 mb-3 px-1">
           <div>
             Showing <b>{filteredMedicines.length > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0}</b> to{' '}
             <b>{Math.min(currentPage * itemsPerPage, filteredMedicines.length)}</b> of <b>{filteredMedicines.length}</b> medicines
-            {statusFilter !== 'all' && <span className="ml-1 text-brand-600 font-semibold">(Filter: {statusFilter})</span>}
+            {statusFilter !== 'all' && <span className="ml-1 text-brand-600 font-semibold">(Status: {statusFilter})</span>}
+            {imageFilter !== 'all' && <span className="ml-1 text-teal-600 font-semibold">({imageFilter === 'with_image' ? 'Has Image' : 'No Image'})</span>}
           </div>
           <div>Page {currentPage} of {Math.max(1, Math.ceil(filteredMedicines.length / itemsPerPage))}</div>
         </div>
@@ -719,14 +969,14 @@ export default function AdminMedicinesPage() {
             <Pill className="w-12 h-12 mx-auto text-slate-300 mb-3" />
             <p className="font-bold text-slate-700 text-base">No medicines found</p>
             <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-              {search || statusFilter !== 'all' || selectedCategory !== 'all'
-                ? 'Try clearing your search query or reset the status filters.'
+              {search || statusFilter !== 'all' || selectedCategory !== 'all' || imageFilter !== 'all'
+                ? 'Try clearing your search query or reset the status and image filters.'
                 : 'Your catalog is empty. Click "Bulk Import (CSV / Excel)" above to import your medications.'}
             </p>
             <div className="mt-4 flex items-center justify-center gap-3">
-              {(search || statusFilter !== 'all' || selectedCategory !== 'all') && (
+              {(search || statusFilter !== 'all' || selectedCategory !== 'all' || imageFilter !== 'all') && (
                 <button
-                  onClick={() => { setSearch(''); setStatusFilter('all'); setSelectedCategory('all'); }}
+                  onClick={() => { setSearch(''); setStatusFilter('all'); setSelectedCategory('all'); setImageFilter('all'); }}
                   className="px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 shadow-sm"
                 >
                   Clear Filters
@@ -742,10 +992,30 @@ export default function AdminMedicinesPage() {
           </div>
         ) : (
           <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
-            <table className="w-full text-left border-collapse min-w-[850px]">
+            <table className="w-full text-left border-collapse min-w-[950px]">
               <thead>
                 <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-400 uppercase tracking-widest bg-slate-50/60">
-                  <th className="py-3 px-4 whitespace-nowrap">ID</th>
+                  {/* Select All Checkbox Header */}
+                  <th className="py-3 px-3 w-10 text-center">
+                    <input
+                      type="checkbox"
+                      checked={isAllCurrentPageSelected}
+                      ref={el => {
+                        if (el) el.indeterminate = isSomeCurrentPageSelected && !isAllCurrentPageSelected;
+                      }}
+                      onChange={toggleSelectCurrentPage}
+                      className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer accent-teal-600"
+                      title="Select all on this page"
+                    />
+                  </th>
+                  {/* Image Column Header */}
+                  <th className="py-3 px-3 w-16 text-center whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1">
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      Image
+                    </span>
+                  </th>
+                  <th className="py-3 px-3 whitespace-nowrap">ID</th>
                   <th className="py-3 px-4 whitespace-nowrap">Medicine &amp; Generic Name</th>
                   <th className="py-3 px-4 whitespace-nowrap">Category / Brand</th>
                   <th className="py-3 px-4 whitespace-nowrap">Price (MRP / Offer)</th>
@@ -755,101 +1025,161 @@ export default function AdminMedicinesPage() {
                 </tr>
               </thead>
               <tbody className="text-sm divide-y divide-slate-100">
-                {filteredMedicines.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((med) => (
-                  <tr key={med.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-3.5 px-4 text-xs font-mono text-slate-400 font-bold">
-                      #{med.id}
-                    </td>
+                {currentPageMedicines.map((med) => {
+                  const isSelected = selectedIds.includes(med.id);
+                  const firstImg = getMedicineImageUrl(med.images);
+                  const allImgs = getAllMedicineImages(med.images);
 
-                    <td className="py-3.5 px-4 max-w-xs">
-                      <div className="font-bold text-slate-900 line-clamp-1">{med.name}</div>
-                      <div className="text-xs text-slate-500 mt-0.5 line-clamp-1">{med.genericName}</div>
-                      {med.prescriptionRequired && (
-                        <div className="inline-flex items-center gap-1 bg-rose-50 text-rose-600 text-[10px] font-bold px-1.5 py-0.5 rounded mt-1">
-                          <ShieldAlert className="w-3 h-3" /> Rx Required
+                  return (
+                    <tr 
+                      key={med.id} 
+                      className={`transition-colors ${
+                        isSelected ? 'bg-teal-50/50 hover:bg-teal-50/80' : 'hover:bg-slate-50/70'
+                      }`}
+                    >
+                      {/* Row Checkbox */}
+                      <td className="py-3 px-3 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectRow(med.id)}
+                          className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer accent-teal-600"
+                        />
+                      </td>
+
+                      {/* Image Thumbnail / Quick Upload */}
+                      <td className="py-3 px-3 text-center">
+                        {firstImg ? (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenPreview(med)}
+                            className="relative group w-12 h-12 mx-auto rounded-xl border border-slate-200 bg-white p-1 hover:border-brand-500 hover:shadow-md transition-all flex items-center justify-center overflow-hidden cursor-pointer"
+                            title="Click to view full image"
+                          >
+                            <img
+                              src={firstImg}
+                              alt={med.name}
+                              className="w-full h-full object-contain mix-blend-multiply group-hover:scale-110 transition-transform"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLElement).style.display = 'none';
+                              }}
+                            />
+                            <div className="absolute inset-0 bg-slate-900/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-xl">
+                              <Eye className="w-4 h-4 text-white drop-shadow" />
+                            </div>
+                            {allImgs.length > 1 && (
+                              <span className="absolute bottom-0 right-0 bg-slate-900 text-[9px] font-extrabold text-white px-1 rounded-tl-md">
+                                +{allImgs.length}
+                              </span>
+                            )}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setUploadMedicine(med)}
+                            className="w-12 h-12 mx-auto rounded-xl border border-dashed border-slate-200 bg-slate-50/80 hover:bg-teal-50/50 hover:border-teal-300 flex flex-col items-center justify-center text-slate-400 hover:text-teal-600 transition-all group cursor-pointer"
+                            title="No image uploaded. Click to upload."
+                          >
+                            <ImageIcon className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                            <span className="text-[9px] font-bold text-slate-400 group-hover:text-teal-600 mt-0.5">+Img</span>
+                          </button>
+                        )}
+                      </td>
+
+                      <td className="py-3.5 px-3 text-xs font-mono text-slate-400 font-bold">
+                        #{med.id}
+                      </td>
+
+                      <td className="py-3.5 px-4 max-w-xs">
+                        <div className="font-bold text-slate-900 line-clamp-1">{med.name}</div>
+                        <div className="text-xs text-slate-500 mt-0.5 line-clamp-1">{med.genericName}</div>
+                        {med.prescriptionRequired && (
+                          <div className="inline-flex items-center gap-1 bg-rose-50 text-rose-600 text-[10px] font-bold px-1.5 py-0.5 rounded mt-1">
+                            <ShieldAlert className="w-3 h-3" /> Rx Required
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-800 text-xs">
+                          {med.categoryDetail?.name || 'General'}
                         </div>
-                      )}
-                    </td>
-
-                    <td className="py-3.5 px-4">
-                      <div className="font-semibold text-slate-800 text-xs">
-                        {med.categoryDetail?.name || 'General'}
-                      </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
-                        {med.brand?.name || '-'}
-                      </div>
-                    </td>
-
-                    <td className="py-3.5 px-4">
-                      <div className="font-extrabold text-slate-900">
-                        ₹{med.discountPrice ? med.discountPrice : med.price}
-                      </div>
-                      {med.discountPrice && med.discountPrice < med.price && (
-                        <div className="text-[11px] text-slate-400 line-through">
-                          MRP ₹{med.price}
+                        <div className="text-[11px] text-slate-400 mt-0.5">
+                          {med.brand?.name || '-'}
                         </div>
-                      )}
-                    </td>
+                      </td>
 
-                    <td className="py-3.5 px-4">
-                      <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                        med.stock > 20 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                      }`}>
-                        {med.stock} units
-                      </span>
-                    </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-extrabold text-slate-900">
+                          ₹{med.discountPrice ? med.discountPrice : med.price}
+                        </div>
+                        {med.discountPrice && med.discountPrice < med.price && (
+                          <div className="text-[11px] text-slate-400 line-through">
+                            MRP ₹{med.price}
+                          </div>
+                        )}
+                      </td>
 
-                    <td className="py-3.5 px-4 w-44">
-                      <div className="space-y-1.5">
-                        <select 
-                          value={med.contentStatus || 'Draft'}
-                          onChange={(e) => handleStatusChange(med.id, e.target.value)}
-                          className={`text-xs font-bold px-2 py-1 rounded-lg border-none focus:ring-2 focus:ring-brand-500 cursor-pointer w-full ${
-                            med.contentStatus === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
-                            med.contentStatus === 'Under Review' ? 'bg-amber-100 text-amber-800' :
-                            med.contentStatus === 'Rejected' ? 'bg-rose-100 text-rose-800' :
-                            'bg-slate-100 text-slate-800'
-                          }`}
-                        >
-                          <option value="Approved">Approved (Live)</option>
-                          <option value="Draft">Draft (Unpublished)</option>
-                          <option value="Under Review">Under Review</option>
-                          <option value="Rejected">Rejected</option>
-                        </select>
-                        
-                        <select
-                          value={med.isActive !== false ? 'true' : 'false'}
-                          onChange={(e) => handleIsActiveChange(med.id, e.target.value === 'true')}
-                          className={`text-xs font-bold px-2 py-1 rounded-lg border-none focus:ring-2 focus:ring-brand-500 cursor-pointer w-full ${
-                            med.isActive !== false ? 'bg-blue-100 text-blue-800' : 'bg-orange-100 text-orange-800'
-                          }`}
-                        >
-                          <option value="true">Active (Visible)</option>
-                          <option value="false">Inactive (Hidden)</option>
-                        </select>
-                      </div>
-                    </td>
+                      <td className="py-3.5 px-4">
+                        <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                          med.stock > 20 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                        }`}>
+                          {med.stock} units
+                        </span>
+                      </td>
 
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Link
-                          href={`/dashboard/admin/medicines/${med.id}`}
-                          className="p-2 text-slate-500 hover:text-brand-600 hover:bg-slate-100 rounded-lg transition-colors"
-                          title="Edit Medicine"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </Link>
-                        <button
-                          onClick={() => handleDelete(med.id, med.name)}
-                          className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                          title="Delete Medicine"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      <td className="py-3.5 px-4 w-44">
+                        <div className="space-y-1.5">
+                          <select 
+                            value={med.contentStatus || 'Draft'}
+                            onChange={(e) => handleStatusChange(med.id, e.target.value)}
+                            className={`text-xs font-bold px-2 py-1 rounded-lg border-none focus:ring-2 focus:ring-brand-500 cursor-pointer w-full ${
+                              med.contentStatus === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
+                              med.contentStatus === 'Under Review' ? 'bg-amber-100 text-amber-800' :
+                              med.contentStatus === 'Rejected' ? 'bg-rose-100 text-rose-800' :
+                              'bg-slate-100 text-slate-800'
+                            }`}
+                          >
+                            <option value="Approved">Approved (Live)</option>
+                            <option value="Draft">Draft (Unpublished)</option>
+                            <option value="Under Review">Under Review</option>
+                            <option value="Rejected">Rejected</option>
+                          </select>
+                          
+                          <select
+                            value={med.isActive !== false ? 'true' : 'false'}
+                            onChange={(e) => handleIsActiveChange(med.id, e.target.value === 'true')}
+                            className={`text-xs font-bold px-2 py-1 rounded-lg border-none focus:ring-2 focus:ring-brand-500 cursor-pointer w-full ${
+                              med.isActive !== false ? 'bg-blue-100 text-blue-800' : 'bg-orange-100 text-orange-800'
+                            }`}
+                          >
+                            <option value="true">Active (Visible)</option>
+                            <option value="false">Inactive (Hidden)</option>
+                          </select>
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Link
+                            href={`/dashboard/admin/medicines/${med.id}`}
+                            className="p-2 text-slate-500 hover:text-brand-600 hover:bg-slate-100 rounded-lg transition-colors"
+                            title="Edit Medicine"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </Link>
+                          <button
+                            onClick={() => handleDelete(med.id, med.name)}
+                            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                            title="Delete Medicine"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -865,6 +1195,184 @@ export default function AdminMedicinesPage() {
           />
         </div>
       </div>
+
+      {/* Image Preview Modal */}
+      {previewMedicine && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-100 flex flex-col max-h-[90vh]">
+            <div className="p-5 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
+              <div className="pr-4">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono font-bold text-slate-400">#{previewMedicine.id}</span>
+                  <h3 className="font-extrabold text-base sm:text-lg text-slate-900 line-clamp-1">
+                    {previewMedicine.name}
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{previewMedicine.genericName}</p>
+              </div>
+              <button
+                onClick={() => setPreviewMedicine(null)}
+                className="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 flex flex-col items-center justify-center overflow-y-auto">
+              <div className="w-full max-w-sm h-64 sm:h-72 bg-slate-50 rounded-2xl border border-slate-200/80 p-4 flex items-center justify-center relative shadow-inner">
+                {selectedPreviewImg ? (
+                  <img
+                    src={selectedPreviewImg}
+                    alt={previewMedicine.name}
+                    className="max-h-full max-w-full object-contain mix-blend-multiply"
+                  />
+                ) : (
+                  <div className="text-slate-400 text-xs flex flex-col items-center gap-2">
+                    <ImageIcon className="w-10 h-10 text-slate-300" />
+                    <span>No image available</span>
+                  </div>
+                )}
+              </div>
+
+              {getAllMedicineImages(previewMedicine.images).length > 1 && (
+                <div className="flex items-center gap-2 mt-4 overflow-x-auto max-w-full p-1">
+                  {getAllMedicineImages(previewMedicine.images).map((imgUrl, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => setSelectedPreviewImg(imgUrl)}
+                      className={`w-14 h-14 rounded-xl border p-1 bg-white shrink-0 overflow-hidden transition-all ${
+                        selectedPreviewImg === imgUrl 
+                          ? 'border-brand-600 ring-2 ring-brand-500/20' 
+                          : 'border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={imgUrl} alt={`Thumbnail ${idx + 1}`} className="w-full h-full object-contain mix-blend-multiply" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = previewMedicine;
+                  setPreviewMedicine(null);
+                  setUploadMedicine(target);
+                }}
+                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors"
+              >
+                <Upload className="w-3.5 h-3.5 text-slate-500" />
+                Upload / Change Image
+              </button>
+
+              <div className="flex items-center gap-2">
+                <Link
+                  href={`/dashboard/admin/medicines/${previewMedicine.id}`}
+                  className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-colors"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                  Edit Medicine
+                </Link>
+                <button
+                  onClick={() => setPreviewMedicine(null)}
+                  className="px-4 py-2 text-slate-600 font-bold hover:bg-slate-200/70 rounded-xl text-xs transition-colors"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Image Upload Modal */}
+      {uploadMedicine && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-100">
+            <div className="p-5 bg-slate-50 border-b border-slate-100 flex justify-between items-center">
+              <div>
+                <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-2">
+                  <Upload className="w-4 h-4 text-brand-600" />
+                  Update Medicine Image
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 font-medium line-clamp-1">{uploadMedicine.name}</p>
+              </div>
+              <button
+                onClick={() => setUploadMedicine(null)}
+                className="w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {/* Option A: File Upload */}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                  Upload Image File (PNG, JPG, WEBP)
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleQuickFileUpload}
+                  disabled={uploadingQuickImage}
+                  className="file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 w-full border border-slate-200 rounded-xl p-2 cursor-pointer text-xs"
+                />
+              </div>
+
+              <div className="flex items-center gap-3 my-2">
+                <div className="flex-1 h-px bg-slate-200"></div>
+                <span className="text-[11px] font-bold text-slate-400 uppercase">OR</span>
+                <div className="flex-1 h-px bg-slate-200"></div>
+              </div>
+
+              {/* Option B: Image URL */}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                  Paste Image Web URL
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    placeholder="https://example.com/medicine.jpg"
+                    value={quickImageUrl}
+                    onChange={e => setQuickImageUrl(e.target.value)}
+                    className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-brand-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveQuickImageUrl}
+                    disabled={uploadingQuickImage || !quickImageUrl.trim()}
+                    className="px-4 py-2 bg-slate-900 text-white font-bold text-xs rounded-xl hover:bg-slate-800 disabled:opacity-50 transition-colors"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+
+              {uploadingQuickImage && (
+                <div className="p-3 bg-brand-50 border border-brand-100 rounded-xl flex items-center gap-2">
+                  <div className="w-4 h-4 border-2 border-brand-500 border-t-transparent rounded-full animate-spin"></div>
+                  <span className="text-xs text-brand-700 font-bold">Uploading &amp; saving image...</span>
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setUploadMedicine(null)}
+                disabled={uploadingQuickImage}
+                className="px-4 py-2 text-slate-600 font-bold hover:bg-slate-200/70 rounded-xl text-xs transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Bulk Import Modal */}
       {isCsvModalOpen && (

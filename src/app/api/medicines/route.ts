@@ -224,6 +224,19 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
+    const body = await req.json().catch(() => ({}));
+    if (body?.ids && Array.isArray(body.ids) && body.ids.length > 0) {
+      const numericIds = body.ids.map((id: any) => Number(id)).filter((id: number) => !isNaN(id) && id > 0);
+      try {
+        await Inventory.destroy({ where: { medicineId: { [Op.in]: numericIds } } });
+        await MedicineSection.destroy({ where: { medicineId: { [Op.in]: numericIds } } });
+      } catch (cleanupErr) {}
+
+      const deletedCount = await Medicine.destroy({ where: { id: { [Op.in]: numericIds } } });
+      await clearMedicinesCache();
+      return NextResponse.json({ success: true, message: `Successfully deleted ${deletedCount} medicine(s)`, deletedCount }, { status: 200 });
+    }
+
     await Medicine.destroy({ where: {} });
     await clearMedicinesCache();
     return NextResponse.json({ success: true, message: 'All medicines deleted successfully' }, { status: 200 });
