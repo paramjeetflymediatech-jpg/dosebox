@@ -169,7 +169,14 @@ The JSON must perfectly match this structure exactly, providing only the "sectio
 }
 `;
 
-  const candidateModels = ['gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-flash-latest'];
+  const candidateModels = [
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-flash-latest'
+  ];
+
+  let lastErrorDetail = '';
 
   for (const modelName of candidateModels) {
     try {
@@ -187,17 +194,34 @@ The JSON must perfectly match this structure exactly, providing only the "sectio
       });
 
       const data = await res.json();
+
+      if (!res.ok) {
+        const errorMsg = data?.error?.message || `HTTP ${res.status}: ${res.statusText}`;
+        lastErrorDetail = errorMsg;
+        console.warn(`[Bulk AI Worker] Model ${modelName} returned error (${res.status}):`, errorMsg);
+
+        // If billing credits are depleted (402) or API key invalid (401), stop immediately
+        if (res.status === 402 || res.status === 401) {
+          throw new Error(errorMsg);
+        }
+        continue;
+      }
+
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (rawText) {
         const sections = parseGeneratedSections(rawText);
         return { sections };
       }
     } catch (err: any) {
+      lastErrorDetail = err.message || 'API request failed';
+      if (err.message && (err.message.includes('prepayment credits') || err.message.includes('API key not valid'))) {
+        throw err;
+      }
       console.warn(`[Bulk AI Worker] Model ${modelName} failed, trying next:`, err.message);
     }
   }
 
-  throw new Error('All AI models failed to generate content');
+  throw new Error(lastErrorDetail || 'All AI models failed to generate content');
 }
 
 /**
@@ -295,6 +319,14 @@ async function startBackgroundWorker(jobId: string, rows: any[]) {
         error: err.message || 'Generation failed'
       });
       console.error(`[Bulk AI Job ${jobId}] Row error on "${name}":`, err.message);
+
+      // If credits are depleted or key is invalid, halt early to prevent wasted requests
+      if (err.message && (err.message.includes('prepayment credits') || err.message.includes('API key not valid'))) {
+        console.error(`[Bulk AI Job ${jobId}] Halting job due to critical API billing/auth failure:`, err.message);
+        job.status = 'failed';
+        job.processedRows = i + 1;
+        break;
+      }
     }
 
     job.processedRows = i + 1;

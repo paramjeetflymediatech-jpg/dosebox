@@ -218,7 +218,7 @@ export default function GenerateAIBulkPage() {
   };
 
   const isRunning = activeJob?.status === 'processing' || activeJob?.status === 'queued';
-  const isFinished = activeJob?.status === 'completed' || activeJob?.status === 'stopped';
+  const isFinished = activeJob?.status === 'completed' || activeJob?.status === 'stopped' || activeJob?.status === 'failed';
   const progressPercent = activeJob && activeJob.totalRows > 0
     ? Math.round((activeJob.processedRows / activeJob.totalRows) * 100)
     : 0;
@@ -355,6 +355,11 @@ export default function GenerateAIBulkPage() {
                     Stopped by User
                   </span>
                 )}
+                {activeJob?.status === 'failed' && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                    <AlertCircle className="w-3.5 h-3.5" /> Failed / Quota Limit
+                  </span>
+                )}
               </div>
 
               {!activeJob && (
@@ -458,8 +463,78 @@ export default function GenerateAIBulkPage() {
                     </h5>
                     <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                       1. All <strong className="text-emerald-700">{activeJob.successRows} successfully generated medicines</strong> have already been automatically saved to your database and catalog.<br />
-                      2. If there were errors, download the Error Log to check missing columns or composition names, and re-upload when ready.
+                      2. If there were errors, review the failure reasons in the table below or download the Error Log to check missing columns or composition names, and re-upload when ready.
                     </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Detailed Live Error List on UI (Visible both during processing and on completion) */}
+              {activeJob && activeJob.errors && activeJob.errors.length > 0 && (
+                <div className="mt-6 bg-white border border-rose-200 rounded-2xl p-4 sm:p-5 shadow-xs">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-rose-100">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center font-bold text-sm shrink-0">
+                        <AlertCircle className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="font-extrabold text-slate-900 text-sm">
+                          Generation Errors ({activeJob.errors.length})
+                        </h4>
+                        <p className="text-[11px] text-slate-500">
+                          {isRunning ? 'Errors encountered so far during generation' : 'Detailed failure logs for skipped rows'}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => downloadExcel(activeJob.errors || [], 'AI_Generated_Errors.xlsx')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer self-start sm:self-auto"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Download Errors (.xlsx)
+                    </button>
+                  </div>
+
+                  {/* Gemini API Billing / Quota Alert Banner */}
+                  {activeJob.errors.some(e => e.error?.includes('prepayment credits') || e.error?.includes('402') || e.error?.includes('RESOURCE_EXHAUSTED')) && (
+                    <div className="mt-3 p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+                      <div>
+                        <p className="font-bold text-rose-950">⚠️ Google Gemini API Prepayment Credits Depleted</p>
+                        <p className="text-[11px] text-rose-800 mt-0.5 leading-relaxed">
+                          Your Google AI Studio account has exhausted its available credits. Please recharge your project credits at <a href="https://ai.studio/projects" target="_blank" rel="noopener noreferrer" className="underline font-bold text-rose-900">Google AI Studio</a> or update your <code>GEMINI_API_KEY</code> in <code>.env</code> on the server.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Table of Failed Rows */}
+                  <div className="mt-3 overflow-x-auto max-h-72 overflow-y-auto border border-slate-100 rounded-xl">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider font-bold sticky top-0 z-10 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 px-3 w-16">Row #</th>
+                          <th className="py-2.5 px-3 w-44 sm:w-56">Medicine Name</th>
+                          <th className="py-2.5 px-3">Failure Reason</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {activeJob.errors.map((errItem, idx) => (
+                          <tr key={idx} className="hover:bg-rose-50/40 transition-colors">
+                            <td className="py-2.5 px-3 font-mono font-bold text-slate-400">
+                              #{errItem.index}
+                            </td>
+                            <td className="py-2.5 px-3 font-bold text-slate-900">
+                              {errItem.name}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span className="inline-block px-2 py-1 rounded-md bg-rose-50 text-rose-700 font-medium border border-rose-200/80 leading-relaxed text-[11px]">
+                                {errItem.error}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               )}
