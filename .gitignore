@@ -10,6 +10,7 @@ out/
 dist/
 build/
 backend/dist/
+*.tsbuildinfo
 
 # Environment files
 .env
@@ -32,3 +33,9 @@ backend/dist/
 # OS metadata
 .DS_Store
 Thumbs.db
+
+# Spreadsheet and export files
+*.csv
+*.xlsx
+*.xls
+

@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
   try {
     const userAuth = await authenticateJWT(req);
     if (userAuth instanceof NextResponse) return userAuth;
-    const roleAuth = authorizeRoles(userAuth, 'Admin');
+    const roleAuth = authorizeRoles(userAuth, 'Admin', 'SuperAdmin', 'Pharmacist', 'Medico', 'Leadership');
     if (roleAuth instanceof NextResponse) return roleAuth;
 
     const formData = (await req.formData()) as any;
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
 
     let rows: Record<string, string>[] = [];
 
-    // --- Helper: extract category name from a "CATEGORY (...)" row ---
+    // --- Helper: extract category name from a "CATEGORY (...)" context row ---
     const extractCategoryFromRow = (rowStr: string): string | null => {
       const lower = rowStr.toLowerCase();
       if (
@@ -42,7 +42,6 @@ export async function POST(req: NextRequest) {
         !lower.includes('category:')
       ) return null;
 
-      // Extract condition part: "BY (CONDITION) ANTI BACTERIALS"
       const condMatch = rowStr.match(/BY\s*\(CONDITION\)\s*(.+?)(?:$|\t|\r|\n)/i);
       const specMatch = rowStr.match(/CATEGORY\s*\(BY SPECIALI?TY\)\s*(.+?)(?:\/\/|$|\t|\r|\n)/i);
       const colonMatch = rowStr.match(/CATEGORY\s*:\s*(.+?)(?:\/\/|$|\t|\r|\n)/i);
@@ -66,90 +65,55 @@ export async function POST(req: NextRequest) {
       );
     };
 
-    if (isExcel) {
-      const arrayBuffer = await file.arrayBuffer();
-      const workbook = XLSX.read(arrayBuffer, { type: 'array' });
-      const sheetName = workbook.SheetNames[0];
-      const worksheet = workbook.Sheets[sheetName];
-      const rawData: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+    // --- Unified Parsing with XLSX (handles XLSX, XLS, and multi-line quoted CSV flawlessly) ---
+    const arrayBuffer = await file.arrayBuffer();
+    const workbook = XLSX.read(arrayBuffer, { type: 'array', raw: false });
+    const sheetName = workbook.SheetNames[0];
+    const worksheet = workbook.Sheets[sheetName];
+    const rawData: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
-      let currentHeaders: string[] = [];
-      let currentCategory = '';
+    let currentHeaders: string[] = [];
+    let currentCategory = '';
 
-      for (let i = 0; i < rawData.length; i++) {
-        const row = rawData[i];
-        if (!row || row.every(c => !String(c ?? '').trim())) continue;
-        const rowStr = row.map(c => String(c ?? '')).join('\t');
+    for (let i = 0; i < rawData.length; i++) {
+      const row = rawData[i];
+      if (!row || row.every(c => !String(c ?? '').trim())) continue;
+      const rowStr = row.map(c => String(c ?? '')).join('\t');
 
-        // Detect category context rows
-        const detectedCat = extractCategoryFromRow(rowStr);
-        if (detectedCat) { currentCategory = detectedCat; continue; }
+      // Detect category context rows (e.g. "CATEGORY (BY SPECIALTY)...")
+      const detectedCat = extractCategoryFromRow(rowStr);
+      if (detectedCat) { currentCategory = detectedCat; continue; }
 
-        // Detect header rows (re-usable across sections)
-        if (isHeaderRow(rowStr)) {
-          currentHeaders = row.map(h => String(h).trim().toLowerCase());
-          continue;
-        }
-
-        // If headers not set yet, set current row as headers
-        if (currentHeaders.length === 0) {
-          currentHeaders = row.map(h => String(h).trim().toLowerCase());
-          continue;
-        }
-
-        const rowDataObj: Record<string, string> = {};
-        if (currentCategory) rowDataObj._category = currentCategory;
-
-        currentHeaders.forEach((h, index) => {
-          if (h) rowDataObj[h] = String(row[index] ?? '').trim();
-        });
-
-        // Ensure row has at least some data values
-        const hasValues = Object.entries(rowDataObj).some(([k, v]) => k !== '_category' && v !== '');
-        if (hasValues) {
-          rows.push(rowDataObj);
-        }
+      // Detect header row (first header row or re-usable section headers)
+      if (isHeaderRow(rowStr)) {
+        currentHeaders = row.map(h => String(h).trim().toLowerCase());
+        continue;
       }
-    } else {
-      // Parse CSV
-      const text = await file.text();
-      const lines = text.split(/\r?\n/);
 
-      let currentHeaders: string[] = [];
-      let currentCategory = '';
+      // If headers not encountered yet, use current row as headers
+      if (currentHeaders.length === 0) {
+        currentHeaders = row.map(h => String(h).trim().toLowerCase());
+        continue;
+      }
 
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        if (!line.trim()) continue;
+      const rowDataObj: Record<string, string> = {};
+      if (currentCategory) rowDataObj._category = currentCategory;
 
-        // Detect category context rows
-        const detectedCat = extractCategoryFromRow(line);
-        if (detectedCat) { currentCategory = detectedCat; continue; }
-
-        const splitLine = (l: string) => l.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/).map(v => v.replace(/^"|"$/g, '').trim());
-        const cells = splitLine(line);
-        if (cells.every(c => !c.trim())) continue;
-
-        // Detect header rows
-        if (isHeaderRow(line)) {
-          currentHeaders = cells.map(h => h.toLowerCase());
-          continue;
+      currentHeaders.forEach((h, index) => {
+        const val = String(row[index] ?? '').trim();
+        if (h) {
+          // If key not set or incoming value is non-empty, keep it
+          // This prevents duplicate columns with empty string from erasing non-empty values
+          if (!rowDataObj[h] || val) {
+            rowDataObj[h] = val;
+          }
         }
+      });
 
-        if (currentHeaders.length === 0) {
-          currentHeaders = cells.map(h => h.toLowerCase());
-          continue;
-        }
-
-        const rowData: Record<string, string> = {};
-        if (currentCategory) rowData._category = currentCategory;
-
-        currentHeaders.forEach((h, index) => { if (h) rowData[h] = cells[index] || ''; });
-
-        const hasValues = Object.entries(rowData).some(([k, v]) => k !== '_category' && v !== '');
-        if (hasValues) {
-          rows.push(rowData);
-        }
+      // Ensure row has at least some data values
+      const hasValues = Object.entries(rowDataObj).some(([k, v]) => k !== '_category' && v !== '');
+      if (hasValues) {
+        rows.push(rowDataObj);
       }
     }
 
@@ -162,6 +126,7 @@ export async function POST(req: NextRequest) {
         
         // Brand / Medicine Name
         if (
+          lowerKey === 'name' ||
           lowerKey === 'brand name' || 
           lowerKey === 'medicine name' || 
           lowerKey === 'product name' || 
@@ -172,9 +137,9 @@ export async function POST(req: NextRequest) {
         }
         // Generic / Composition
         else if (
-          lowerKey === 'composition/salt name' || 
           lowerKey === 'generic name' || 
           lowerKey === 'genericname' || 
+          lowerKey === 'composition/salt name' || 
           lowerKey === 'composition' || 
           lowerKey === 'salt name' ||
           lowerKey === 'salt' ||
@@ -298,7 +263,7 @@ export async function POST(req: NextRequest) {
         ) {
           mappedKey = 'prescriptionrequired';
         }
-        // Category (Supports wide variety of naming)
+        // Category
         else if (
           lowerKey === 'category' || 
           lowerKey === 'categories' || 
@@ -325,8 +290,14 @@ export async function POST(req: NextRequest) {
         ) {
           mappedKey = 'image';
         }
+        // Status
+        else if (lowerKey === 'status' || lowerKey === 'contentstatus') {
+          mappedKey = 'status';
+        }
         
-        normalizedRow[mappedKey] = v;
+        if (!normalizedRow[mappedKey] || v) {
+          normalizedRow[mappedKey] = v;
+        }
       });
 
       // Special case: copy genericname to composition if missing
@@ -390,8 +361,7 @@ export async function POST(req: NextRequest) {
           brandId = await getBrandId(brandName);
         }
 
-        // 2. Resolve Category Dynamically (Never default to 'General' unless no context)
-        // Check rowData.category column first, then _category from context row, then auto-detect!
+        // 2. Resolve Category Dynamically
         let categoryId: number;
         if (rowData.categoryid && !isNaN(parseInt(rowData.categoryid, 10))) {
           categoryId = parseInt(rowData.categoryid, 10);
@@ -409,7 +379,7 @@ export async function POST(req: NextRequest) {
         }
         affectedCategoryIds.add(categoryId);
 
-        // 3. Extract dynamic sections if present in row (e.g. from Bulk AI exported excel)
+        // 3. Extract dynamic sections if present in row (e.g. from exported excel with Section: ...)
         const sectionKeys = Object.keys(rowData).filter(k => k.startsWith('section: '));
         const extractedSections: Array<{ title: string; content: string }> = [];
 
@@ -421,21 +391,31 @@ export async function POST(req: NextRequest) {
           }
         });
 
-        // 4. Populate rich medicine information from sections or provide clean dynamic fallbacks
-        // (Ensures NO NULL values in database)
+        // Check if medicine already exists in DB
+        const existingMed: any = await (Medicine as any).findOne({ where: { name: rowData.name } });
+
+        // 4. Populate rich medicine information from sections or preserve existing generated descriptions
         let resolvedDescription = rowData.description?.trim();
         let resolvedSideEffects = rowData.sideeffects?.trim();
         let resolvedDosage = rowData.dosage?.trim();
         let resolvedStorage = rowData.storageinstructions?.trim();
         let resolvedPackSize = rowData.packsize?.trim();
 
-        // Fill from dynamic sections if columns didn't provide them
+        // If the row has generated sections, extract and merge them
         if (extractedSections.length > 0) {
+          let introPart = '';
+          let usesPart = '';
+
           extractedSections.forEach(sec => {
             const lowerT = sec.title.toLowerCase();
-            if (!resolvedDescription && (lowerT.includes('introduction') || lowerT.includes('uses') || lowerT.includes('about'))) {
-              resolvedDescription = sec.content;
+            if (lowerT.includes('introduction')) {
+              introPart = sec.content;
+            } else if (lowerT.includes('uses') && !lowerT.includes('how to use')) {
+              usesPart = sec.content;
+            } else if (!introPart && lowerT.includes('about')) {
+              introPart = sec.content;
             }
+
             if (!resolvedSideEffects && lowerT.includes('side effect')) {
               resolvedSideEffects = sec.content;
             }
@@ -446,30 +426,68 @@ export async function POST(req: NextRequest) {
               resolvedStorage = sec.content;
             }
           });
+
+          // Combine Introduction and Uses for full, rich description
+          if (introPart && usesPart) {
+            resolvedDescription = `${introPart}\n\n${usesPart}`;
+          } else if (introPart) {
+            resolvedDescription = introPart;
+          } else if (usesPart) {
+            resolvedDescription = usesPart;
+          }
+        }
+
+        // If existing medicine in DB already has rich details, preserve them! Never overwrite with generic fallbacks
+        if (existingMed) {
+          if (!resolvedDescription && existingMed.description) {
+            resolvedDescription = existingMed.description;
+          }
+          if (!resolvedSideEffects && existingMed.sideEffects) {
+            resolvedSideEffects = existingMed.sideEffects;
+          }
+          if ((!resolvedDosage || resolvedDosage.toLowerCase() === 'unknown') && existingMed.dosage && existingMed.dosage !== 'Unknown') {
+            resolvedDosage = existingMed.dosage;
+          }
+          if (!resolvedStorage && existingMed.storageInstructions) {
+            resolvedStorage = existingMed.storageInstructions;
+          }
+          if (!resolvedPackSize && existingMed.packSize) {
+            resolvedPackSize = existingMed.packSize;
+          }
         }
 
         // Dynamic Non-Null Intelligent Medical Fallbacks:
         const genericOrComp = rowData.genericname || rowData.composition || rowData.name;
 
         if (!resolvedDescription) {
-          resolvedDescription = `<p><strong>${rowData.name}</strong> is a high-grade pharmaceutical formulation containing active ingredient <strong>${genericOrComp}</strong>. It is indicated for clinical therapeutic management as recommended by healthcare practitioners.</p>`;
+          resolvedDescription = `<p><strong>${rowData.name}</strong> contains active ingredient <strong>${genericOrComp}</strong>. Formulated for clinical therapeutic management under medical guidance.</p>`;
         }
 
         if (!resolvedDosage || resolvedDosage.toLowerCase() === 'unknown') {
-          resolvedDosage = `Take as prescribed by your treating physician or specialist according to individual clinical condition and body weight. Do not alter dosage without medical consultation.`;
+          resolvedDosage = `Take as prescribed by your treating physician or oncologist according to clinical instructions.`;
         }
 
         if (!resolvedStorage) {
-          resolvedStorage = `Store below 25°C in a cool, dry place. Protect from direct heat, light, and moisture. Keep out of reach of children.`;
+          resolvedStorage = `Store below 25°C in a cool, dry place. Protect from direct heat, light, and moisture.`;
         }
 
         if (!resolvedSideEffects) {
-          resolvedSideEffects = `<p>Common side effects may include mild gastrointestinal discomfort, dizziness, or headache depending on individual tolerance. Seek immediate medical attention if you experience severe allergic reactions, swelling, or difficulty breathing.</p>`;
+          resolvedSideEffects = `<p>Common side effects may include mild gastrointestinal discomfort, dizziness, or headache depending on individual tolerance. Contact your doctor immediately if severe reactions occur.</p>`;
         }
 
         if (!resolvedPackSize) {
           resolvedPackSize = '1 Unit / Pack';
         }
+
+        // Row status: if row has Status column (e.g. 'Approved') use it, else defaultStatus
+        const rowStatus = rowData.status && ['Approved', 'Draft', 'Under Review', 'Rejected'].includes(rowData.status)
+          ? rowData.status
+          : defaultStatus;
+
+        // Prescription required: handles 'yes', 'no', 'true', 'false'
+        const rxReq = rowData.prescriptionrequired
+          ? (rowData.prescriptionrequired.toLowerCase() === 'no' || rowData.prescriptionrequired.toLowerCase() === 'false' ? false : true)
+          : true;
 
         const medicineData = {
           name: rowData.name,
@@ -490,12 +508,11 @@ export async function POST(req: NextRequest) {
           supplierId: rowData.supplierid ? parseInt(rowData.supplierid, 10) : undefined,
           hsnCode: rowData.hsncode || rowData.hsn || undefined,
           images: imagesArr,
-          prescriptionRequired: rowData.prescriptionrequired?.toLowerCase() === 'false' ? false : true,
-          contentStatus: defaultStatus,
+          prescriptionRequired: rxReq,
+          contentStatus: rowStatus,
           isActive: true
         };
 
-        const existingMed = await (Medicine as any).findOne({ where: { name: rowData.name } });
         let currentMedId: number;
 
         if (existingMed) {
@@ -518,7 +535,7 @@ export async function POST(req: NextRequest) {
           }
         }).catch(() => {});
 
-        // Save dynamic sections if present
+        // Save dynamic sections if present in the imported row
         if (extractedSections.length > 0) {
           await (MedicineSection as any).destroy({ where: { medicineId: currentMedId } }).catch(() => {});
           
@@ -560,7 +577,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `Catalog processed successfully! ✅ Added: ${createdCount}, 🔄 Updated: ${updatedCount}, ❌ Failed: ${errorCount}. All categories and medical information dynamically synchronized without nulls.`,
+      message: `Catalog processed successfully! ✅ Added: ${createdCount}, 🔄 Updated: ${updatedCount}, ❌ Failed: ${errorCount}. All generated descriptions and sections have been preserved and synchronized.`,
       data: {
         totalProcessed: successCount,
         created: createdCount,
@@ -570,6 +587,7 @@ export async function POST(req: NextRequest) {
       }
     }, { status: 200 });
   } catch (error: any) {
+    console.error('[Upload-CSV Route Error]:', error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }
 }
