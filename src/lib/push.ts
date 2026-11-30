@@ -256,6 +256,17 @@ export async function sendPushNotification(
       error.message?.includes('UNREGISTERED') ||
       error.message?.includes('invalid-registration-token');
 
+    const isInvalidApns = 
+      error.code === 'messaging/invalid-apns-credentials' ||
+      error.errorInfo?.code === 'messaging/invalid-apns-credentials' ||
+      error.message?.includes('Invalid APNs credential') ||
+      error.message?.includes('invalid-apns-credentials');
+
+    if (isInvalidApns) {
+      console.warn(`[FCM Push] iOS APNs credential missing in Firebase Console. Skipping iOS push to token (${cleanToken.substring(0, 15)}...). (Upload .p8 key in Firebase Console > Project Settings > Cloud Messaging > Apple app configuration to enable iOS delivery).`);
+      return { success: false, error: 'Invalid APNs credential - Apple .p8 key missing in Firebase Console', isApnsMissing: true };
+    }
+
     if (isUnregistered) {
       console.warn(`[FCM Push] Device token is no longer registered. Cleaning up stale token (${cleanToken.substring(0, 15)}...)...`);
       try {
