@@ -6,7 +6,7 @@
 
 const WATI_BASE_URL = (process.env.WATI_BASE_URL || 'https://live-mt-server.wati.io/api/ext/v3').replace(/\/+$/, '');
 const WATI_API_KEY = process.env.WATI_API_KEY;
-export const WATI_ADMIN_PHONE = process.env.WATI_ADMIN_PHONE || '919877817314';
+export const WATI_ADMIN_PHONE = process.env.WATI_ADMIN_PHONE || '919315200190';
 const WATI_ORDER_TEMPLATE_NAME = process.env.WATI_ORDER_TEMPLATE_NAME || '';
 
 /**
