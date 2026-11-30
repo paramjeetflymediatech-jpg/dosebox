@@ -1,6 +1,7 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { Medicine, MedicineSection } from '../models';
 import redisClient from '../config/redis';
+import { resolveOrCreateCategory, ensureCategoryActiveForMedicine } from './autoCategorize';
 
 export interface BulkAiJob {
   id: string;
@@ -270,6 +271,32 @@ async function startBackgroundWorker(jobId: string, rows: any[]) {
 
       if (existingMed && existingMed.sections && existingMed.sections.length > 0) {
         sections = existingMed.sections.map((s: any) => ({ title: s.title, content: s.content }));
+
+        // Ensure medicine columns are synced if they were NULL in the database
+        if (!existingMed.sideEffects || !existingMed.dosage || existingMed.dosage === 'Unknown' || !existingMed.description) {
+          let sDesc = existingMed.description;
+          let sSide = existingMed.sideEffects;
+          let sDosage = existingMed.dosage === 'Unknown' ? '' : existingMed.dosage;
+          let sStore = existingMed.storageInstructions;
+
+          sections.forEach((sec: any) => {
+            const lowerT = sec.title.toLowerCase();
+            if (!sDesc && (lowerT.includes('introduction') || lowerT.includes('uses'))) sDesc = sec.content;
+            if (!sSide && lowerT.includes('side effect')) sSide = sec.content;
+            if (!sDosage && (lowerT.includes('how to use') || lowerT.includes('dosage'))) sDosage = sec.content;
+            if (!sStore && (lowerT.includes('storage') || lowerT.includes('conditions'))) sStore = sec.content;
+          });
+
+          const syncUpdate: any = {};
+          if (sDesc) syncUpdate.description = sDesc;
+          if (sSide) syncUpdate.sideEffects = sSide;
+          if (sDosage) syncUpdate.dosage = sDosage;
+          if (sStore) syncUpdate.storageInstructions = sStore;
+
+          if (Object.keys(syncUpdate).length > 0) {
+            await existingMed.update(syncUpdate).catch(() => {});
+          }
+        }
       } else {
         // 2. Generate with AI
         const aiData = await generateMedicineSectionsAI({
@@ -281,10 +308,32 @@ async function startBackgroundWorker(jobId: string, rows: any[]) {
         });
         sections = aiData?.sections || [];
 
-        // 3. Auto-save sections directly into database if medicine exists in catalog
+        // 3. Auto-save sections directly into database and sync Medicine record
         if (existingMed && sections.length > 0) {
+          await (MedicineSection as any).destroy({ where: { medicineId: existingMed.id } }).catch(() => {});
+
+          let aiDesc = '';
+          let aiSideEffects = '';
+          let aiDosage = '';
+          let aiStorage = '';
+
           for (let sIdx = 0; sIdx < sections.length; sIdx++) {
             const sec = sections[sIdx];
+            const lowerT = sec.title.toLowerCase();
+
+            if (!aiDesc && (lowerT.includes('introduction') || lowerT.includes('uses') || lowerT.includes('about'))) {
+              aiDesc = sec.content;
+            }
+            if (!aiSideEffects && lowerT.includes('side effect')) {
+              aiSideEffects = sec.content;
+            }
+            if (!aiDosage && (lowerT.includes('how to use') || lowerT.includes('dosage'))) {
+              aiDosage = sec.content;
+            }
+            if (!aiStorage && (lowerT.includes('storage') || lowerT.includes('conditions'))) {
+              aiStorage = sec.content;
+            }
+
             await (MedicineSection as any).create({
               medicineId: existingMed.id,
               title: sec.title,
@@ -292,6 +341,28 @@ async function startBackgroundWorker(jobId: string, rows: any[]) {
               sortOrder: sIdx
             }).catch(() => {});
           }
+
+          // Update main medicine columns so database fields are never NULL
+          const updateData: any = {
+            contentStatus: 'Approved',
+            lastReviewedAt: new Date()
+          };
+
+          if (aiDesc) updateData.description = aiDesc;
+          if (aiSideEffects) updateData.sideEffects = aiSideEffects;
+          if (aiDosage) updateData.dosage = aiDosage;
+          if (aiStorage) updateData.storageInstructions = aiStorage;
+
+          // Auto-categorize if medicine category is 'General' or missing
+          if (!existingMed.categoryId || existingMed.categoryId === 8) {
+            try {
+              const resCat = await resolveOrCreateCategory(null, existingMed.name, existingMed.composition, existingMed.genericName);
+              updateData.categoryId = resCat.id;
+              await ensureCategoryActiveForMedicine(resCat.id);
+            } catch {}
+          }
+
+          await existingMed.update(updateData).catch(() => {});
         }
       }
 

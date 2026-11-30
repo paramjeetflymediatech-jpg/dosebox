@@ -46,13 +46,24 @@ async function run() {
     // 1. Delete existing sections to avoid duplicates
     await MedicineSection.destroy({ where: { medicineId: med.id } });
 
-    // 2. Insert new sections
+    // 2. Insert new sections and sync main columns
     let sortOrder = 0;
+    let sDesc = '';
+    let sSide = '';
+    let sDosage = '';
+    let sStorage = '';
+
     for (const key of Object.keys(row)) {
       if (key.startsWith('Section: ') && row[key]) {
         const title = key.replace('Section: ', '').trim();
         const content = row[key];
         const formattedTitle = title.charAt(0).toUpperCase() + title.slice(1);
+        const lowerT = title.toLowerCase();
+
+        if (!sDesc && (lowerT.includes('introduction') || lowerT.includes('uses'))) sDesc = content;
+        if (!sSide && lowerT.includes('side effect')) sSide = content;
+        if (!sDosage && (lowerT.includes('how to use') || lowerT.includes('dosage'))) sDosage = content;
+        if (!sStorage && (lowerT.includes('storage') || lowerT.includes('conditions'))) sStorage = content;
 
         await MedicineSection.create({
           medicineId: med.id,
@@ -63,8 +74,12 @@ async function run() {
       }
     }
 
-    // 3. Update the contentStatus to 'Approved'
+    // 3. Update the contentStatus and sync columns
     med.contentStatus = 'Approved';
+    if (sDesc) med.description = sDesc;
+    if (sSide) med.sideEffects = sSide;
+    if (sDosage) med.dosage = sDosage;
+    if (sStorage) med.storageInstructions = sStorage;
     await med.save();
 
     matchCount++;
