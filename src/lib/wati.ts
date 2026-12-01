@@ -8,6 +8,21 @@ const WATI_BASE_URL = (process.env.WATI_BASE_URL || 'https://live-mt-server.wati
 const WATI_API_KEY = process.env.WATI_API_KEY;
 export const WATI_ADMIN_PHONE = process.env.WATI_ADMIN_PHONE || '919315200190';
 const WATI_ORDER_TEMPLATE_NAME = process.env.WATI_ORDER_TEMPLATE_NAME || '';
+const WATI_ADMIN_TEMPLATE_NAME = process.env.WATI_ADMIN_TEMPLATE_NAME || '';
+const WATI_STATUS_TEMPLATE_NAME = process.env.WATI_STATUS_TEMPLATE_NAME || '';
+
+/**
+ * Safely parse WATI response body (handles both JSON and text/plain errors like 404s)
+ */
+async function parseWatiResponse(res: Response): Promise<any> {
+  const rawText = await res.text().catch(() => '');
+  if (!rawText) return {};
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    return { message: rawText };
+  }
+}
 
 /**
  * Standardize phone number for WhatsApp / WATI (e.g. 919877817314)
@@ -52,7 +67,7 @@ export async function sendWatiTextMessage(phone: string, text: string): Promise<
       })
     });
 
-    const data = await res.json().catch(() => ({}));
+    const data = await parseWatiResponse(res);
 
     if (!res.ok) {
       console.error("[WATI Text Error]", {
@@ -61,7 +76,7 @@ export async function sendWatiTextMessage(phone: string, text: string): Promise<
         url: res.url || endpoint,
         method: 'POST'
       });
-      console.error(`[WATI Text Error] Failed to send to ${targetPhone} (${res.status}):`, data);
+      console.error(`[WATI Text Error] Failed to send to ${targetPhone} (${res.status}):`, data?.message || data);
       return { success: false, error: data?.message || `HTTP ${res.status}`, data };
     }
 
@@ -118,10 +133,10 @@ export async function sendWatiTemplateMessage({
       })
     });
 
-    const data = await res.json().catch(() => ({}));
+    const data = await parseWatiResponse(res);
 
     if (!res.ok) {
-      console.error(`[WATI Template Error] Failed to send template ${templateName} to ${targetPhone}:`, data);
+      console.error(`[WATI Template Error] Failed to send template ${templateName} to ${targetPhone} (${res.status}):`, data?.message || data);
       return { success: false, error: data?.message || `HTTP ${res.status}`, data };
     }
 
@@ -194,8 +209,34 @@ ${itemsList}
 🔗 *Admin Panel:* https://dosebox.in/dashboard/admin/orders
 ━━━━━━━━━━━━━━━━━━━━`;
 
+  const itemsInline = details.items.map((item) => {
+    const name = item.medicine?.name || item.name || 'Medicine';
+    return `${name} x${item.quantity}`;
+  }).join(', ');
+
+  // 1. Try session text first (delivers full rich itemized order slip if 24h chat is active)
   const res = await sendWatiTextMessage(adminPhone, adminMessage);
-  return res.success;
+  if (res.success) return true;
+
+  // 2. If 24h window is closed (404 Conversation not found), fall back to approved admin template
+  if (WATI_ADMIN_TEMPLATE_NAME) {
+    const tplRes = await sendWatiTemplateMessage({
+      phone: adminPhone,
+      templateName: WATI_ADMIN_TEMPLATE_NAME,
+      broadcastName: `admin_order_od_${details.orderId}`,
+      parameters: [
+        { name: 'order_id', value: `OD-${details.orderId}` },
+        { name: 'customer_name', value: details.customerName || 'Customer' },
+        { name: 'phone', value: String(details.phone) },
+        { name: 'items', value: itemsInline.slice(0, 500) },
+        { name: 'amount', value: `₹${details.totalAmount}` },
+        { name: 'payment', value: `${details.paymentMethod} (${details.paymentStatus})` }
+      ]
+    });
+    return tplRes.success;
+  }
+
+  return false;
 }
 
 /**
@@ -299,6 +340,20 @@ ${statusDetail}
 
 Track your order anytime:
 👉 https://dosebox.in/account/orders`;
+
+  if (WATI_STATUS_TEMPLATE_NAME) {
+    const tplRes = await sendWatiTemplateMessage({
+      phone: targetPhone,
+      templateName: WATI_STATUS_TEMPLATE_NAME,
+      broadcastName: `status_od_${orderId}_${Date.now()}`,
+      parameters: [
+        { name: 'name', value: customerName || 'Customer' },
+        { name: 'order_id', value: `OD-${orderId}` },
+        { name: 'status', value: status }
+      ]
+    });
+    if (tplRes.success) return true;
+  }
 
   const res = await sendWatiTextMessage(targetPhone, message);
   return res.success;
