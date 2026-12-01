@@ -55,6 +55,12 @@ export async function sendWatiTextMessage(phone: string, text: string): Promise<
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
+      console.error("[WATI Text Error]", {
+        status: res.status,
+        data: data,
+        url: res.url || endpoint,
+        method: 'POST'
+      });
       console.error(`[WATI Text Error] Failed to send to ${targetPhone} (${res.status}):`, data);
       return { success: false, error: data?.message || `HTTP ${res.status}`, data };
     }
