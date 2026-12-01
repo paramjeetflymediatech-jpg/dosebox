@@ -31,6 +31,7 @@ import {
   FileSpreadsheet,
   BarChart3,
   Lock,
+  Handshake,
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import api from '../../../lib/api';
@@ -158,6 +159,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       href: '/dashboard/admin/analytics',
       icon: BarChart3,
       requiredAny: ['dashboard.view', 'operations.manage', 'settings.manage'],
+    },
+    {
+      name: 'Partner Applications',
+      href: '/dashboard/admin/partners',
+      icon: Handshake,
+      requiredAny: ['operations.manage', 'users.manage', 'settings.manage'],
     },
     { name: 'Prescriptions', href: '/dashboard/admin/prescriptions', icon: FileText, requiredAny: ['prescriptions.manage'] },
     { name: 'Users & Employees', href: '/dashboard/admin/users', icon: Users, requiredAny: ['users.manage'] },

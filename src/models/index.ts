@@ -1467,6 +1467,78 @@ Testimonial.init(
   { sequelize, modelName: 'Testimonial', tableName: 'testimonials', timestamps: true }
 );
 
+// ----------------------------------------------------
+// 28. PARTNER APPLICATION
+// ----------------------------------------------------
+export type PartnerApplicationStatus = 'Pending' | 'Under Review' | 'Approved' | 'Rejected';
+
+export interface PartnerApplicationAttributes {
+  id: number;
+  applicationCode?: string | null;
+  name: string;
+  companyName?: string | null;
+  phone: string;
+  email: string;
+  location: string;
+  partnershipInterest: string;
+  businessDetails: string;
+  status: PartnerApplicationStatus;
+  adminNotes?: string | null;
+  reviewedById?: number | null;
+  reviewedAt?: Date | null;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export class PartnerApplication
+  extends Model<
+    PartnerApplicationAttributes,
+    Optional<
+      PartnerApplicationAttributes,
+      'id' | 'applicationCode' | 'companyName' | 'status' | 'adminNotes' | 'reviewedById' | 'reviewedAt' | 'createdAt' | 'updatedAt'
+    >
+  >
+  implements PartnerApplicationAttributes
+{
+  declare id: number;
+  declare applicationCode?: string | null;
+  declare name: string;
+  declare companyName?: string | null;
+  declare phone: string;
+  declare email: string;
+  declare location: string;
+  declare partnershipInterest: string;
+  declare businessDetails: string;
+  declare status: PartnerApplicationStatus;
+  declare adminNotes?: string | null;
+  declare reviewedById?: number | null;
+  declare reviewedAt?: Date | null;
+  declare readonly createdAt: Date;
+  declare readonly updatedAt: Date;
+}
+
+PartnerApplication.init(
+  {
+    id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+    applicationCode: { type: DataTypes.STRING, allowNull: true },
+    name: { type: DataTypes.STRING, allowNull: false },
+    companyName: { type: DataTypes.STRING, allowNull: true },
+    phone: { type: DataTypes.STRING, allowNull: false },
+    email: { type: DataTypes.STRING, allowNull: false },
+    location: { type: DataTypes.STRING, allowNull: false },
+    partnershipInterest: { type: DataTypes.STRING, allowNull: false },
+    businessDetails: { type: DataTypes.TEXT, allowNull: false },
+    status: { type: DataTypes.STRING, allowNull: false, defaultValue: 'Pending' },
+    adminNotes: { type: DataTypes.TEXT, allowNull: true },
+    reviewedById: { type: DataTypes.INTEGER, allowNull: true },
+    reviewedAt: { type: DataTypes.DATE, allowNull: true },
+  },
+  { sequelize, modelName: 'PartnerApplication', tableName: 'partner_applications', timestamps: true }
+);
+
+PartnerApplication.belongsTo(User, { foreignKey: 'reviewedById', as: 'reviewer' });
+User.hasMany(PartnerApplication, { foreignKey: 'reviewedById', as: 'reviewedPartnerApplications' });
+
 DoseboxTokenTransaction.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 User.hasMany(DoseboxTokenTransaction, { foreignKey: 'userId', as: 'tokenTransactions' });
 
@@ -1505,5 +1577,6 @@ export default {
   DoseboxTokenTransaction,
   SupportTicket,
   DataDeletionRequest,
-  Testimonial
+  Testimonial,
+  PartnerApplication
 };
