@@ -1,11 +1,44 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { ShoppingBag, Eye, Edit2, Search, XCircle, Package, Truck, CheckCircle, CreditCard, FileText, ExternalLink, ZoomIn, Gift } from 'lucide-react';
+import {
+  ShoppingBag,
+  Eye,
+  Edit2,
+  Search,
+  XCircle,
+  Package,
+  Truck,
+  CheckCircle,
+  CreditCard,
+  FileText,
+  ExternalLink,
+  ZoomIn,
+  Gift,
+  Clock,
+  ArrowRight,
+  AlertTriangle,
+  MessageSquarePlus,
+  CheckCircle2,
+  MinusCircle,
+} from 'lucide-react';
 import api from '../../../../lib/api';
 import { formatCurrency } from '@/lib/utils';
 import Pagination from '../../../../components/admin/Pagination';
 import { calculatePapBenefit } from '@/lib/papHelper';
+import {
+  ORDER_WORKFLOW_STEPS,
+  ORDER_DEPARTMENTS,
+  STEP_METADATA,
+  normalizeOrderStatus,
+  getNextAllowedStatuses,
+  getNextWorkflowStep,
+  getOrderActivityChecklist,
+  doesOrderNeedStockReplenishment,
+  getOutOfStockItems,
+  parseTrackingTimeline,
+  OrderWorkflowStep,
+} from '@/lib/orderWorkflow';
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<any[]>([]);
@@ -19,18 +52,27 @@ export default function AdminOrdersPage() {
   const [customEndDate, setCustomEndDate] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
-  
-  // Modal State
+
+  // Update Workflow & Remarks Modal State
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateStatus, setUpdateStatus] = useState('');
   const [updatePayment, setUpdatePayment] = useState('');
+  const [updateDepartment, setUpdateDepartment] = useState<string>('General');
+  const [updateRemarks, setUpdateRemarks] = useState('');
   const [trackingMessage, setTrackingMessage] = useState('');
+  const [courierName, setCourierName] = useState('');
+  const [trackingId, setTrackingId] = useState('');
   const [cancelReason, setCancelReason] = useState('');
-  
-  // View Modal State
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
+  // View Modal State + Inline Remarks
   const [viewOrder, setViewOrder] = useState<any>(null);
   const [previewRxUrl, setPreviewRxUrl] = useState<string | null>(null);
+  const [inlineDept, setInlineDept] = useState<string>('General');
+  const [inlineRemark, setInlineRemark] = useState('');
+  const [savingInlineRemark, setSavingInlineRemark] = useState(false);
+  const [advancingOrderId, setAdvancingOrderId] = useState<number | null>(null);
 
   const getSafeFileUrl = (url: any) => {
     let finalUrl = '';
@@ -40,7 +82,7 @@ export default function AdminOrdersPage() {
         const parsed = JSON.parse(url);
         if (Array.isArray(parsed) && parsed.length > 0) finalUrl = parsed[0];
         else finalUrl = url;
-      } catch(e) {
+      } catch {
         finalUrl = url;
       }
     } else if (Array.isArray(url) && url.length > 0) {
@@ -48,7 +90,7 @@ export default function AdminOrdersPage() {
     } else {
       finalUrl = url;
     }
-    
+
     if (typeof finalUrl === 'string') {
       return finalUrl.replace(/^\/uploads\//, '/api/file/');
     }
@@ -60,7 +102,12 @@ export default function AdminOrdersPage() {
     try {
       const res = await api.get('/orders?limit=1000');
       if (res.data?.success) {
-        setOrders(res.data.data);
+        const list = res.data.data || [];
+        setOrders(list);
+        if (viewOrder) {
+          const refreshedView = list.find((o: any) => o.id === viewOrder.id);
+          if (refreshedView) setViewOrder(refreshedView);
+        }
       }
     } catch (err) {
       console.error('Failed to fetch orders', err);
@@ -71,95 +118,156 @@ export default function AdminOrdersPage() {
 
   useEffect(() => {
     fetchOrders();
-
-    // Auto-refresh orders every 15 seconds so admin sees incoming orders in real time
     const interval = setInterval(() => {
       fetchOrders(true);
     }, 15000);
-
     return () => clearInterval(interval);
   }, []);
 
   const handleUpdateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedOrder) return;
-    
+
     setIsUpdating(true);
+    setUpdateError(null);
     try {
-      const res = await api.put(`/orders/${selectedOrder.id}`, {
-        status: updateStatus,
+      const payload: any = {
         paymentStatus: updatePayment,
+        department: updateDepartment,
+        remarks: updateRemarks.trim() || undefined,
         trackingMessage: trackingMessage.trim() || undefined,
-        cancelReason: updateStatus === 'Cancelled' ? cancelReason.trim() : undefined
-      });
+        courierName: courierName.trim() || undefined,
+        trackingId: trackingId.trim() || undefined,
+      };
+
+      const currentNorm = normalizeOrderStatus(selectedOrder.status);
+      if (updateStatus && updateStatus !== currentNorm) {
+        payload.status = updateStatus;
+        if (updateStatus === 'Cancelled') {
+          payload.cancelReason = cancelReason.trim() || 'Cancelled by DoseBox Admin';
+        }
+      }
+
+      const res = await api.put(`/orders/${selectedOrder.id}`, payload);
       if (res.data?.success) {
         setTrackingMessage('');
-        fetchOrders();
+        setUpdateRemarks('');
+        await fetchOrders(true);
         setSelectedOrder(null);
+      } else {
+        setUpdateError(res.data?.message || 'Failed to update order');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to update order', err);
+      setUpdateError(err?.response?.data?.message || err?.message || 'Failed to update order');
     } finally {
       setIsUpdating(false);
     }
   };
 
-  const handleInlineStatusUpdate = async (orderId: number, newStatus: string) => {
-    if (newStatus === 'Cancelled') {
-      const order = orders.find(o => o.id === orderId);
-      if (order) {
-        setSelectedOrder(order);
-        setUpdateStatus('Cancelled');
-        setUpdatePayment(order.paymentStatus);
-        setCancelReason('');
-        setTrackingMessage('');
-      }
-      return;
-    }
-    
-    // Optimistic UI update
-    setOrders(orders.map(o => o.id === orderId ? { ...o, status: newStatus } : o));
-    
+  /**
+   * Advances an order strictly to its single allowed next step in the business workflow.
+   */
+  const handleAdvanceStep = async (order: any) => {
+    const nextStep = getNextWorkflowStep(order);
+    if (!nextStep) return;
+
+    setAdvancingOrderId(order.id);
     try {
-      await api.put(`/orders/${orderId}`, { status: newStatus });
-    } catch (err) {
-      console.error('Failed to update status', err);
-      fetchOrders(); // revert
+      const stepMeta = STEP_METADATA[nextStep];
+      const res = await api.put(`/orders/${order.id}`, {
+        status: nextStep,
+        department: stepMeta.department,
+      });
+      if (res.data?.success) {
+        await fetchOrders(true);
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Unable to advance order step.');
+      await fetchOrders(true);
+    } finally {
+      setAdvancingOrderId(null);
     }
   };
 
   const handleInlinePaymentUpdate = async (orderId: number, newPayment: string) => {
-    // Optimistic UI update
     setOrders(orders.map(o => o.id === orderId ? { ...o, paymentStatus: newPayment } : o));
-    
     try {
       await api.put(`/orders/${orderId}`, { paymentStatus: newPayment });
     } catch (err) {
       console.error('Failed to update payment', err);
-      fetchOrders(); // revert
+      fetchOrders();
+    }
+  };
+
+  const handleSaveInlineRemark = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!viewOrder || !inlineRemark.trim()) return;
+
+    setSavingInlineRemark(true);
+    try {
+      const res = await api.put(`/orders/${viewOrder.id}`, {
+        department: inlineDept,
+        remarks: inlineRemark.trim(),
+      });
+      if (res.data?.success) {
+        setInlineRemark('');
+        await fetchOrders(true);
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to save remark');
+    } finally {
+      setSavingInlineRemark(false);
     }
   };
 
   const openUpdateModal = (order: any) => {
+    const currentNorm = normalizeOrderStatus(order.status);
+    const nextStep = getNextWorkflowStep(order);
     setSelectedOrder(order);
-    setUpdateStatus(order.status);
+    setUpdateStatus(nextStep || currentNorm);
     setUpdatePayment(order.paymentStatus);
+    setUpdateDepartment(
+      nextStep ? STEP_METADATA[nextStep].department : 'General'
+    );
+    setUpdateRemarks(order.remarks || '');
     setTrackingMessage('');
+    setCourierName(order.courierName || '');
+    setTrackingId(order.trackingId || '');
     setCancelReason('');
+    setUpdateError(null);
   };
 
   const openViewModal = (order: any) => {
     setViewOrder(order);
+    const currentNorm = normalizeOrderStatus(order.status);
+    setInlineDept(
+      currentNorm !== 'Cancelled' ? STEP_METADATA[currentNorm as OrderWorkflowStep].department : 'General'
+    );
+    setInlineRemark('');
+  };
+
+  const getStatusBadgeStyle = (status: string, isColdChain: boolean) => {
+    const norm = normalizeOrderStatus(status);
+    if (norm === 'Delivered') return 'bg-emerald-50 border-emerald-200 text-emerald-700';
+    if (norm === 'Cancelled') return 'bg-rose-50 border-rose-200 text-rose-700';
+    if (norm === 'Stock Replenishment') return 'bg-orange-50 border-orange-200 text-orange-700';
+    if (norm === 'Dispatched' || norm === 'Dispatch Pending') return 'bg-indigo-50 border-indigo-200 text-indigo-700';
+    if (isColdChain) return 'bg-blue-50 border-blue-200 text-blue-700';
+    return 'bg-amber-50 border-amber-200 text-amber-800';
   };
 
   const filteredOrders = orders.filter(o => {
-    const matchesSearch = `OD-${o.id}`.toLowerCase().includes(searchTerm.toLowerCase()) || o.user?.name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter ? o.status === statusFilter : true;
+    const matchesSearch =
+      `OD-${o.id}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (o.user?.name || '').toLowerCase().includes(searchTerm.toLowerCase());
+    const normStatus = normalizeOrderStatus(o.status);
+    const matchesStatus = statusFilter ? normStatus === statusFilter : true;
     const matchesPayment = paymentFilter ? o.paymentStatus === paymentFilter : true;
-    const matchesPap = papOnlyFilter 
+    const matchesPap = papOnlyFilter
       ? (o.items || []).some((i: any) => calculatePapBenefit(i.quantity, i.medicine?.papOffer).freeUnits > 0)
       : true;
-    
+
     let matchesDate = true;
     if (dateFilter) {
       const orderDate = new Date(o.createdAt);
@@ -169,27 +277,22 @@ export default function AdminOrdersPage() {
       } else if (dateFilter === 'This Week') {
         const firstDayOfWeek = new Date(today);
         firstDayOfWeek.setDate(firstDayOfWeek.getDate() - firstDayOfWeek.getDay());
-        firstDayOfWeek.setHours(0,0,0,0);
+        firstDayOfWeek.setHours(0, 0, 0, 0);
         matchesDate = orderDate >= firstDayOfWeek;
       } else if (dateFilter === 'This Month') {
         matchesDate = orderDate.getMonth() === today.getMonth() && orderDate.getFullYear() === today.getFullYear();
       } else if (dateFilter === 'Custom') {
         const start = customStartDate ? new Date(customStartDate) : null;
         const end = customEndDate ? new Date(customEndDate) : null;
-        
         if (start) start.setHours(0, 0, 0, 0);
         if (end) end.setHours(23, 59, 59, 999);
-        
-        if (start && end) {
-          matchesDate = orderDate >= start && orderDate <= end;
-        } else if (start) {
-          matchesDate = orderDate >= start;
-        } else if (end) {
-          matchesDate = orderDate <= end;
-        }
+
+        if (start && end) matchesDate = orderDate >= start && orderDate <= end;
+        else if (start) matchesDate = orderDate >= start;
+        else if (end) matchesDate = orderDate <= end;
       }
     }
-    
+
     return matchesSearch && matchesStatus && matchesPayment && matchesPap && matchesDate;
   });
 
@@ -200,27 +303,47 @@ export default function AdminOrdersPage() {
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 flex items-center gap-3">
             <ShoppingBag className="w-8 h-8 text-brand-600" /> Order Management
           </h1>
-          <p className="text-slate-500 mt-1 font-medium">View, track, and update customer orders.</p>
+          <p className="text-slate-500 mt-1 font-medium">
+            Step-by-step order fulfillment workflow with activity tracking and department remarks.
+          </p>
         </div>
       </div>
 
-      {/* Metrics Row (Optional for quick stats) */}
+      {/* Metrics Row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
           <div className="p-3 bg-amber-50 text-amber-600 rounded-xl"><Package className="w-6 h-6" /></div>
-          <div><p className="text-sm font-medium text-slate-500">Pending</p><p className="text-xl font-bold text-slate-900">{orders.filter(o => ['Pending', 'Confirmed'].includes(o.status)).length}</p></div>
+          <div>
+            <p className="text-sm font-medium text-slate-500">Pending & Review</p>
+            <p className="text-xl font-bold text-slate-900">
+              {orders.filter(o => ['Order Pending', 'Order Confirmed', 'Prescription Review', 'Stock Replenishment'].includes(normalizeOrderStatus(o.status))).length}
+            </p>
+          </div>
         </div>
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
           <div className="p-3 bg-blue-50 text-blue-600 rounded-xl"><Truck className="w-6 h-6" /></div>
-          <div><p className="text-sm font-medium text-slate-500">In Transit</p><p className="text-xl font-bold text-slate-900">{orders.filter(o => ['Packed', 'Shipped', 'Out For Delivery'].includes(o.status)).length}</p></div>
+          <div>
+            <p className="text-sm font-medium text-slate-500">Packing & Dispatch</p>
+            <p className="text-xl font-bold text-slate-900">
+              {orders.filter(o => ['Packaging Pending', 'Packed', 'Dispatch Pending', 'Dispatched'].includes(normalizeOrderStatus(o.status))).length}
+            </p>
+          </div>
         </div>
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
           <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl"><CheckCircle className="w-6 h-6" /></div>
-          <div><p className="text-sm font-medium text-slate-500">Delivered</p><p className="text-xl font-bold text-slate-900">{orders.filter(o => o.status === 'Delivered').length}</p></div>
+          <div>
+            <p className="text-sm font-medium text-slate-500">Delivered</p>
+            <p className="text-xl font-bold text-slate-900">
+              {orders.filter(o => normalizeOrderStatus(o.status) === 'Delivered').length}
+            </p>
+          </div>
         </div>
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
           <div className="p-3 bg-brand-50 text-brand-600 rounded-xl"><CreditCard className="w-6 h-6" /></div>
-          <div><p className="text-sm font-medium text-slate-500">Unpaid</p><p className="text-xl font-bold text-slate-900">{orders.filter(o => o.paymentStatus === 'Unpaid').length}</p></div>
+          <div>
+            <p className="text-sm font-medium text-slate-500">Unpaid</p>
+            <p className="text-xl font-bold text-slate-900">{orders.filter(o => o.paymentStatus === 'Unpaid').length}</p>
+          </div>
         </div>
       </div>
 
@@ -228,16 +351,16 @@ export default function AdminOrdersPage() {
         <div className="p-5 border-b border-slate-100 flex flex-col md:flex-row gap-4 justify-between items-center bg-slate-50/50">
           <div className="relative w-full md:w-80 flex-shrink-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input 
-              type="text" 
-              placeholder="Search by Order ID or Name..." 
+            <input
+              type="text"
+              placeholder="Search by Order ID or Name..."
               value={searchTerm}
               onChange={e => { setSearchTerm(e.target.value); setCurrentPage(1); }}
               className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-medium"
             />
           </div>
           <div className="flex w-full md:w-auto gap-3 flex-wrap md:flex-nowrap">
-            <select 
+            <select
               value={dateFilter}
               onChange={e => { setDateFilter(e.target.value); setCurrentPage(1); }}
               className="w-full md:w-36 px-3 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-medium"
@@ -248,18 +371,18 @@ export default function AdminOrdersPage() {
               <option value="This Month">This Month</option>
               <option value="Custom">Custom Range</option>
             </select>
-            
+
             {dateFilter === 'Custom' && (
               <div className="flex gap-2 items-center animate-in fade-in zoom-in-95 duration-200">
-                <input 
-                  type="date" 
+                <input
+                  type="date"
                   value={customStartDate}
                   onChange={e => { setCustomStartDate(e.target.value); setCurrentPage(1); }}
                   className="w-full md:w-32 px-3 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-medium text-slate-600"
                 />
                 <span className="text-slate-400 font-medium">to</span>
-                <input 
-                  type="date" 
+                <input
+                  type="date"
                   value={customEndDate}
                   onChange={e => { setCustomEndDate(e.target.value); setCurrentPage(1); }}
                   className="w-full md:w-32 px-3 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-medium text-slate-600"
@@ -267,25 +390,21 @@ export default function AdminOrdersPage() {
               </div>
             )}
 
-            <select 
+            <select
               value={statusFilter}
               onChange={e => { setStatusFilter(e.target.value); setCurrentPage(1); }}
-              className="w-full md:w-40 px-3 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-medium"
+              className="w-full md:w-48 px-3 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-medium"
             >
-              <option value="">All Statuses</option>
-              <option value="Pending">Pending</option>
-              <option value="Confirmed">Confirmed</option>
-              <option value="Prescription Review">Prescription Review</option>
-              <option value="Stock Replenishment">Stock Replenishment</option>
-              <option value="Packaging">Packaging</option>
-              <option value="Packed">Packed</option>
-              <option value="Dispatch">Dispatch</option>
-              <option value="Shipped">Shipped</option>
-              <option value="Out For Delivery">Out For Delivery</option>
-              <option value="Delivered">Delivered</option>
+              <option value="">All Workflow Statuses</option>
+              {ORDER_WORKFLOW_STEPS.map((step, i) => (
+                <option key={step} value={step}>
+                  {i + 1}. {step}
+                </option>
+              ))}
               <option value="Cancelled">Cancelled</option>
             </select>
-            <select 
+
+            <select
               value={paymentFilter}
               onChange={e => { setPaymentFilter(e.target.value); setCurrentPage(1); }}
               className="w-full md:w-36 px-3 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-medium"
@@ -303,8 +422,8 @@ export default function AdminOrdersPage() {
                   type="button"
                   onClick={() => { setPapOnlyFilter(!papOnlyFilter); setCurrentPage(1); }}
                   className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-2xs ${
-                    papOnlyFilter 
-                      ? 'bg-purple-600 border-purple-600 text-white shadow-sm ring-2 ring-purple-200' 
+                    papOnlyFilter
+                      ? 'bg-purple-600 border-purple-600 text-white shadow-sm ring-2 ring-purple-200'
                       : 'bg-white border-purple-200 text-purple-700 hover:bg-purple-50 hover:border-purple-300'
                   }`}
                   title="Filter orders containing Patient Assistance Program (PAP) free units"
@@ -318,7 +437,7 @@ export default function AdminOrdersPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[900px]">
+          <table className="w-full text-left border-collapse min-w-[1000px]">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-100 text-xs uppercase tracking-wider text-slate-500 font-bold">
                 <th className="p-4">Order ID</th>
@@ -326,7 +445,7 @@ export default function AdminOrdersPage() {
                 <th className="p-4">Prescription</th>
                 <th className="p-4">Date</th>
                 <th className="p-4">Total Amount</th>
-                <th className="p-4">Order Status</th>
+                <th className="p-4">Workflow Status & Next Step</th>
                 <th className="p-4">Payment Status</th>
                 <th className="p-4 text-center">Actions</th>
               </tr>
@@ -346,116 +465,127 @@ export default function AdminOrdersPage() {
                     const benefit = calculatePapBenefit(item.quantity, item.medicine?.papOffer);
                     return acc + (benefit.freeUnits || 0);
                   }, 0);
+                  const isColdChain = order.items?.some((i: any) => i.medicine?.isColdChain);
+                  const normStatus = normalizeOrderStatus(order.status);
+                  const nextStep = getNextWorkflowStep(order);
+                  const needsStock = doesOrderNeedStockReplenishment(order);
+                  const stepIdx = ORDER_WORKFLOW_STEPS.indexOf(normStatus as OrderWorkflowStep);
 
                   return (
-                  <tr key={order.id} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
-                    <td className="p-4 font-bold text-slate-900">
-                      <div>#OD-{order.id}</div>
-                      {totalFreePapUnits > 0 && (
-                        <div className="mt-1">
-                          <span 
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-800 border border-purple-300 shadow-2xs whitespace-nowrap" 
-                            title={`Patient Assistance Program: Include ${totalFreePapUnits} Free Unit(s) in Package`}
-                          >
-                            <Gift className="w-3 h-3 text-purple-600 flex-shrink-0" />
-                            <span>+{totalFreePapUnits} Free PAP</span>
-                          </span>
-                        </div>
-                      )}
-                    </td>
-                    <td className="p-4">
-                      <p className="font-bold text-slate-800 text-sm">{order.user?.name}</p>
-                      <p className="text-xs text-slate-500">{order.user?.phone || order.user?.email}</p>
-                    </td>
-                    <td className="p-4">
-                      {order.prescription ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const url = getSafeFileUrl(order.prescription?.fileUrl);
-                            if (url) setPreviewRxUrl(url);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 hover:border-teal-300 transition-all cursor-pointer shadow-xs group"
-                          title="Click to preview uploaded prescription"
-                        >
-                          <FileText className="w-3.5 h-3.5 text-teal-600 group-hover:scale-110 transition-transform" />
-                          <span>Rx Attached</span>
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-slate-400 bg-slate-50 border border-slate-200/60">
-                          OTC (No Rx)
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-4 text-sm text-slate-600 font-medium">{new Date(order.createdAt).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
-                    <td className="p-4 font-extrabold text-slate-900">₹{formatCurrency(Number(order.finalAmount))}</td>
-                    <td className="p-4">
-                      {(() => {
-                        const isColdChain = order.items?.some((i: any) => i.medicine?.isColdChain);
-                        return (
-                          <div className="flex items-center gap-2">
-                            {isColdChain && <span title="Cold Chain Requirement" className="text-blue-500 text-sm">❄️</span>}
-                            <select 
-                              value={order.status}
-                              onChange={(e) => handleInlineStatusUpdate(order.id, e.target.value)}
-                              className={`text-xs font-bold px-2 py-1.5 rounded-lg border outline-none cursor-pointer transition-colors ${
-                                isColdChain ? 'bg-blue-50 border-blue-200 text-blue-700' :
-                                order.status === 'Delivered' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 
-                                order.status === 'Cancelled' ? 'bg-rose-50 border-rose-200 text-rose-700' : 
-                                'bg-amber-50 border-amber-200 text-amber-700'
-                              }`}
+                    <tr key={order.id} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
+                      <td className="p-4 font-bold text-slate-900">
+                        <div>#OD-{order.id}</div>
+                        {totalFreePapUnits > 0 && (
+                          <div className="mt-1">
+                            <span
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-800 border border-purple-300 shadow-2xs whitespace-nowrap"
+                              title={`Patient Assistance Program: Include ${totalFreePapUnits} Free Unit(s) in Package`}
                             >
-                              <option value="Pending">Pending</option>
-                              <option value="Confirmed">Confirmed</option>
-                              <option value="Prescription Review">Prescription Review</option>
-                              <option value="Stock Replenishment">Stock Replenishment</option>
-                              <option value="Packaging">Packaging</option>
-                              <option value="Packed">Packed</option>
-                              <option value="Dispatch">Dispatch</option>
-                              <option value="Shipped">Shipped</option>
-                              <option value="Out For Delivery">Out For Delivery</option>
-                              <option value="Delivered">Delivered</option>
-                              <option value="Cancelled">Cancelled</option>
-                            </select>
+                              <Gift className="w-3 h-3 text-purple-600 flex-shrink-0" />
+                              <span>+{totalFreePapUnits} Free PAP</span>
+                            </span>
                           </div>
-                        );
-                      })()}
-                    </td>
-                    <td className="p-4">
-                      <select
-                        value={order.paymentStatus}
-                        onChange={(e) => handleInlinePaymentUpdate(order.id, e.target.value)}
-                        className={`text-xs font-bold px-2 py-1.5 rounded-lg border outline-none cursor-pointer transition-colors ${
-                          order.paymentStatus === 'Paid' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 
-                          order.paymentStatus === 'Failed' ? 'bg-rose-50 border-rose-200 text-rose-700' : 
-                          'bg-slate-50 border-slate-200 text-slate-700'
-                        }`}
-                      >
-                        <option value="Unpaid">Unpaid</option>
-                        <option value="Paid">Paid</option>
-                        <option value="Failed">Failed</option>
-                      </select>
-                    </td>
-                    <td className="p-4">
-                      <div className="flex items-center justify-center gap-2">
-                        <button onClick={() => openViewModal(order)} className="p-2 bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200 transition-colors tooltip-trigger" title="View Details">
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        <button onClick={() => openUpdateModal(order)} className="p-2 bg-brand-50 text-brand-600 rounded-lg hover:bg-brand-100 transition-colors tooltip-trigger" title="Update Status">
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                    );
-                  })
-                )}
+                        )}
+                        {order.remarks && (
+                          <p className="mt-1 text-[11px] font-medium text-slate-500 max-w-[150px] truncate" title={order.remarks}>
+                            📝 {order.remarks}
+                          </p>
+                        )}
+                      </td>
+                      <td className="p-4">
+                        <p className="font-bold text-slate-800 text-sm">{order.user?.name}</p>
+                        <p className="text-xs text-slate-500">{order.user?.phone || order.user?.email}</p>
+                      </td>
+                      <td className="p-4">
+                        {order.prescription ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const url = getSafeFileUrl(order.prescription?.fileUrl);
+                              if (url) setPreviewRxUrl(url);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 hover:border-teal-300 transition-all cursor-pointer shadow-xs group"
+                            title="Click to preview uploaded prescription"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-teal-600 group-hover:scale-110 transition-transform" />
+                            <span>Rx Attached</span>
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-slate-400 bg-slate-50 border border-slate-200/60">
+                            OTC (No Rx)
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-4 text-sm text-slate-600 font-medium">
+                        {new Date(order.createdAt).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                      </td>
+                      <td className="p-4 font-extrabold text-slate-900">₹{formatCurrency(Number(order.finalAmount))}</td>
+                      <td className="p-4">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {isColdChain && <span title="Cold Chain Requirement" className="text-blue-500 text-sm">❄️</span>}
+                            <span className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg border ${getStatusBadgeStyle(normStatus, isColdChain)}`}>
+                              {stepIdx >= 0 && <span className="opacity-70">{stepIdx + 1}/9</span>}
+                              <span>{normStatus}</span>
+                            </span>
+                            {needsStock && stepIdx <= 3 && normStatus !== 'Cancelled' && (
+                              <span
+                                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-300"
+                                title="One or more medicines are out of stock — Stock Replenishment will trigger automatically"
+                              >
+                                <AlertTriangle className="w-3 h-3" /> Low/Out of Stock
+                              </span>
+                            )}
+                          </div>
+                          {nextStep && (
+                            <button
+                              type="button"
+                              disabled={advancingOrderId === order.id}
+                              onClick={() => handleAdvanceStep(order)}
+                              className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 transition-colors cursor-pointer disabled:opacity-50"
+                              title={`Move sequentially to next step: ${nextStep}`}
+                            >
+                              <ArrowRight className="w-3 h-3" />
+                              <span>{advancingOrderId === order.id ? 'Updating...' : `Next: ${nextStep}`}</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                      <td className="p-4">
+                        <select
+                          value={order.paymentStatus}
+                          onChange={(e) => handleInlinePaymentUpdate(order.id, e.target.value)}
+                          className={`text-xs font-bold px-2 py-1.5 rounded-lg border outline-none cursor-pointer transition-colors ${
+                            order.paymentStatus === 'Paid' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' :
+                            order.paymentStatus === 'Failed' ? 'bg-rose-50 border-rose-200 text-rose-700' :
+                            'bg-slate-50 border-slate-200 text-slate-700'
+                          }`}
+                        >
+                          <option value="Unpaid">Unpaid</option>
+                          <option value="Paid">Paid</option>
+                          <option value="Failed">Failed</option>
+                        </select>
+                      </td>
+                      <td className="p-4">
+                        <div className="flex items-center justify-center gap-2">
+                          <button onClick={() => openViewModal(order)} className="p-2 bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200 transition-colors" title="View Workflow Activities & Remarks">
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button onClick={() => openUpdateModal(order)} className="p-2 bg-brand-50 text-brand-600 rounded-lg hover:bg-brand-100 transition-colors" title="Update Step / Add Remarks">
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
 
         <div className="-mx-4 md:-mx-8 mt-6">
-          <Pagination 
+          <Pagination
             currentPage={currentPage}
             totalPages={Math.ceil(filteredOrders.length / itemsPerPage)}
             totalItems={filteredOrders.length}
@@ -465,20 +595,22 @@ export default function AdminOrdersPage() {
         </div>
       </div>
 
-      {/* View Order Modal */}
+      {/* View Order Modal with Full 9-Step Activity Checklist & Department Remarks */}
       {viewOrder && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white w-full max-w-3xl max-h-[90vh] rounded-2xl shadow-xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
+          <div className="bg-white w-full max-w-4xl max-h-[92vh] rounded-2xl shadow-xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
             <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50 sticky top-0 z-10">
               <div>
-                <h3 className="text-xl font-extrabold text-slate-900">Order Details</h3>
-                <p className="text-sm font-medium text-slate-500 mt-1">#OD-{viewOrder.id}</p>
+                <h3 className="text-xl font-extrabold text-slate-900">Order Workflow & Details</h3>
+                <p className="text-sm font-medium text-slate-500 mt-1">
+                  #OD-{viewOrder.id} • Current Status: <strong className="text-brand-700">{normalizeOrderStatus(viewOrder.status)}</strong>
+                </p>
               </div>
               <button onClick={() => setViewOrder(null)} className="text-slate-400 hover:text-slate-600 transition-colors p-1 bg-white rounded-full shadow-sm">
                 <XCircle className="w-8 h-8" />
               </button>
             </div>
-            
+
             <div className="p-6 overflow-y-auto space-y-8 flex-1">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100">
@@ -486,7 +618,7 @@ export default function AdminOrdersPage() {
                   <div className="space-y-3">
                     <div className="flex justify-between items-center">
                       <span className="text-sm text-slate-500 font-medium">Order Status</span>
-                      <span className="text-sm font-bold text-slate-900">{viewOrder.status}</span>
+                      <span className="text-sm font-bold text-slate-900">{normalizeOrderStatus(viewOrder.status)}</span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-sm text-slate-500 font-medium">Payment Status</span>
@@ -496,9 +628,15 @@ export default function AdminOrdersPage() {
                       <span className="text-sm text-slate-500 font-medium">Payment Method</span>
                       <span className="text-sm font-bold text-slate-900">{viewOrder.paymentMethod}</span>
                     </div>
+                    {viewOrder.courierName && (
+                      <div className="flex justify-between items-center">
+                        <span className="text-sm text-slate-500 font-medium">Courier / AWB</span>
+                        <span className="text-sm font-bold text-slate-900">{viewOrder.courierName} {viewOrder.trackingId ? `(${viewOrder.trackingId})` : ''}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
-                
+
                 <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100">
                   <h4 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider mb-4 flex items-center gap-2"><Truck className="w-4 h-4 text-brand-500" /> Shipping Info</h4>
                   <div className="space-y-2">
@@ -508,6 +646,190 @@ export default function AdminOrdersPage() {
                     <p className="text-sm text-slate-600 font-medium mt-2">Phone: {viewOrder.user?.phone}</p>
                   </div>
                 </div>
+              </div>
+
+              {/* Out-of-Stock Replenishment Alert */}
+              {(() => {
+                const oosItems = getOutOfStockItems(viewOrder);
+                const needsStock = doesOrderNeedStockReplenishment(viewOrder);
+                if (!needsStock) return null;
+
+                return (
+                  <div className="bg-orange-50 border border-orange-200 rounded-2xl p-4 flex items-start gap-3">
+                    <AlertTriangle className="w-5 h-5 text-orange-600 mt-0.5 shrink-0" />
+                    <div className="text-xs sm:text-sm">
+                      <p className="font-bold text-orange-950">Automatic Stock Replenishment Triggered</p>
+                      <p className="text-orange-800 mt-0.5">
+                        One or more medicines in this order reached out-of-stock status (`stock ≤ 0`). Step 4 (<strong>Stock Replenishment</strong>) is automatically required before packaging.
+                      </p>
+                      {oosItems.length > 0 && (
+                        <ul className="mt-2 space-y-1 text-xs font-semibold text-orange-900">
+                          {oosItems.map((m) => (
+                            <li key={m.medicineId}>• {m.name} (Current Stock: {m.stock})</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* 9-Step Activity Tracker (Clearly showing Pending vs Completed for every activity) */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">Order Workflow Activities</h4>
+                    <p className="text-xs text-slate-500 mt-0.5">Each activity strictly follows the business process and shows Pending or Completed status.</p>
+                  </div>
+                  {getNextWorkflowStep(viewOrder) && (
+                    <button
+                      type="button"
+                      disabled={advancingOrderId === viewOrder.id}
+                      onClick={() => handleAdvanceStep(viewOrder)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <ArrowRight className="w-3.5 h-3.5" />
+                      <span>{advancingOrderId === viewOrder.id ? 'Advancing...' : `Advance to ${getNextWorkflowStep(viewOrder)}`}</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
+                  {getOrderActivityChecklist(viewOrder).map((activity) => (
+                    <div
+                      key={activity.step}
+                      className={`p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        activity.isCurrent ? 'bg-brand-50/40' : 'bg-white'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="mt-0.5 shrink-0">
+                          {activity.state === 'completed' ? (
+                            <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                          ) : activity.state === 'not_required' ? (
+                            <MinusCircle className="w-5 h-5 text-slate-300" />
+                          ) : activity.state === 'cancelled' ? (
+                            <XCircle className="w-5 h-5 text-rose-500" />
+                          ) : (
+                            <Clock className={`w-5 h-5 ${activity.isCurrent ? 'text-amber-600' : 'text-slate-300'}`} />
+                          )}
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-bold text-slate-900">
+                              {activity.stepNumber}. {activity.label}
+                            </span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                              {activity.department}
+                            </span>
+                            {activity.isCurrent && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-brand-100 text-brand-700">
+                                Active Step
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-500 mt-0.5">{activity.description}</p>
+                          {activity.remarks.length > 0 && (
+                            <div className="mt-2 space-y-1">
+                              {activity.remarks.map((r, rIdx) => (
+                                <p key={rIdx} className="text-[11px] bg-slate-50 border border-slate-200/70 rounded-lg px-2.5 py-1 text-slate-700">
+                                  <strong className="text-slate-900">{r.department || activity.department}:</strong>{' '}
+                                  {r.remark || r.desc}
+                                  {r.updatedBy ? <span className="text-slate-400"> — {r.updatedBy}</span> : ''}
+                                </p>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold border ${
+                            activity.state === 'completed'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : activity.state === 'not_required'
+                              ? 'bg-slate-50 text-slate-500 border-slate-200'
+                              : activity.state === 'cancelled'
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}
+                        >
+                          {activity.stateLabel}
+                        </span>
+                        {activity.time && (
+                          <span className="text-[11px] text-slate-400">
+                            {new Date(activity.time).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Department & Order Remarks Section */}
+              <div className="bg-slate-50 rounded-2xl border border-slate-200 p-5 space-y-4">
+                <h4 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                  <MessageSquarePlus className="w-4 h-4 text-brand-600" /> Order & Department Remarks
+                </h4>
+
+                {viewOrder.remarks && (
+                  <div className="bg-white p-3.5 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-700">
+                    <span className="font-bold text-slate-900 block mb-1">Latest Order Remark:</span>
+                    {viewOrder.remarks}
+                  </div>
+                )}
+
+                {(() => {
+                  const notes = parseTrackingTimeline(viewOrder.trackingTimeline).filter(e => e.remark || e.desc);
+                  if (notes.length === 0) return null;
+                  return (
+                    <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+                      {notes.slice().reverse().map((note, idx) => (
+                        <div key={idx} className="bg-white p-3 rounded-xl border border-slate-200/80 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                          <div>
+                            <span className="inline-block font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded mr-2">
+                              {note.department || note.status || 'General'}
+                            </span>
+                            <span className="text-slate-700 font-medium">{note.remark || note.desc}</span>
+                          </div>
+                          <span className="text-[11px] text-slate-400 whitespace-nowrap">
+                            {note.updatedBy ? `${note.updatedBy} • ` : ''}
+                            {note.time ? new Date(note.time).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+
+                <form onSubmit={handleSaveInlineRemark} className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2">
+                  <select
+                    value={inlineDept}
+                    onChange={(e) => setInlineDept(e.target.value)}
+                    className="sm:col-span-1 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-brand-500"
+                  >
+                    {ORDER_DEPARTMENTS.map(dept => (
+                      <option key={dept} value={dept}>{dept}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={inlineRemark}
+                    onChange={(e) => setInlineRemark(e.target.value)}
+                    placeholder="Add order or department remark..."
+                    className="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm outline-none focus:border-brand-500"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingInlineRemark || !inlineRemark.trim()}
+                    className="sm:col-span-1 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {savingInlineRemark ? 'Saving...' : 'Add Remark'}
+                  </button>
+                </form>
               </div>
 
               {/* PAP Dispatch & Packaging Alert Banner */}
@@ -594,7 +916,7 @@ export default function AdminOrdersPage() {
                   </div>
 
                   <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 bg-white p-4 rounded-xl border border-slate-200/80">
-                    <div 
+                    <div
                       onClick={() => {
                         const url = getSafeFileUrl(viewOrder.prescription.fileUrl);
                         if (url) setPreviewRxUrl(url);
@@ -615,10 +937,10 @@ export default function AdminOrdersPage() {
                         }
                         return (
                           <>
-                            <img 
-                              src={rxUrl} 
-                              alt="Doctor's Prescription" 
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200" 
+                            <img
+                              src={rxUrl}
+                              alt="Doctor's Prescription"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                             />
                             <div className="absolute inset-0 bg-slate-900/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
                               <ZoomIn className="w-6 h-6" />
@@ -643,7 +965,7 @@ export default function AdminOrdersPage() {
                       )}
 
                       <div className="flex gap-2 flex-wrap pt-1 justify-center sm:justify-start">
-                        <button 
+                        <button
                           type="button"
                           onClick={() => {
                             const url = getSafeFileUrl(viewOrder.prescription.fileUrl);
@@ -653,9 +975,9 @@ export default function AdminOrdersPage() {
                         >
                           <Eye className="w-3.5 h-3.5" /> View / Zoom Prescription
                         </button>
-                        <a 
-                          href={getSafeFileUrl(viewOrder.prescription.fileUrl)} 
-                          target="_blank" 
+                        <a
+                          href={getSafeFileUrl(viewOrder.prescription.fileUrl)}
+                          target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors"
                         >
@@ -699,6 +1021,11 @@ export default function AdminOrdersPage() {
                           <tr key={item.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/50 transition-colors">
                             <td className="p-4">
                               <p className="font-bold text-sm text-slate-900">{item.medicine?.name}</p>
+                              {item.medicine?.stock !== undefined && Number(item.medicine.stock) <= 0 && (
+                                <span className="inline-block mt-0.5 text-[10px] font-bold text-orange-700 bg-orange-50 px-2 py-0.5 rounded border border-orange-200">
+                                  Out of Stock ({item.medicine.stock})
+                                </span>
+                              )}
                               {item.medicine?.papOffer && (
                                 <p className="text-[11px] text-purple-700 font-semibold mt-0.5 flex items-center gap-1">
                                   <Gift className="w-3 h-3 text-purple-600" /> {item.medicine.papOffer}
@@ -717,8 +1044,8 @@ export default function AdminOrdersPage() {
                             </td>
                             <td className="p-4 text-center">
                               <span className={`inline-block px-3 py-1 rounded-lg text-xs font-black ${
-                                freeUnits > 0 
-                                  ? 'bg-emerald-100 text-emerald-900 border border-emerald-300' 
+                                freeUnits > 0
+                                  ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
                                   : 'bg-slate-100 text-slate-700'
                               }`}>
                                 {totalDispatch} units
@@ -747,10 +1074,9 @@ export default function AdminOrdersPage() {
                       const itemsTotalBilling = (viewOrder.items || []).reduce((sum: number, item: any) => sum + (Number(item.price) * item.quantity), 0);
                       const productDiscount = Math.max(0, totalMRP - itemsTotalBilling);
                       const couponDiscount = Math.max(0, totalDiscountSaved - productDiscount - tokensUsed);
-                      
+
                       const baseTotal = totalMRP - totalDiscountSaved;
                       let shippingFee = 0;
-                      // Determine if this order used the old bugged API (missing GST in finalAmount) or the fixed API
                       if (Math.abs(finalAmount - (baseTotal + gstAmount)) <= 51) {
                         shippingFee = Math.max(0, Math.round(finalAmount - (baseTotal + gstAmount)));
                       } else {
@@ -793,21 +1119,6 @@ export default function AdminOrdersPage() {
                               <span className="text-sm font-bold text-amber-600">-₹{formatCurrency(tokensUsed)}</span>
                             </div>
                           )}
-                          {(() => {
-                            const totalFree = (viewOrder.items || []).reduce((acc: number, item: any) => {
-                              const benefit = calculatePapBenefit(item.quantity, item.medicine?.papOffer);
-                              return acc + (benefit.freeUnits || 0);
-                            }, 0);
-                            if (totalFree <= 0) return null;
-                            return (
-                              <div className="flex justify-between items-center bg-purple-50/80 px-3 py-2 rounded-xl border border-purple-200/80">
-                                <span className="text-xs text-purple-700 font-bold flex items-center gap-1.5">
-                                  <Gift className="w-3.5 h-3.5 text-purple-600" /> PAP Bonus Units Included
-                                </span>
-                                <span className="text-xs font-black text-purple-900">+{totalFree} Free (₹0.00)</span>
-                              </div>
-                            );
-                          })()}
                           <div className="pt-3 mt-3 border-t border-slate-200 flex justify-between items-center">
                             <span className="text-base font-extrabold text-slate-900">Order Total</span>
                             <span className="text-lg font-extrabold text-brand-600">₹{formatCurrency(finalAmount)}</span>
@@ -819,9 +1130,19 @@ export default function AdminOrdersPage() {
                 </div>
               </div>
             </div>
-            
-            <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end">
-              <button onClick={() => setViewOrder(null)} className="px-6 py-2.5 rounded-xl bg-slate-900 text-white font-bold hover:bg-slate-800 transition-colors">
+
+            <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
+              <button
+                onClick={() => {
+                  const ord = viewOrder;
+                  setViewOrder(null);
+                  openUpdateModal(ord);
+                }}
+                className="px-5 py-2.5 rounded-xl bg-brand-600 text-white font-bold hover:bg-brand-700 transition-colors text-sm"
+              >
+                Update Step / Remarks
+              </button>
+              <button onClick={() => setViewOrder(null)} className="px-6 py-2.5 rounded-xl bg-slate-900 text-white font-bold hover:bg-slate-800 transition-colors text-sm">
                 Close
               </button>
             </div>
@@ -829,109 +1150,168 @@ export default function AdminOrdersPage() {
         </div>
       )}
 
-      {/* Update Order Modal */}
-      {selectedOrder && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white w-full max-w-lg rounded-2xl shadow-xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-              <h3 className="text-xl font-extrabold text-slate-900">Update Order #OD-{selectedOrder.id}</h3>
-              <button onClick={() => setSelectedOrder(null)} className="text-slate-400 hover:text-slate-600 transition-colors p-1">
-                <XCircle className="w-6 h-6" />
-              </button>
-            </div>
-            
-            <form onSubmit={handleUpdateOrder} className="p-6 space-y-6">
-              
-              {/* <div className="grid grid-cols-2 gap-4">
+      {/* Strict Step-by-Step Workflow & Remarks Modal */}
+      {selectedOrder && (() => {
+        const currentNorm = normalizeOrderStatus(selectedOrder.status);
+        const allowedNext = getNextAllowedStatuses(selectedOrder);
+        const needsStock = doesOrderNeedStockReplenishment(selectedOrder);
+
+        return (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className="bg-white w-full max-w-lg max-h-[92vh] rounded-2xl shadow-xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
+              <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-2">Order Status</label>
-                  <select 
-                    value={updateStatus} onChange={(e) => setUpdateStatus(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-medium"
-                  >
-                    <option value="Pending">Pending</option>
-                    <option value="Confirmed">Confirmed</option>
-                    <option value="Prescription Review">Prescription Review</option>
-                    <option value="Packed">Packed</option>
-                    <option value="Shipped">Shipped</option>
-                    <option value="Out For Delivery">Out For Delivery</option>
-                    <option value="Delivered">Delivered</option>
-                    <option value="Cancelled">Cancelled</option>
-                  </select>
+                  <h3 className="text-xl font-extrabold text-slate-900">Update Order #OD-{selectedOrder.id}</h3>
+                  <p className="text-xs font-semibold text-slate-500 mt-1">
+                    Current Step: <strong className="text-brand-700">{currentNorm}</strong>
+                  </p>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-2">Payment Status</label>
-                  <select 
-                    value={updatePayment} onChange={(e) => setUpdatePayment(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-medium"
-                  >
-                    <option value="Unpaid">Unpaid</option>
-                    <option value="Paid">Paid</option>
-                    <option value="Failed">Failed</option>
-                  </select>
-                </div>
+                <button onClick={() => setSelectedOrder(null)} className="text-slate-400 hover:text-slate-600 transition-colors p-1">
+                  <XCircle className="w-6 h-6" />
+                </button>
               </div>
 
-              {updateStatus === 'Cancelled' && (
-                <div className="animate-in fade-in slide-in-from-top-2 duration-200">
-                  <label className="block text-xs font-bold text-slate-700 mb-2">Cancellation Reason</label>
-                  <textarea 
-                    value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}
-                    placeholder="Enter reason for cancellation..."
-                    className="w-full px-4 py-3 rounded-xl border border-rose-200 bg-rose-50/30 focus:border-rose-500 focus:ring-2 focus:ring-rose-200 transition-all outline-none text-sm min-h-[80px] resize-none"
-                    required
+              <form onSubmit={handleUpdateOrder} className="p-6 space-y-5 overflow-y-auto flex-1">
+                {updateError && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                    {updateError}
+                  </div>
+                )}
+
+                {currentNorm === 'Prescription Review' && (
+                  <div className={`p-3.5 rounded-xl border text-xs ${needsStock ? 'bg-orange-50 border-orange-200 text-orange-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
+                    {needsStock ? (
+                      <span>
+                        <strong>Out of Stock Detected:</strong> Stock Replenishment is automatically triggered next before packaging.
+                      </span>
+                    ) : (
+                      <span>
+                        <strong>All Items In Stock:</strong> Stock Replenishment is not required. Next step proceeds directly to Packaging Pending.
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-2">Workflow Transition</label>
+                    <select
+                      value={updateStatus}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setUpdateStatus(val);
+                        if (val !== 'Cancelled' && STEP_METADATA[val as OrderWorkflowStep]) {
+                          setUpdateDepartment(STEP_METADATA[val as OrderWorkflowStep].department);
+                        }
+                      }}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-semibold"
+                    >
+                      <option value={currentNorm}>Keep Current ({currentNorm})</option>
+                      {allowedNext.map((nextOpt) => (
+                        <option key={nextOpt} value={nextOpt}>
+                          {nextOpt === 'Cancelled' ? 'Cancel Order' : `Advance → ${nextOpt}`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-2">Payment Status</label>
+                    <select
+                      value={updatePayment}
+                      onChange={(e) => setUpdatePayment(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-semibold"
+                    >
+                      <option value="Unpaid">Unpaid</option>
+                      <option value="Paid">Paid</option>
+                      <option value="Failed">Failed</option>
+                    </select>
+                  </div>
+                </div>
+
+                {updateStatus === 'Cancelled' && (
+                  <div className="animate-in fade-in slide-in-from-top-2 duration-200">
+                    <label className="block text-xs font-bold text-slate-700 mb-2">Cancellation Reason *</label>
+                    <textarea
+                      value={cancelReason}
+                      onChange={(e) => setCancelReason(e.target.value)}
+                      placeholder="Enter reason for cancellation..."
+                      className="w-full px-4 py-3 rounded-xl border border-rose-200 bg-rose-50/30 focus:border-rose-500 focus:ring-2 focus:ring-rose-200 transition-all outline-none text-sm min-h-[70px] resize-none"
+                      required
+                    />
+                  </div>
+                )}
+
+                {(updateStatus === 'Dispatch Pending' || updateStatus === 'Dispatched') && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">Courier Name</label>
+                      <input
+                        type="text"
+                        value={courierName}
+                        onChange={(e) => setCourierName(e.target.value)}
+                        placeholder="e.g. Ekart / BlueDart"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:border-brand-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">Tracking / AWB No.</label>
+                      <input
+                        type="text"
+                        value={trackingId}
+                        onChange={(e) => setTrackingId(e.target.value)}
+                        placeholder="AWB123456"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:border-brand-500"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-2">Department for Remark</label>
+                  <select
+                    value={updateDepartment}
+                    onChange={(e) => setUpdateDepartment(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-medium mb-3"
+                  >
+                    {ORDER_DEPARTMENTS.map((dept) => (
+                      <option key={dept} value={dept}>{dept}</option>
+                    ))}
+                  </select>
+
+                  <label className="block text-xs font-bold text-slate-700 mb-2">Admin / Department Remarks</label>
+                  <textarea
+                    value={updateRemarks}
+                    onChange={(e) => setUpdateRemarks(e.target.value)}
+                    placeholder="Add internal notes related to this order or department (e.g. cold-chain ice pack added, awaiting supplier batch, etc.)..."
+                    className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm min-h-[80px] resize-none"
                   />
                 </div>
-              )} */}
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-2">Quick Timeline Updates</label>
-                <div className="flex flex-wrap gap-2 mb-3">
-                  {['Pharmacy Confirmed', 'Stock Replenishment', 'Packaging', 'Cold Chain Packed', 'Dispatch', 'Picked by Courier', 'Reached Hub', 'Out for Delivery'].map(step => (
-                    <button
-                      key={step}
-                      type="button"
-                      onClick={() => {
-                        setTrackingMessage(step);
-                        if (step === 'Pharmacy Confirmed') setUpdateStatus('Confirmed');
-                        if (step === 'Stock Replenishment') setUpdateStatus('Stock Replenishment');
-                        if (step === 'Packaging') setUpdateStatus('Packaging');
-                        if (step === 'Medicine Packed' || step === 'Cold Chain Packed') setUpdateStatus('Packed');
-                        if (step === 'Dispatch') setUpdateStatus('Dispatch');
-                        if (step === 'Picked by Courier') setUpdateStatus('Shipped');
-                        if (step === 'Out for Delivery') setUpdateStatus('Out For Delivery');
-                      }}
-                      className="px-3 py-1.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors border border-slate-200"
-                    >
-                      {step}
-                    </button>
-                  ))}
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-2">Customer Tracking Note (Optional)</label>
+                  <input
+                    type="text"
+                    value={trackingMessage}
+                    onChange={(e) => setTrackingMessage(e.target.value)}
+                    placeholder="e.g. Cold chain packed and ready for courier pickup"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm"
+                  />
                 </div>
-                <div className="flex gap-3 mb-3">
-                  <input type="text" placeholder="Courier Name (Optional)" className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm" onChange={e => setTrackingMessage(prev => prev ? `${prev} | Courier: ${e.target.value}` : `Courier: ${e.target.value}`)} />
-                  <input type="text" placeholder="Tracking No. (Optional)" className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm" onChange={e => setTrackingMessage(prev => prev ? `${prev} | AWB: ${e.target.value}` : `AWB: ${e.target.value}`)} />
-                </div>
-                <label className="block text-xs font-bold text-slate-700 mb-2">Tracking Message</label>
-                <textarea 
-                  value={trackingMessage} onChange={(e) => setTrackingMessage(e.target.value)}
-                  placeholder="e.g. Package has been dispatched from the warehouse..."
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm min-h-[80px] resize-none"
-                />
-                <p className="text-xs text-slate-400 mt-1">This message will be appended to the customer's tracking timeline.</p>
-              </div>
 
-              <div className="pt-2 flex gap-3">
-                <button type="button" onClick={() => setSelectedOrder(null)} className="flex-1 px-6 py-3 rounded-xl border border-slate-200 text-slate-700 font-bold hover:bg-slate-50 transition-colors">
-                  Cancel
-                </button>
-                <button disabled={isUpdating} type="submit" className="flex-1 px-6 py-3 rounded-xl bg-brand-600 text-white font-bold hover:bg-brand-700 transition-colors shadow-sm disabled:opacity-50">
-                  {isUpdating ? 'Saving...' : 'Save Updates'}
-                </button>
-              </div>
-            </form>
+                <div className="pt-2 flex gap-3">
+                  <button type="button" onClick={() => setSelectedOrder(null)} className="flex-1 px-6 py-3 rounded-xl border border-slate-200 text-slate-700 font-bold hover:bg-slate-50 transition-colors">
+                    Cancel
+                  </button>
+                  <button disabled={isUpdating} type="submit" className="flex-1 px-6 py-3 rounded-xl bg-brand-600 text-white font-bold hover:bg-brand-700 transition-colors shadow-sm disabled:opacity-50">
+                    {isUpdating ? 'Saving...' : 'Save Updates'}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Full-Screen Doctor's Prescription Lightbox Modal */}
       {previewRxUrl && (
@@ -943,16 +1323,16 @@ export default function AdminOrdersPage() {
                 <h4 className="font-bold text-sm tracking-wide">Doctor's Prescription Preview</h4>
               </div>
               <div className="flex items-center gap-3">
-                <a 
-                  href={previewRxUrl} 
-                  target="_blank" 
-                  rel="noopener noreferrer" 
+                <a
+                  href={previewRxUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="text-xs font-semibold px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg flex items-center gap-1.5 transition-colors border border-slate-700"
                 >
                   <ExternalLink className="w-3.5 h-3.5" /> Open Original
                 </a>
-                <button 
-                  onClick={() => setPreviewRxUrl(null)} 
+                <button
+                  onClick={() => setPreviewRxUrl(null)}
                   className="p-1.5 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
                 >
                   <XCircle className="w-6 h-6" />
@@ -963,10 +1343,10 @@ export default function AdminOrdersPage() {
               {previewRxUrl.toLowerCase().endsWith('.pdf') ? (
                 <iframe src={previewRxUrl} className="w-full h-[75vh] rounded-xl border border-slate-200 shadow-sm" />
               ) : (
-                <img 
-                  src={previewRxUrl} 
-                  alt="Prescription Full Preview" 
-                  className="max-w-full max-h-[75vh] object-contain rounded-xl shadow-md border border-slate-200" 
+                <img
+                  src={previewRxUrl}
+                  alt="Prescription Full Preview"
+                  className="max-w-full max-h-[75vh] object-contain rounded-xl shadow-md border border-slate-200"
                 />
               )}
             </div>

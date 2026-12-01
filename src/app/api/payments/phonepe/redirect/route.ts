@@ -227,8 +227,8 @@ async function handleRedirect(req: NextRequest) {
 
     // If already marked Paid (webhook arrived first), just redirect to success
     if (order.paymentStatus === 'Paid') {
-      if (order.status === 'Payment Pending') {
-        const nextStatus = order.prescriptionId ? 'Prescription Review' : 'Confirmed';
+      if (['Payment Pending', 'Pending', 'Order Pending'].includes(order.status)) {
+        const nextStatus = 'Order Confirmed';
         await order.update({ status: nextStatus });
         console.log(`Order ${orderId} status updated to ${nextStatus}`);
       }
@@ -265,14 +265,15 @@ async function handleRedirect(req: NextRequest) {
       statusResponseAny?.paymentDetails?.[0]?.state === 'COMPLETED';
 
     if (paymentSuccess) {
-      if (order.paymentStatus !== 'Paid' || order.status === 'Payment Pending') {
+      if (order.paymentStatus !== 'Paid' || ['Payment Pending', 'Pending', 'Order Pending'].includes(order.status)) {
         const timeline = JSON.parse((order as any).trackingTimeline || '[]');
         timeline.push({
-          status: 'Payment Received',
+          status: 'Order Confirmed',
           time: new Date().toISOString(),
           desc: `Payment verified via redirect. Ref: ${merchantOrderId}`,
+          department: 'Order Verification',
         });
-        const nextStatus = order.prescriptionId ? 'Prescription Review' : 'Confirmed';
+        const nextStatus = 'Order Confirmed';
         await order.update({
           status: nextStatus,
           paymentStatus: 'Paid',

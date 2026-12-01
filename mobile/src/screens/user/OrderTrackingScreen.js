@@ -46,30 +46,29 @@ const C = {
 
 const getRichTimeline = (order, timeline) => {
   const steps = [
-    'Order Placed',
-    'Pharmacy Confirmed',
-    'Medicine Packed',
-    'Cold Chain Packed',
-    'Picked by Courier',
-    'Reached Hub',
-    'Out for Delivery',
+    'Order Pending',
+    'Order Confirmed',
+    'Prescription Review',
+    'Packaging Pending',
+    'Packed',
+    'Dispatch Pending',
+    'Dispatched',
     'Delivered'
   ];
 
-  const effectiveStatus = (order.paymentStatus === 'Paid' && order.status === 'Payment Pending') ? 'Confirmed' : order.status;
+  const effectiveStatus = (order.paymentStatus === 'Paid' && ['Payment Pending', 'Pending', 'Order Pending'].includes(order.status)) ? 'Order Confirmed' : order.status;
   let maxCompletedIndex = 0;
-  if (effectiveStatus === 'Payment Pending') maxCompletedIndex = -1;
-  if (effectiveStatus === 'Confirmed') maxCompletedIndex = Math.max(maxCompletedIndex, 1);
-  if (order.status === 'Packed') maxCompletedIndex = Math.max(maxCompletedIndex, 3);
-  if (order.status === 'Shipped') maxCompletedIndex = Math.max(maxCompletedIndex, 4);
-  if (order.status === 'Out For Delivery') maxCompletedIndex = Math.max(maxCompletedIndex, 6);
-  if (order.status === 'Delivered') maxCompletedIndex = 7;
+  if (effectiveStatus === 'Confirmed' || effectiveStatus === 'Order Confirmed') maxCompletedIndex = Math.max(maxCompletedIndex, 1);
+  if (effectiveStatus === 'Prescription Review' || effectiveStatus === 'Stock Replenishment') maxCompletedIndex = Math.max(maxCompletedIndex, 2);
+  if (effectiveStatus === 'Packaging Pending' || effectiveStatus === 'Packaging') maxCompletedIndex = Math.max(maxCompletedIndex, 3);
+  if (effectiveStatus === 'Packed') maxCompletedIndex = Math.max(maxCompletedIndex, 4);
+  if (effectiveStatus === 'Dispatch Pending' || effectiveStatus === 'Dispatch') maxCompletedIndex = Math.max(maxCompletedIndex, 5);
+  if (effectiveStatus === 'Shipped' || effectiveStatus === 'Out For Delivery' || effectiveStatus === 'Dispatched') maxCompletedIndex = Math.max(maxCompletedIndex, 6);
+  if (effectiveStatus === 'Delivered') maxCompletedIndex = 7;
 
   const timelineDescList = timeline.map(t => (t.desc + ' ' + t.status).toLowerCase());
-  if (timelineDescList.some(d => d.includes('cold chain packed'))) maxCompletedIndex = Math.max(maxCompletedIndex, 3);
-  if (timelineDescList.some(d => d.includes('picked by courier'))) maxCompletedIndex = Math.max(maxCompletedIndex, 4);
-  if (timelineDescList.some(d => d.includes('reached hub'))) maxCompletedIndex = Math.max(maxCompletedIndex, 5);
-  if (timelineDescList.some(d => d.includes('out for delivery'))) maxCompletedIndex = Math.max(maxCompletedIndex, 6);
+  if (timelineDescList.some(d => d.includes('cold chain packed') || d.includes('packed'))) maxCompletedIndex = Math.max(maxCompletedIndex, 4);
+  if (timelineDescList.some(d => d.includes('picked by courier') || d.includes('dispatched'))) maxCompletedIndex = Math.max(maxCompletedIndex, 6);
 
   return steps.map((step, index) => {
     const explicitEvent = timeline.find(t =>
@@ -274,7 +273,7 @@ export default function OrderTrackingScreen({ route, navigation }) {
     }
   };
 
-  const showCancelButton = ['Pending', 'Confirmed', 'Packed', 'Prescription Review'].includes(order.status);
+  const showCancelButton = ['Pending', 'Order Pending', 'Confirmed', 'Order Confirmed', 'Prescription Review', 'Stock Replenishment', 'Packaging Pending', 'Packed'].includes(order.status);
   const showClaimButton = order.status === 'Cancelled' && order.refundStatus === 'Pending User Choice';
   const isCOD = order.paymentMethod === 'COD' || order.paymentMethod === 'Cash on Delivery';
   const hideTokensForCOD = !isClaimMode && isCOD && tokenRefundCount >= 2;
@@ -287,12 +286,12 @@ export default function OrderTrackingScreen({ route, navigation }) {
   const getStatusColor = (status) => {
     if (status === 'Cancelled') return { bg: C.dangerLight, text: C.danger };
     if (status === 'Delivered') return { bg: C.successLight, text: C.success };
-    if (status === 'Shipped' || status === 'Out For Delivery') return { bg: C.blueLight, text: C.blue };
+    if (status === 'Shipped' || status === 'Out For Delivery' || status === 'Dispatched' || status === 'Dispatch Pending') return { bg: C.blueLight, text: C.blue };
     if (status === 'Payment Pending') return { bg: C.dangerLight, text: C.danger };
     return { bg: C.warningLight, text: C.warning };
   };
 
-  const displayStatus = (order?.paymentStatus === 'Paid' && order?.status === 'Payment Pending') ? 'Confirmed' : (order?.status || 'Pending');
+  const displayStatus = (order?.paymentStatus === 'Paid' && ['Payment Pending', 'Pending', 'Order Pending'].includes(order?.status)) ? 'Order Confirmed' : (order?.status || 'Order Pending');
   const statusColors = getStatusColor(displayStatus);
   const totalFreeUnits = (order?.items || []).reduce((acc, prod) => {
     const b = calculatePapBenefit(prod.quantity, prod.medicine?.papOffer);

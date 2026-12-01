@@ -13,6 +13,71 @@ import { AlertService } from '../../services/AlertService';
 import { getFullImageUrl } from '../../utils/image';
 import { calculatePapBenefit } from '../../utils/papHelper';
 
+const ORDER_WORKFLOW_STEPS = [
+  'Order Pending',
+  'Order Confirmed',
+  'Prescription Review',
+  'Stock Replenishment',
+  'Packaging Pending',
+  'Packed',
+  'Dispatch Pending',
+  'Dispatched',
+  'Delivered',
+];
+
+const ORDER_DEPARTMENTS = [
+  'General',
+  'Order Verification',
+  'Pharmacy / Rx Review',
+  'Inventory / Stock',
+  'Packaging',
+  'Dispatch / Logistics',
+  'Delivery',
+];
+
+const LEGACY_MAP = {
+  pending: 'Order Pending',
+  'payment pending': 'Order Pending',
+  'order pending': 'Order Pending',
+  confirmed: 'Order Confirmed',
+  'order confirmed': 'Order Confirmed',
+  'prescription review': 'Prescription Review',
+  'stock replenishment': 'Stock Replenishment',
+  packaging: 'Packaging Pending',
+  'packaging pending': 'Packaging Pending',
+  packed: 'Packed',
+  dispatch: 'Dispatch Pending',
+  'dispatch pending': 'Dispatch Pending',
+  shipped: 'Dispatched',
+  'out for delivery': 'Dispatched',
+  dispatched: 'Dispatched',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+};
+
+const normalizeStatus = (s) => LEGACY_MAP[String(s || '').trim().toLowerCase()] || 'Order Pending';
+
+const needsStockReplenishment = (order) => {
+  if (!order) return false;
+  if (order.stockReplenishmentRequired) return true;
+  return (order.items || []).some((i) => i?.medicine && Number(i.medicine.stock ?? 0) <= 0);
+};
+
+const getNextAllowed = (order) => {
+  const cur = normalizeStatus(order?.status);
+  switch (cur) {
+    case 'Order Pending': return ['Order Confirmed', 'Cancelled'];
+    case 'Order Confirmed': return ['Prescription Review', 'Cancelled'];
+    case 'Prescription Review': return needsStockReplenishment(order) ? ['Stock Replenishment', 'Cancelled'] : ['Packaging Pending', 'Cancelled'];
+    case 'Stock Replenishment': return ['Packaging Pending', 'Cancelled'];
+    case 'Packaging Pending': return ['Packed', 'Cancelled'];
+    case 'Packed': return ['Dispatch Pending', 'Cancelled'];
+    case 'Dispatch Pending': return ['Dispatched', 'Cancelled'];
+    case 'Dispatched': return ['Delivered'];
+    default: return [];
+  }
+};
+
 export default function AdminOrdersScreen({ navigation }) {
   const [data, setData] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -87,10 +152,14 @@ export default function AdminOrdersScreen({ navigation }) {
   const handleOpenModal = (item = null) => {
     setIsEditing(!!item);
     setCurrentId(item ? item.id : null);
+    const curStatus = item ? normalizeStatus(item.status) : 'Order Pending';
     setFormData({
-      status: item ? (item.status !== undefined ? String(item.status) : '') : '',
+      status: curStatus,
+      currentOrder: item || null,
       paymentStatus: item ? (item.paymentStatus !== undefined ? String(item.paymentStatus) : '') : '',
-      trackingNumber: item ? (item.trackingNumber !== undefined ? String(item.trackingNumber) : '') : '',
+      trackingId: item ? (item.trackingId !== undefined ? String(item.trackingId) : '') : '',
+      remarks: item ? (item.remarks !== undefined ? String(item.remarks) : '') : '',
+      department: 'General',
       prescription: item ? item.prescription : null,
       user: item ? item.user : null,
     });
@@ -101,7 +170,13 @@ export default function AdminOrdersScreen({ navigation }) {
     setSaving(true);
     try {
       if (isEditing && currentId) {
-        await api.put('/orders/' + currentId, formData);
+        await api.put('/orders/' + currentId, {
+          status: formData.status,
+          paymentStatus: formData.paymentStatus,
+          trackingId: formData.trackingId,
+          remarks: formData.remarks,
+          department: formData.department,
+        });
       } else {
         await api.post('/orders', formData);
       }
@@ -109,7 +184,7 @@ export default function AdminOrdersScreen({ navigation }) {
       loadData();
     } catch (err) {
       console.log('Failed to save Orders:', err);
-      AlertService.show({ type: 'error', title: 'Error', message: 'Failed to save Orders' });
+      AlertService.show({ type: 'error', title: 'Error', message: err?.response?.data?.message || 'Failed to save Orders' });
     } finally {
       setSaving(false);
     }
@@ -290,11 +365,7 @@ export default function AdminOrdersScreen({ navigation }) {
             filterOptions={[
               { id: 'All', label: 'All Statuses' },
               { id: 'PAP', label: '🎁 PAP Orders' },
-              { id: 'Pending', label: 'Pending' },
-              { id: 'Confirmed', label: 'Confirmed' },
-              { id: 'Shipped', label: 'Shipped' },
-              { id: 'Out For Delivery', label: 'Out For Delivery' },
-              { id: 'Delivered', label: 'Delivered' },
+              ...ORDER_WORKFLOW_STEPS.map((s) => ({ id: s, label: s })),
               { id: 'Cancelled', label: 'Cancelled' },
             ]}
             filterValue={statusFilter}
@@ -388,18 +459,81 @@ export default function AdminOrdersScreen({ navigation }) {
               ) : null}
 
               <View style={styles.fieldBox}>
-                <Text style={styles.fieldLabel}>Order Status *</Text>
+                <Text style={styles.fieldLabel}>Workflow Step (Strict Order)</Text>
+                <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+                  Current: {formData.currentOrder ? normalizeStatus(formData.currentOrder.status) : formData.status}
+                </Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                  {['Pending', 'Confirmed', 'Prescription Review', 'Packed', 'Shipped', 'Out For Delivery', 'Delivered', 'Cancelled'].map(s => (
+                  {(formData.currentOrder
+                    ? [normalizeStatus(formData.currentOrder.status), ...getNextAllowed(formData.currentOrder)]
+                    : ORDER_WORKFLOW_STEPS
+                  ).map(s => (
                     <TouchableOpacity 
                       key={s}
                       style={[styles.statusPill, formData.status === s ? styles.statusPillActive : null]}
                       onPress={() => setFormData({...formData, status: s})}
                     >
-                      <Text style={[styles.statusPillText, formData.status === s ? styles.statusPillTextActive : null]}>{s}</Text>
+                      <Text style={[styles.statusPillText, formData.status === s ? styles.statusPillTextActive : null]}>
+                        {formData.currentOrder && s !== normalizeStatus(formData.currentOrder.status) ? `→ ${s}` : s}
+                      </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
+              </View>
+              {formData.currentOrder && (
+                <View style={styles.fieldBox}>
+                  <Text style={styles.fieldLabel}>Activity Checklist</Text>
+                  <View style={{ marginTop: 6, gap: 6 }}>
+                    {ORDER_WORKFLOW_STEPS.map((step, idx) => {
+                      const cur = normalizeStatus(formData.currentOrder.status);
+                      const curIdx = ORDER_WORKFLOW_STEPS.indexOf(cur);
+                      const isStockReq = needsStockReplenishment(formData.currentOrder);
+                      let badge = 'Pending';
+                      let badgeColor = '#D97706';
+                      if (step === 'Stock Replenishment' && !isStockReq && cur !== 'Stock Replenishment') {
+                        badge = 'Not Required';
+                        badgeColor = '#64748B';
+                      } else if (cur === 'Cancelled') {
+                        badge = 'Cancelled';
+                        badgeColor = '#DC2626';
+                      } else if (idx < curIdx || (idx === curIdx && ['Order Confirmed', 'Packed', 'Dispatched', 'Delivered'].includes(step))) {
+                        badge = 'Completed';
+                        badgeColor = '#059669';
+                      }
+                      return (
+                        <View key={step} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
+                          <Text style={{ fontSize: 12, color: '#1E293B', fontWeight: '600' }}>{idx + 1}. {step}</Text>
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: badgeColor }}>{badge}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+              <View style={styles.fieldBox}>
+                <Text style={styles.fieldLabel}>Department for Remark</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                  {ORDER_DEPARTMENTS.map(d => (
+                    <TouchableOpacity
+                      key={d}
+                      style={[styles.statusPill, formData.department === d ? styles.statusPillActive : null]}
+                      onPress={() => setFormData({...formData, department: d})}
+                    >
+                      <Text style={[styles.statusPillText, formData.department === d ? styles.statusPillTextActive : null]}>{d}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+              <View style={styles.fieldBox}>
+                <Text style={styles.fieldLabel}>Admin / Department Remarks</Text>
+                <TextInput
+                  style={[styles.input, { minHeight: 70, textAlignVertical: 'top' }]}
+                  value={String(formData.remarks || '')}
+                  onChangeText={txt => setFormData({...formData, remarks: txt})}
+                  placeholder="Add notes for this order or department..."
+                  placeholderTextColor="#94A3B8"
+                  multiline
+                />
               </View>
               <View style={styles.fieldBox}>
                 <Text style={styles.fieldLabel}>Payment Status *</Text>
@@ -419,8 +553,8 @@ export default function AdminOrdersScreen({ navigation }) {
                 <Text style={styles.fieldLabel}>Tracking Number</Text>
                 <TextInput
                   style={[styles.input, null]}
-                  value={String(formData.trackingNumber || '')}
-                  onChangeText={txt => setFormData({...formData, trackingNumber: txt})}
+                  value={String(formData.trackingId || '')}
+                  onChangeText={txt => setFormData({...formData, trackingId: txt})}
                   placeholder="Enter tracking number"
                   placeholderTextColor="#94A3B8"
                   multiline={false}

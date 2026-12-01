@@ -395,7 +395,7 @@ export interface OrderAttributes {
   id: number;
   userId: number;
   prescriptionId?: number;
-  status: string; // 'Pending' | 'Prescription Review' | 'Confirmed' | 'Packed' | 'Shipped' | 'Out For Delivery' | 'Delivered' | 'Cancelled'
+  status: string; // 'Order Pending' | 'Order Confirmed' | 'Prescription Review' | 'Stock Replenishment' | 'Packaging Pending' | 'Packed' | 'Dispatch Pending' | 'Dispatched' | 'Delivered' | 'Cancelled'
   totalAmount: number;
   discountAmount: number;
   gstAmount: number;
@@ -416,8 +416,10 @@ export interface OrderAttributes {
   trackingId?: string;
   shipmentId?: string;
   tokensUsed?: number;
+  remarks?: string;
+  stockReplenishmentRequired?: boolean;
 }
-export class Order extends Model<OrderAttributes, Optional<OrderAttributes, 'id' | 'prescriptionId' | 'status' | 'discountAmount' | 'gstAmount' | 'paymentStatus' | 'paymentMethod' | 'trackingTimeline' | 'couponId' | 'transactionId' | 'refundedToPoints' | 'cancelledBy' | 'cancelReason' | 'refundMethod' | 'refundStatus' | 'refundTransactionId' | 'courierName' | 'trackingId' | 'shipmentId'>> implements OrderAttributes {
+export class Order extends Model<OrderAttributes, Optional<OrderAttributes, 'id' | 'prescriptionId' | 'status' | 'discountAmount' | 'gstAmount' | 'paymentStatus' | 'paymentMethod' | 'trackingTimeline' | 'couponId' | 'transactionId' | 'refundedToPoints' | 'cancelledBy' | 'cancelReason' | 'refundMethod' | 'refundStatus' | 'refundTransactionId' | 'courierName' | 'trackingId' | 'shipmentId' | 'remarks' | 'stockReplenishmentRequired'>> implements OrderAttributes {
   declare id: number;
   declare userId: number;
   declare prescriptionId?: number;
@@ -442,13 +444,15 @@ export class Order extends Model<OrderAttributes, Optional<OrderAttributes, 'id'
   declare trackingId?: string;
   declare shipmentId?: string;
   declare tokensUsed?: number;
+  declare remarks?: string;
+  declare stockReplenishmentRequired?: boolean;
 }
 Order.init(
   {
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
     userId: { type: DataTypes.INTEGER, allowNull: false },
     prescriptionId: { type: DataTypes.INTEGER, allowNull: true },
-    status: { type: DataTypes.STRING, defaultValue: 'Pending' },
+    status: { type: DataTypes.STRING, defaultValue: 'Order Pending' },
     totalAmount: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
     discountAmount: { type: DataTypes.DECIMAL(10, 2), defaultValue: 0.00 },
     gstAmount: { type: DataTypes.DECIMAL(10, 2), defaultValue: 0.00 },
@@ -469,6 +473,8 @@ Order.init(
     trackingId: { type: DataTypes.STRING, allowNull: true },
     shipmentId: { type: DataTypes.STRING, allowNull: true },
     tokensUsed: { type: DataTypes.INTEGER, defaultValue: 0 },
+    remarks: { type: DataTypes.TEXT, allowNull: true },
+    stockReplenishmentRequired: { type: DataTypes.BOOLEAN, defaultValue: false },
   },
   { sequelize, modelName: 'Order', tableName: 'orders', timestamps: true }
 );

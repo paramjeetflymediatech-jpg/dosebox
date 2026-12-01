@@ -25,7 +25,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
     }
 
     // Status Gate
-    const uncancelableStatuses = ['Shipped', 'Out For Delivery', 'Delivered'];
+    const uncancelableStatuses = ['Dispatched', 'Shipped', 'Out For Delivery', 'Delivered'];
     if (uncancelableStatuses.includes(order.status)) {
       return NextResponse.json({ 
         success: false, 

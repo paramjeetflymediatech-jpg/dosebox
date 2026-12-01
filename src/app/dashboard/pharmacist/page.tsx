@@ -7,6 +7,7 @@ import {
 import { useAuth } from '../../../context/AuthContext';
 import api from '../../../lib/api';
 import { formatCurrency } from '@/lib/utils';
+import { doesOrderNeedStockReplenishment } from '@/lib/orderWorkflow';
 
 interface Prescription {
   id: number;
@@ -93,17 +94,24 @@ export default function PharmacistDashboardPage() {
   const handleApproveOrder = async (orderId: number) => {
     if (!confirm(`Are you sure you want to approve Order #${orderId}?`)) return;
     try {
+      const targetOrder = orders.find(o => o.id === orderId);
+      const nextStatus = doesOrderNeedStockReplenishment(targetOrder)
+        ? 'Stock Replenishment'
+        : 'Packaging Pending';
+
       const res = await api.put(`/orders/${orderId}`, {
-        status: 'Confirmed',
-        trackingMessage: `Prescription verified and signed. Order approved for packing by ${user?.name}`
+        status: nextStatus,
+        department: 'Pharmacy / Rx Review',
+        remarks: `Prescription verified and signed by ${user?.name || 'Pharmacist'}`,
+        trackingMessage: `Prescription verified and signed. Order moved to ${nextStatus} by ${user?.name}`
       });
 
       if (res.data?.success) {
-        alert(`Order #${orderId} approved successfully.`);
+        alert(`Order #${orderId} approved and moved to ${nextStatus}.`);
         loadQueues();
       }
-    } catch (err) {
-      alert('Failed to approve order.');
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to approve order.');
     }
   };
 

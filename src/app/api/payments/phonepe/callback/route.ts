@@ -40,12 +40,13 @@ export async function POST(req: NextRequest) {
     if (code === 'PAYMENT_SUCCESS') {
       const timeline = JSON.parse(order.trackingTimeline || '[]');
       timeline.push({
-        status: 'Payment Received',
+        status: 'Order Confirmed',
         time: new Date().toISOString(),
-        desc: `Payment successful. Ref: ${transactionId}`
+        desc: `Payment successful. Ref: ${transactionId}`,
+        department: 'Order Verification',
       });
 
-      const nextStatus = order.prescriptionId ? 'Prescription Review' : 'Confirmed';
+      const nextStatus = 'Order Confirmed';
 
       await order.update({
         status: nextStatus,

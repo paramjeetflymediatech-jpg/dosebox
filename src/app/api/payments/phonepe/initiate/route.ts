@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
     // If the order is fully covered by DoseBox tokens, mark it paid directly
     // PhonePe requires a minimum of 100 paise (₹1)
     if (amountInPaise < 100) {
-      const nextStatus = order.prescriptionId ? 'Prescription Review' : 'Confirmed';
+      const nextStatus = 'Order Confirmed';
       await order.update({ status: nextStatus, paymentStatus: 'Paid' });
       return NextResponse.json({
         success: true,

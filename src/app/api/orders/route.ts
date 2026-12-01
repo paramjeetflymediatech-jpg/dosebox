@@ -4,9 +4,11 @@ import { authenticateJWT, authorizeRoles } from '../../../middleware/auth';
 import { Order, OrderItem, Medicine, Coupon, Address, User, Notification, Prescription, Supplier, DoseboxTokenTransaction } from '../../../models';
 import { sendPushToUser, sendPushToAdmins } from '../../../lib/push';
 import { sendWatiOrderAlertToAdmin, sendWatiOrderConfirmationToCustomer } from '../../../lib/wati';
+import { ensureOrderWorkflowColumns } from '../../../lib/orderWorkflowSchema';
 
 export async function POST(req: NextRequest) {
   try {
+    await ensureOrderWorkflowColumns();
     const userAuth = await authenticateJWT(req);
     if (userAuth instanceof NextResponse) return userAuth; // Return error response
 
@@ -100,7 +102,6 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    let orderStatus = paymentMethod === 'PhonePe' ? 'Payment Pending' : 'Confirmed';
     if (requiresPrescription) {
       if (!prescriptionId) {
         return NextResponse.json({
@@ -114,15 +115,16 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, message: 'Invalid prescription selected' }, { status: 400 });
       }
 
-      if (prescription.status === 'Pending' || prescription.status === 'Processing') {
-        orderStatus = 'Prescription Review';
-      } else if (prescription.status === 'Rejected') {
+      if (prescription.status === 'Rejected') {
         return NextResponse.json({
           success: false,
           message: 'The selected prescription was rejected. Please upload a valid one.'
         }, { status: 400 });
       }
     }
+
+    // All orders start at Step 1: Order Pending in the step-by-step workflow
+    const orderStatus = 'Order Pending';
     let couponDiscount = 0;
     let couponObj: any = null;
     if (couponCode) {
@@ -159,10 +161,14 @@ export async function POST(req: NextRequest) {
       finalAmount = Math.max(0, finalAmount - pointsUsed);
     }
 
-    const trackingTimeline = [
-      { status: 'Pending', time: new Date().toISOString(), desc: 'Order received. Awaiting system logs.' },
-      requiresPrescription ? { status: 'Prescription Review', time: new Date().toISOString(), desc: 'Awaiting prescription verification by Pharmacist.' } : null
-    ].filter(Boolean);
+    const trackingTimeline: any[] = [
+      {
+        status: 'Order Pending',
+        time: new Date().toISOString(),
+        desc: 'Order placed and awaiting confirmation.',
+        department: 'Order Verification'
+      }
+    ];
 
     const order = await Order.create({
       userId,
@@ -177,9 +183,11 @@ export async function POST(req: NextRequest) {
       trackingTimeline: JSON.stringify(trackingTimeline),
       couponId: couponObj ? couponObj.id : null,
       shippingAddressId: dbShippingAddressId,
-      tokensUsed: pointsUsed
+      tokensUsed: pointsUsed,
+      stockReplenishmentRequired: false
     });
 
+    let hasOutOfStockItem = false;
     for (const entry of checkedItems) {
       await OrderItem.create({
         orderId: order.id,
@@ -193,8 +201,9 @@ export async function POST(req: NextRequest) {
         stock: newStock
       });
 
-      // OUT OF STOCK NOTIFICATION LOGIC
+      // OUT OF STOCK NOTIFICATION & AUTOMATIC REPLENISHMENT FLAG LOGIC
       if (newStock <= 0) {
+        hasOutOfStockItem = true;
         if (entry.medicine.supplierId) {
           const supplier = await Supplier.findByPk(entry.medicine.supplierId);
           if (supplier) {
@@ -222,6 +231,10 @@ export async function POST(req: NextRequest) {
           });
         }
       }
+    }
+
+    if (hasOutOfStockItem) {
+      await order.update({ stockReplenishmentRequired: true });
     }
 
     if (pointsUsed > 0 && userRecord) {
@@ -297,6 +310,7 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
+    await ensureOrderWorkflowColumns();
     const userAuth = await authenticateJWT(req);
     if (userAuth instanceof NextResponse) return userAuth;
 
@@ -328,8 +342,8 @@ export async function GET(req: NextRequest) {
       });
 
       for (const ord of orders) {
-        if (ord.paymentStatus === 'Paid' && ord.status === 'Payment Pending') {
-          const nextStatus = ord.prescriptionId ? 'Prescription Review' : 'Confirmed';
+        if (ord.paymentStatus === 'Paid' && ['Payment Pending', 'Pending', 'Order Pending'].includes(ord.status)) {
+          const nextStatus = 'Order Confirmed';
           ord.status = nextStatus;
           ord.update({ status: nextStatus }).catch(() => {});
         }
@@ -360,8 +374,8 @@ export async function GET(req: NextRequest) {
       });
 
       for (const ord of orders) {
-        if (ord.paymentStatus === 'Paid' && ord.status === 'Payment Pending') {
-          const nextStatus = ord.prescriptionId ? 'Prescription Review' : 'Confirmed';
+        if (ord.paymentStatus === 'Paid' && ['Payment Pending', 'Pending', 'Order Pending'].includes(ord.status)) {
+          const nextStatus = 'Order Confirmed';
           ord.status = nextStatus;
           ord.update({ status: nextStatus }).catch(() => {});
         }

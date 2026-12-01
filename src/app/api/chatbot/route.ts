@@ -217,16 +217,16 @@ async function answerOrder(
   if (!order) {
     return { message: selectedId ? `${copy[language].noOrder} (OD-${selectedId})` : copy[language].noOrders };
   }
-  if (order.paymentStatus === 'Paid' && order.status === 'Payment Pending') {
-    order.status = order.prescriptionId ? 'Prescription Review' : 'Confirmed';
+  if (order.paymentStatus === 'Paid' && ['Payment Pending', 'Pending', 'Order Pending'].includes(order.status)) {
+    order.status = 'Order Confirmed';
   }
 
   const timeline = readTimeline(order.trackingTimeline);
   const timelineText = timeline.map(event => `${event.status || ''} ${event.desc || ''}`.toLowerCase()).join(' | ');
   const hasColdChainItem = (order.items || []).some((item: any) => item.medicine?.isColdChain);
-  const packed = /\b(packed|medicine packed|cold chain packed)\b/.test(timelineText) || ['Packed', 'Shipped', 'Dispatched', 'Out For Delivery', 'Delivered'].includes(order.status);
+  const packed = /\b(packed|medicine packed|cold chain packed)\b/.test(timelineText) || ['Packed', 'Dispatch Pending', 'Dispatched', 'Shipped', 'Out For Delivery', 'Delivered'].includes(order.status);
   const coldPacked = /cold.?chain packed|cold.?chain packaging complete|temperature.?controlled packaging complete/i.test(timelineText);
-  const handedOverFromTimeline = /picked by courier|handed over to courier|courier picked up|shipment picked up/i.test(timelineText) || ['Shipped', 'Out For Delivery', 'Delivered'].includes(order.status);
+  const handedOverFromTimeline = /picked by courier|handed over to courier|courier picked up|shipment picked up|dispatched/i.test(timelineText) || ['Dispatched', 'Shipped', 'Out For Delivery', 'Delivered'].includes(order.status);
   const intent = detailIntent(message);
   let response = '';
   let action: { label: string; href: string } | undefined;

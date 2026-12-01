@@ -44,28 +44,28 @@ interface Order {
 
 const getRichTimeline = (order: Order, timeline: any[]) => {
   const steps = [
-    'Order Placed',
-    'Pharmacy Confirmed',
-    'Medicine Packed',
-    'Cold Chain Packed',
-    'Picked by Courier',
-    'Reached Hub',
-    'Out for Delivery',
+    'Order Pending',
+    'Order Confirmed',
+    'Prescription Review',
+    'Packaging Pending',
+    'Packed',
+    'Dispatch Pending',
+    'Dispatched',
     'Delivered'
   ];
 
   let maxCompletedIndex = 0;
-  if (order.status === 'Confirmed') maxCompletedIndex = Math.max(maxCompletedIndex, 1);
-  if (order.status === 'Packed') maxCompletedIndex = Math.max(maxCompletedIndex, 3);
-  if (order.status === 'Shipped') maxCompletedIndex = Math.max(maxCompletedIndex, 4);
-  if (order.status === 'Out For Delivery') maxCompletedIndex = Math.max(maxCompletedIndex, 6);
+  if (order.status === 'Confirmed' || order.status === 'Order Confirmed') maxCompletedIndex = Math.max(maxCompletedIndex, 1);
+  if (order.status === 'Prescription Review' || order.status === 'Stock Replenishment') maxCompletedIndex = Math.max(maxCompletedIndex, 2);
+  if (order.status === 'Packaging Pending' || order.status === 'Packaging') maxCompletedIndex = Math.max(maxCompletedIndex, 3);
+  if (order.status === 'Packed') maxCompletedIndex = Math.max(maxCompletedIndex, 4);
+  if (order.status === 'Dispatch Pending' || order.status === 'Dispatch') maxCompletedIndex = Math.max(maxCompletedIndex, 5);
+  if (order.status === 'Shipped' || order.status === 'Out For Delivery' || order.status === 'Dispatched') maxCompletedIndex = Math.max(maxCompletedIndex, 6);
   if (order.status === 'Delivered') maxCompletedIndex = 7;
 
   const timelineDescList = timeline.map(t => (t.desc + ' ' + t.status).toLowerCase());
-  if (timelineDescList.some(d => d.includes('cold chain packed'))) maxCompletedIndex = Math.max(maxCompletedIndex, 3);
-  if (timelineDescList.some(d => d.includes('picked by courier'))) maxCompletedIndex = Math.max(maxCompletedIndex, 4);
-  if (timelineDescList.some(d => d.includes('reached hub'))) maxCompletedIndex = Math.max(maxCompletedIndex, 5);
-  if (timelineDescList.some(d => d.includes('out for delivery'))) maxCompletedIndex = Math.max(maxCompletedIndex, 6);
+  if (timelineDescList.some(d => d.includes('cold chain packed') || d.includes('packed'))) maxCompletedIndex = Math.max(maxCompletedIndex, 4);
+  if (timelineDescList.some(d => d.includes('picked by courier') || d.includes('dispatched'))) maxCompletedIndex = Math.max(maxCompletedIndex, 6);
 
   return steps.map((step, index) => {
     const explicitEvent = timeline.find(t =>
@@ -352,7 +352,7 @@ export default function OrdersPage() {
                           <span>Order Again</span>
                         </button>
                       )}
-                      {['Pending', 'Confirmed', 'Packed'].includes(order.status) && (
+                      {['Pending', 'Order Pending', 'Confirmed', 'Order Confirmed', 'Prescription Review', 'Stock Replenishment', 'Packaging Pending', 'Packed'].includes(order.status) && (
                         <button onClick={() => openCancelModal(order, false)} className="px-3 py-2 bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 rounded-lg transition-all text-xs font-bold whitespace-nowrap">
                           Cancel Order
                         </button>

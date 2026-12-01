@@ -306,18 +306,40 @@ export async function sendWatiOrderStatusUpdate({
   let statusDetail = `Your order status is now: *${status}*.`;
 
   switch (status) {
+    case 'Order Pending':
+    case 'Pending':
+      emoji = '⏳';
+      statusDetail = 'Your order has been received and is pending confirmation.';
+      break;
+    case 'Order Confirmed':
     case 'Confirmed':
       emoji = '✅';
-      statusDetail = 'Your order is confirmed and sent to our pharmacists for packing.';
+      statusDetail = 'Your order is confirmed and moving to pharmacist review.';
+      break;
+    case 'Prescription Review':
+      emoji = '📋';
+      statusDetail = 'Your order is currently under pharmacist prescription verification.';
+      break;
+    case 'Stock Replenishment':
+      emoji = '🔄';
+      statusDetail = 'Restocking is underway for an item in your order. We will pack it as soon as it arrives.';
+      break;
+    case 'Packaging Pending':
+      emoji = '📦';
+      statusDetail = 'Your order is approved and queued for temperature-controlled packaging.';
       break;
     case 'Packed':
       emoji = '📦';
-      statusDetail = 'Your medicines are securely packed with temperature-monitored packaging.';
+      statusDetail = 'Your medicines are securely packed and awaiting dispatch.';
+      break;
+    case 'Dispatch Pending':
+      emoji = '🏷️';
+      statusDetail = 'Your parcel is labeled and queued for courier handover.';
       break;
     case 'Shipped':
     case 'Dispatched':
       emoji = '🚚';
-      statusDetail = `Your package is on its way${courierName ? ` via *${courierName}*` : ''}${trackingId ? ` (Tracking AWB: *${trackingId}*)` : ''}.`;
+      statusDetail = `Your package has been dispatched${courierName ? ` via *${courierName}*` : ''}${trackingId ? ` (Tracking AWB: *${trackingId}*)` : ''}.`;
       break;
     case 'Out For Delivery':
       emoji = '🛵';

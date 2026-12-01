@@ -2,14 +2,22 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateJWT, authorizeRoles } from '../../../../middleware/auth';
 import { Order, Notification, User, Address, OrderItem, Medicine } from '../../../../models';
-import { sendOrderStatusEmail, sendOrderCancelledEmail } from '../../../../lib/email';
-import { initiatePhonePeRefund } from '../../payments/phonepe/refund/route';
+import { sendOrderStatusEmail } from '../../../../lib/email';
 import { getLogisticsProvider } from '../../../../lib/logistics';
-import { sendPushNotification, sendPushToUser } from '../../../../lib/push';
+import { sendPushToUser } from '../../../../lib/push';
 import { sendWatiOrderStatusUpdate } from '../../../../lib/wati';
+import {
+  normalizeOrderStatus,
+  validateStatusTransition,
+  parseTrackingTimeline,
+  STEP_METADATA,
+  OrderWorkflowStep,
+} from '../../../../lib/orderWorkflow';
+import { ensureOrderWorkflowColumns } from '../../../../lib/orderWorkflowSchema';
 
 export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   try {
+    await ensureOrderWorkflowColumns();
     const params = await props.params;
     const userAuth = await authenticateJWT(req);
     if (userAuth instanceof NextResponse) return userAuth;
@@ -17,8 +25,17 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     const authCheck = authorizeRoles(userAuth, 'SuperAdmin', 'Admin', 'Pharmacist', 'Leadership', 'Medico', 'Doctor');
     if (authCheck instanceof NextResponse) return authCheck;
 
-    const body = await req.json();
-    const { status, paymentStatus, trackingMessage, cancelReason } = body;
+    const body = await req.json().catch(() => ({}));
+    const {
+      status,
+      paymentStatus,
+      trackingMessage,
+      cancelReason,
+      remarks,
+      department,
+      courierName,
+      trackingId,
+    } = body;
 
     const order = await Order.findByPk(params.id, {
       include: [
@@ -37,10 +54,31 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     }
 
     let updated = false;
+    let statusChanged = false;
+    const previousNormalizedStatus = normalizeOrderStatus(order.status);
+    let targetStatus = previousNormalizedStatus;
 
-    if (status && status !== order.status) {
-      order.status = status;
-      updated = true;
+    // Enforce strict step-by-step workflow transitions
+    if (status) {
+      const validation = validateStatusTransition(order, status);
+      if (!validation.valid) {
+        return NextResponse.json(
+          { success: false, message: validation.message },
+          { status: 400 }
+        );
+      }
+
+      targetStatus = validation.normalizedTarget;
+      if (targetStatus !== order.status) {
+        order.status = targetStatus;
+        updated = true;
+        statusChanged = targetStatus !== previousNormalizedStatus;
+
+        // Clear replenishment flag once replenishment step is completed
+        if (previousNormalizedStatus === 'Stock Replenishment' && targetStatus === 'Packaging Pending') {
+          order.stockReplenishmentRequired = false;
+        }
+      }
     }
 
     if (paymentStatus && paymentStatus !== order.paymentStatus) {
@@ -48,14 +86,43 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
       updated = true;
     }
 
-    if (trackingMessage) {
-      let timeline = [];
-      try { timeline = JSON.parse(order.trackingTimeline || '[]'); } catch(e){}
+    if (courierName !== undefined && String(courierName).trim()) {
+      order.courierName = String(courierName).trim();
+      updated = true;
+    }
+
+    if (trackingId !== undefined && String(trackingId).trim()) {
+      order.trackingId = String(trackingId).trim();
+      updated = true;
+    }
+
+    const cleanRemark = typeof remarks === 'string' ? remarks.trim() : '';
+    const cleanTrackingMsg = typeof trackingMessage === 'string' ? trackingMessage.trim() : '';
+
+    if (cleanRemark) {
+      order.remarks = cleanRemark;
+      updated = true;
+    }
+
+    // Append timeline / audit entry for status transitions, tracking messages, or department remarks
+    if (statusChanged || cleanTrackingMsg || cleanRemark) {
+      const timeline = parseTrackingTimeline(order.trackingTimeline);
+      const stepMeta = targetStatus !== 'Cancelled' ? STEP_METADATA[targetStatus as OrderWorkflowStep] : null;
+      const entryDesc =
+        cleanTrackingMsg ||
+        cleanRemark ||
+        stepMeta?.description ||
+        (targetStatus === 'Cancelled' ? cancelReason || 'Order cancelled by admin.' : `Status updated to ${targetStatus}`);
+
       timeline.push({
-        status: status || order.status,
+        status: targetStatus,
         time: new Date().toISOString(),
-        desc: trackingMessage
+        desc: entryDesc,
+        department: department || stepMeta?.department || 'General',
+        remark: cleanRemark || undefined,
+        updatedBy: userAuth.email || userAuth.roleName || 'Admin',
       });
+
       order.trackingTimeline = JSON.stringify(timeline);
       updated = true;
     }
@@ -67,21 +134,18 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
       if (order.status === 'Cancelled' && !order.cancelledBy) {
         order.cancelledBy = 'admin';
         order.cancelReason = cancelReason || 'Cancelled by DoseBox Admin';
-        
+
         // Wait for the user to login and choose their refund method (Bank vs Tokens)
-        // No auto-refunding happens here.
         order.refundStatus = 'Pending User Choice';
         order.refundMethod = 'None';
-        
-        // Send a generic cancellation email (the refund claim email will be sent later once they claim it)
+
         sendOrderStatusEmail(user, order, 'Cancelled (Please choose a refund option in your account)').catch(console.error);
-      } else if (status) {
+      } else if (statusChanged) {
         // Logistics Integration
-        if ((status === 'Packed' || status === 'Dispatched') && !order.trackingId && shippingAddress) {
+        if ((targetStatus === 'Packed' || targetStatus === 'Dispatch Pending' || targetStatus === 'Dispatched') && !order.trackingId && shippingAddress) {
           try {
             const logistics = getLogisticsProvider();
-            
-            // Map items for logistics
+
             const items = (order as any).items?.map((i: any) => ({
               name: i.medicine?.name || 'Medical Supplies',
               quantity: i.quantity,
@@ -90,7 +154,7 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
 
             const shipmentRes = await logistics.createShipment({
               orderId: order.id,
-              weightInKg: 0.5, // Default weight
+              weightInKg: 0.5,
               paymentMethod: order.paymentMethod === 'COD' ? 'COD' : 'Prepaid',
               codAmount: order.paymentMethod === 'COD' ? Number(order.finalAmount) : 0,
               deliveryAddress: {
@@ -109,14 +173,13 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
               order.trackingId = shipmentRes.trackingId;
               order.shipmentId = shipmentRes.shipmentId;
               order.courierName = process.env.LOGISTICS_PROVIDER || 'Ekart Logistics';
-              
-              // Add tracking info to timeline
-              let timeline = [];
-              try { timeline = JSON.parse(order.trackingTimeline || '[]'); } catch(e){}
+
+              const timeline = parseTrackingTimeline(order.trackingTimeline);
               timeline.push({
                 status: 'Shipping Initiated',
                 time: new Date().toISOString(),
-                desc: `Courier: ${order.courierName} | AWB: ${order.trackingId}`
+                desc: `Courier: ${order.courierName} | AWB: ${order.trackingId}`,
+                department: 'Dispatch / Logistics',
               });
               order.trackingTimeline = JSON.stringify(timeline);
             }
@@ -126,32 +189,48 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
         }
 
         // Send normal status update email
-        sendOrderStatusEmail(user, order, status).catch(console.error);
+        sendOrderStatusEmail(user, order, targetStatus).catch(console.error);
       }
 
       await order.save();
-      
-      if (status || trackingMessage || paymentStatus) {
-        let title = 'Order Update';
-        let msg = `Your order #OD-${order.id} has an update: ${status || order.status}`;
 
-        if (status) {
-          switch (status) {
-            case 'Confirmed':
+      if (statusChanged || cleanTrackingMsg || paymentStatus) {
+        let title = 'Order Update';
+        let msg = `Your order #OD-${order.id} has an update: ${targetStatus}`;
+
+        if (statusChanged) {
+          switch (targetStatus) {
+            case 'Order Pending':
+              title = 'Order Pending ⏳';
+              msg = `Your order #OD-${order.id} is pending verification.`;
+              break;
+            case 'Order Confirmed':
               title = 'Order Confirmed! ✅';
-              msg = `Your order #OD-${order.id} has been confirmed and is being packed.`;
+              msg = `Your order #OD-${order.id} has been confirmed.`;
+              break;
+            case 'Prescription Review':
+              title = 'Prescription Review 📋';
+              msg = `Your order #OD-${order.id} is currently under pharmacist review.`;
+              break;
+            case 'Stock Replenishment':
+              title = 'Stock Replenishment 🔄';
+              msg = `Restocking is in progress for an item in your order #OD-${order.id}.`;
+              break;
+            case 'Packaging Pending':
+              title = 'Packaging Pending 📦';
+              msg = `Your order #OD-${order.id} is queued for pharmacy packaging.`;
               break;
             case 'Packed':
               title = 'Order Packed! 📦';
               msg = `Your order #OD-${order.id} is packed and ready for dispatch.`;
               break;
-            case 'Shipped':
-              title = 'Order Shipped! 🚚';
-              msg = `Your order #OD-${order.id} has been shipped${order.courierName ? ` via ${order.courierName}` : ''}${order.trackingId ? ` (AWB: ${order.trackingId})` : ''}.`;
+            case 'Dispatch Pending':
+              title = 'Dispatch Pending 🏷️';
+              msg = `Your order #OD-${order.id} is awaiting courier pickup.`;
               break;
-            case 'Out For Delivery':
-              title = 'Out For Delivery! 🛵';
-              msg = `Your order #OD-${order.id} is out for delivery today. Please keep your phone available!`;
+            case 'Dispatched':
+              title = 'Order Dispatched! 🚚';
+              msg = `Your order #OD-${order.id} has been dispatched${order.courierName ? ` via ${order.courierName}` : ''}${order.trackingId ? ` (AWB: ${order.trackingId})` : ''}.`;
               break;
             case 'Delivered':
               title = 'Order Delivered! 🎉';
@@ -163,11 +242,11 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
               break;
             default:
               title = 'Order Status Updated';
-              msg = `Your order #OD-${order.id} status is now: ${status}`;
+              msg = `Your order #OD-${order.id} status is now: ${targetStatus}`;
           }
-        } else if (trackingMessage) {
+        } else if (cleanTrackingMsg) {
           title = 'Order Tracking Update 📍';
-          msg = `Update for order #OD-${order.id}: ${trackingMessage}`;
+          msg = `Update for order #OD-${order.id}: ${cleanTrackingMsg}`;
         } else if (paymentStatus) {
           title = 'Payment Update 💳';
           msg = `Payment status for order #OD-${order.id} is now ${paymentStatus}.`;
@@ -187,18 +266,18 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
           msg,
           {
             orderId: String(order.id),
-            status: String(status || order.status),
+            status: String(targetStatus),
             type: 'order_status_update'
           }
         ).catch(e => console.error('[Order Update Push] Failed to notify user:', e));
 
         // Send WhatsApp status notification via WATI
-        if (status && user.phone) {
+        if (statusChanged && user.phone) {
           sendWatiOrderStatusUpdate({
             phone: user.phone,
             customerName: user.name || 'Customer',
             orderId: order.id,
-            status,
+            status: targetStatus,
             courierName: order.courierName,
             trackingId: order.trackingId
           }).catch(e => console.error('[WATI Status Update] Failed to notify customer:', e));
