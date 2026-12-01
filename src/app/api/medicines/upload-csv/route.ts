@@ -4,6 +4,7 @@ import { authenticateJWT, authorizeRoles } from '../../../../middleware/auth';
 import { Medicine, Brand, Category, MedicineSection, Inventory } from '../../../../models';
 import redisClient from '../../../../config/redis';
 import { resolveOrCreateCategory, ensureCategoryActiveForMedicine, slugify } from '@/lib/autoCategorize';
+import { Sequelize } from 'sequelize';
 import * as XLSX from 'xlsx';
 
 export async function POST(req: NextRequest) {
@@ -32,8 +33,34 @@ export async function POST(req: NextRequest) {
 
     let rows: Record<string, string>[] = [];
 
+    const KNOWN_EXACT_HEADERS = new Set([
+      'id', 'name', 'brand name', 'medicine name', 'product name', 'item name', 'medicine',
+      'generic name', 'genericname', 'composition/salt name', 'composition', 'salt name',
+      'salt', 'active ingredient', 'molecules', 'marketed by', 'manufacturer', 'brand',
+      'mfg by', 'company', 'make', 'dosebox rate', 'discount price', 'discountprice',
+      'offer price', 'sale price', 'selling price', 'our price', 'mrp', 'price', 'rate',
+      'maximum retail price', 'pack size', 'packsize', 'packaging', 'packing', 'package size',
+      'unit', 'storage requirement', 'storageinstructions', 'storage instructions', 'storage',
+      'storage conditions', 'storage condition', 'dosage', 'dose', 'how to use', 'usage',
+      'administration', 'dosage instructions', 'directions', 'direction for use',
+      'description', 'details', 'overview', 'about', 'uses', 'indications',
+      'product description', 'side effects', 'sideeffects', 'side_effects', 'adverse effects',
+      'adverse reactions', 'side effect', 'pap offer', 'papoffer', 'pap', 'hsn code',
+      'hsn_code', 'hsncode', 'hsn code/sac', 'hsn/sac', 'hsn', 'prescription required',
+      'prescriptionrequired', 'rx required', 'rx', 'prescription', 'category', 'categories',
+      'category name', 'department', 'specialty', 'speciality', 'therapeutic class',
+      'therapeutic category', 'therapy', 'condition', 'group', 'class', 'sub category',
+      'stock', 'status', 'contentstatus', 'is active', 'image', 'images', 'image url', 'photo'
+    ]);
+
     // --- Helper: extract category name from a "CATEGORY (...)" context row ---
-    const extractCategoryFromRow = (rowStr: string): string | null => {
+    // Only matches short section-divider rows (<= 4 non-empty cells, no HTML prose)
+    const extractCategoryFromRow = (row: any[]): string | null => {
+      const nonEmpty = row.map(c => String(c ?? '').trim()).filter(Boolean);
+      if (nonEmpty.length === 0 || nonEmpty.length > 4) return null;
+      if (nonEmpty.some(c => c.length > 180 || /<[a-z!/][^>]*>/i.test(c))) return null;
+
+      const rowStr = nonEmpty.join('\t');
       const lower = rowStr.toLowerCase();
       if (
         !lower.includes('category (by specialty)') &&
@@ -53,16 +80,18 @@ export async function POST(req: NextRequest) {
     };
 
     // --- Helper: is this row a column-header row ---
-    const isHeaderRow = (rowStr: string) => {
-      const lower = rowStr.toLowerCase();
-      return (
-        lower.includes('brand name') ||
-        lower.includes('generic name') ||
-        lower.includes('composition') ||
-        lower.includes('medicine name') ||
-        lower.includes('product name') ||
-        (lower.includes('name') && (lower.includes('price') || lower.includes('mrp') || lower.includes('stock') || lower.includes('hsn') || lower.includes('rate') || lower.includes('brand') || lower.includes('category')))
-      );
+    // Inspects individual cells so HTML descriptions mentioning words like "composition" never hijack headers
+    const isHeaderRow = (row: any[]): boolean => {
+      const cells = row.map(c => String(c ?? '').trim());
+      if (cells.some(c => c.length > 150 || /<[a-z!/][^>]*>/i.test(c))) {
+        return false;
+      }
+
+      const lowerCells = cells.map(c => c.toLowerCase()).filter(Boolean);
+      if (lowerCells.length === 0) return false;
+
+      const exactMatches = lowerCells.filter(c => KNOWN_EXACT_HEADERS.has(c) || c.startsWith('section:'));
+      return exactMatches.length >= 2;
     };
 
     // --- Unified Parsing with XLSX (handles XLSX, XLS, and multi-line quoted CSV flawlessly) ---
@@ -73,26 +102,40 @@ export async function POST(req: NextRequest) {
     const rawData: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
     let currentHeaders: string[] = [];
+    const originalSectionTitles: Record<string, string> = {};
     let currentCategory = '';
+
+    const setHeadersFromRow = (row: any[]) => {
+      currentHeaders = row.map(h => {
+        const trimmed = String(h ?? '').trim();
+        const lower = trimmed.toLowerCase();
+        if (lower.startsWith('section:')) {
+          const origTitle = trimmed.replace(/^section:\s*/i, '').trim();
+          if (origTitle && !originalSectionTitles[lower]) {
+            originalSectionTitles[lower] = origTitle;
+          }
+        }
+        return lower;
+      });
+    };
 
     for (let i = 0; i < rawData.length; i++) {
       const row = rawData[i];
       if (!row || row.every(c => !String(c ?? '').trim())) continue;
-      const rowStr = row.map(c => String(c ?? '')).join('\t');
 
       // Detect category context rows (e.g. "CATEGORY (BY SPECIALTY)...")
-      const detectedCat = extractCategoryFromRow(rowStr);
+      const detectedCat = extractCategoryFromRow(row);
       if (detectedCat) { currentCategory = detectedCat; continue; }
 
       // Detect header row (first header row or re-usable section headers)
-      if (isHeaderRow(rowStr)) {
-        currentHeaders = row.map(h => String(h).trim().toLowerCase());
+      if (isHeaderRow(row)) {
+        setHeadersFromRow(row);
         continue;
       }
 
       // If headers not encountered yet, use current row as headers
       if (currentHeaders.length === 0) {
-        currentHeaders = row.map(h => String(h).trim().toLowerCase());
+        setHeadersFromRow(row);
         continue;
       }
 
@@ -336,6 +379,23 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Ensure dosage and storageInstructions columns support full clinical instructions (>255 chars)
+    try {
+      const seq = (Medicine as any).sequelize;
+      if (seq) {
+        const [cols]: any = await seq.query(
+          "SHOW COLUMNS FROM medicines WHERE Field IN ('dosage', 'storageInstructions')"
+        );
+        const needsAlter = Array.isArray(cols) && cols.some((c: any) => String(c.Type || '').toLowerCase().startsWith('varchar'));
+        if (needsAlter) {
+          await seq.query('ALTER TABLE medicines MODIFY COLUMN dosage TEXT NOT NULL, MODIFY COLUMN storageInstructions TEXT NULL');
+          console.log('[Upload-CSV] Automatically widened dosage & storageInstructions columns to TEXT.');
+        }
+      }
+    } catch (schemaErr) {
+      console.warn('[Upload-CSV Schema Check Warning]:', schemaErr);
+    }
+
     let successCount = 0;
     let errorCount = 0;
     let createdCount = 0;
@@ -380,72 +440,106 @@ export async function POST(req: NextRequest) {
         affectedCategoryIds.add(categoryId);
 
         // 3. Extract dynamic sections if present in row (e.g. from exported excel with Section: ...)
-        const sectionKeys = Object.keys(rowData).filter(k => k.startsWith('section: '));
+        const sectionKeys = Object.keys(rowData).filter(k => k.startsWith('section:'));
         const extractedSections: Array<{ title: string; content: string }> = [];
 
         sectionKeys.forEach(secKey => {
-          const secTitle = secKey.replace(/^section:\s*/i, '').trim();
+          const secTitle = originalSectionTitles[secKey] || secKey.replace(/^section:\s*/i, '').trim();
           const secContent = rowData[secKey]?.trim();
           if (secContent) {
             extractedSections.push({ title: secTitle, content: secContent });
           }
         });
 
-        // Check if medicine already exists in DB
-        const existingMed: any = await (Medicine as any).findOne({ where: { name: rowData.name } });
+        const cleanName = rowData.name.trim();
 
-        // 4. Populate rich medicine information from sections or preserve existing generated descriptions
+        // Case-insensitive & trimmed lookup so exported/distributor names always match existing rows
+        let existingMed: any = await (Medicine as any).findOne({
+          where: { name: cleanName },
+          include: [{ model: MedicineSection, as: 'sections' }]
+        });
+        if (!existingMed) {
+          existingMed = await (Medicine as any).findOne({
+            where: Sequelize.where(
+              Sequelize.fn('LOWER', Sequelize.fn('TRIM', Sequelize.col('name'))),
+              cleanName.toLowerCase()
+            ),
+            include: [{ model: MedicineSection, as: 'sections' }]
+          });
+        }
+
+        const isStaticFallback = (val?: string | null): boolean => {
+          if (!val) return true;
+          const v = val.trim();
+          if (!v || v.toLowerCase() === 'unknown') return true;
+          return (
+            v.includes('Formulated for clinical therapeutic management under medical guidance') ||
+            v.includes('Take as prescribed by your treating physician or oncologist according to clinical instructions') ||
+            v.includes('Common side effects may include mild gastrointestinal discomfort, dizziness, or headache depending on individual tolerance') ||
+            v.includes('is a high-grade pharmaceutical formulation containing active ingredient')
+          );
+        };
+
+        const extractFromSections = (sectionsList: Array<{ title: string; content: string }>) => {
+          let introPart = '';
+          let usesPart = '';
+          let side = '';
+          let dose = '';
+          let store = '';
+
+          for (const sec of sectionsList) {
+            const lowerT = (sec.title || '').toLowerCase();
+            if (lowerT.includes('introduction')) introPart = sec.content;
+            else if (lowerT.includes('uses') && !lowerT.includes('how to use')) usesPart = sec.content;
+            else if (!introPart && lowerT.includes('about')) introPart = sec.content;
+
+            if (!side && lowerT.includes('side effect')) side = sec.content;
+            if (!dose && (lowerT.includes('how to use') || lowerT.includes('dosage'))) dose = sec.content;
+            if (!store && (lowerT.includes('storage') || lowerT.includes('conditions'))) store = sec.content;
+          }
+
+          const desc = introPart && usesPart
+            ? `${introPart}\n\n${usesPart}`
+            : (introPart || usesPart || '');
+          return { desc, side, dose, store };
+        };
+
+        // 4. Populate rich medicine information from CSV sections, DB sections, or existing rich columns
         let resolvedDescription = rowData.description?.trim();
         let resolvedSideEffects = rowData.sideeffects?.trim();
         let resolvedDosage = rowData.dosage?.trim();
         let resolvedStorage = rowData.storageinstructions?.trim();
         let resolvedPackSize = rowData.packsize?.trim();
 
-        // If the row has generated sections, extract and merge them
         if (extractedSections.length > 0) {
-          let introPart = '';
-          let usesPart = '';
-
-          extractedSections.forEach(sec => {
-            const lowerT = sec.title.toLowerCase();
-            if (lowerT.includes('introduction')) {
-              introPart = sec.content;
-            } else if (lowerT.includes('uses') && !lowerT.includes('how to use')) {
-              usesPart = sec.content;
-            } else if (!introPart && lowerT.includes('about')) {
-              introPart = sec.content;
-            }
-
-            if (!resolvedSideEffects && lowerT.includes('side effect')) {
-              resolvedSideEffects = sec.content;
-            }
-            if ((!resolvedDosage || resolvedDosage.toLowerCase() === 'unknown') && (lowerT.includes('how to use') || lowerT.includes('dosage'))) {
-              resolvedDosage = sec.content;
-            }
-            if (!resolvedStorage && (lowerT.includes('storage') || lowerT.includes('conditions'))) {
-              resolvedStorage = sec.content;
-            }
-          });
-
-          // Combine Introduction and Uses for full, rich description
-          if (introPart && usesPart) {
-            resolvedDescription = `${introPart}\n\n${usesPart}`;
-          } else if (introPart) {
-            resolvedDescription = introPart;
-          } else if (usesPart) {
-            resolvedDescription = usesPart;
-          }
+          const parsed = extractFromSections(extractedSections);
+          if (parsed.desc) resolvedDescription = parsed.desc;
+          if (isStaticFallback(resolvedSideEffects) && parsed.side) resolvedSideEffects = parsed.side;
+          if (isStaticFallback(resolvedDosage) && parsed.dose) resolvedDosage = parsed.dose;
+          if (!resolvedStorage && parsed.store) resolvedStorage = parsed.store;
         }
 
-        // If existing medicine in DB already has rich details, preserve them! Never overwrite with generic fallbacks
+        // Recover from DB MedicineSections if CSV row lacked sections (e.g. distributor sheet upload)
         if (existingMed) {
-          if (!resolvedDescription && existingMed.description) {
+          const dbSections = Array.isArray(existingMed.sections)
+            ? existingMed.sections.map((s: any) => ({ title: s.title, content: s.content }))
+            : [];
+          if (dbSections.length > 0) {
+            const dbParsed = extractFromSections(dbSections);
+            if (isStaticFallback(resolvedDescription) && dbParsed.desc) resolvedDescription = dbParsed.desc;
+            if (isStaticFallback(resolvedSideEffects) && dbParsed.side) resolvedSideEffects = dbParsed.side;
+            if (isStaticFallback(resolvedDosage) && dbParsed.dose) resolvedDosage = dbParsed.dose;
+            if (!resolvedStorage && dbParsed.store) resolvedStorage = dbParsed.store;
+          }
+
+          // Preserve non-static existing details if incoming row didn't supply them
+          if (isStaticFallback(resolvedDescription) && !isStaticFallback(existingMed.description)) {
             resolvedDescription = existingMed.description;
           }
-          if (!resolvedSideEffects && existingMed.sideEffects) {
+          if (isStaticFallback(resolvedSideEffects) && !isStaticFallback(existingMed.sideEffects)) {
             resolvedSideEffects = existingMed.sideEffects;
           }
-          if ((!resolvedDosage || resolvedDosage.toLowerCase() === 'unknown') && existingMed.dosage && existingMed.dosage !== 'Unknown') {
+          if (isStaticFallback(resolvedDosage) && !isStaticFallback(existingMed.dosage)) {
             resolvedDosage = existingMed.dosage;
           }
           if (!resolvedStorage && existingMed.storageInstructions) {
