@@ -4,6 +4,11 @@ import { authenticateJWT, authorizeRoles } from '../../../../middleware/auth';
 import { Medicine, Brand, Category, MedicineSection, Inventory } from '../../../../models';
 import redisClient from '../../../../config/redis';
 import { resolveOrCreateCategory, ensureCategoryActiveForMedicine, slugify } from '@/lib/autoCategorize';
+import {
+  isStaticMedicineFallback,
+  extractMedicineFieldsFromSections,
+  ensureMedicineTextColumns,
+} from '@/lib/medicineSections';
 import { Sequelize } from 'sequelize';
 import * as XLSX from 'xlsx';
 
@@ -380,21 +385,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Ensure dosage and storageInstructions columns support full clinical instructions (>255 chars)
-    try {
-      const seq = (Medicine as any).sequelize;
-      if (seq) {
-        const [cols]: any = await seq.query(
-          "SHOW COLUMNS FROM medicines WHERE Field IN ('dosage', 'storageInstructions')"
-        );
-        const needsAlter = Array.isArray(cols) && cols.some((c: any) => String(c.Type || '').toLowerCase().startsWith('varchar'));
-        if (needsAlter) {
-          await seq.query('ALTER TABLE medicines MODIFY COLUMN dosage TEXT NOT NULL, MODIFY COLUMN storageInstructions TEXT NULL');
-          console.log('[Upload-CSV] Automatically widened dosage & storageInstructions columns to TEXT.');
-        }
-      }
-    } catch (schemaErr) {
-      console.warn('[Upload-CSV Schema Check Warning]:', schemaErr);
-    }
+    await ensureMedicineTextColumns((Medicine as any).sequelize);
 
     let successCount = 0;
     let errorCount = 0;
@@ -468,42 +459,6 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        const isStaticFallback = (val?: string | null): boolean => {
-          if (!val) return true;
-          const v = val.trim();
-          if (!v || v.toLowerCase() === 'unknown') return true;
-          return (
-            v.includes('Formulated for clinical therapeutic management under medical guidance') ||
-            v.includes('Take as prescribed by your treating physician or oncologist according to clinical instructions') ||
-            v.includes('Common side effects may include mild gastrointestinal discomfort, dizziness, or headache depending on individual tolerance') ||
-            v.includes('is a high-grade pharmaceutical formulation containing active ingredient')
-          );
-        };
-
-        const extractFromSections = (sectionsList: Array<{ title: string; content: string }>) => {
-          let introPart = '';
-          let usesPart = '';
-          let side = '';
-          let dose = '';
-          let store = '';
-
-          for (const sec of sectionsList) {
-            const lowerT = (sec.title || '').toLowerCase();
-            if (lowerT.includes('introduction')) introPart = sec.content;
-            else if (lowerT.includes('uses') && !lowerT.includes('how to use')) usesPart = sec.content;
-            else if (!introPart && lowerT.includes('about')) introPart = sec.content;
-
-            if (!side && lowerT.includes('side effect')) side = sec.content;
-            if (!dose && (lowerT.includes('how to use') || lowerT.includes('dosage'))) dose = sec.content;
-            if (!store && (lowerT.includes('storage') || lowerT.includes('conditions'))) store = sec.content;
-          }
-
-          const desc = introPart && usesPart
-            ? `${introPart}\n\n${usesPart}`
-            : (introPart || usesPart || '');
-          return { desc, side, dose, store };
-        };
-
         // 4. Populate rich medicine information from CSV sections, DB sections, or existing rich columns
         let resolvedDescription = rowData.description?.trim();
         let resolvedSideEffects = rowData.sideeffects?.trim();
@@ -512,11 +467,11 @@ export async function POST(req: NextRequest) {
         let resolvedPackSize = rowData.packsize?.trim();
 
         if (extractedSections.length > 0) {
-          const parsed = extractFromSections(extractedSections);
-          if (parsed.desc) resolvedDescription = parsed.desc;
-          if (isStaticFallback(resolvedSideEffects) && parsed.side) resolvedSideEffects = parsed.side;
-          if (isStaticFallback(resolvedDosage) && parsed.dose) resolvedDosage = parsed.dose;
-          if (!resolvedStorage && parsed.store) resolvedStorage = parsed.store;
+          const parsed = extractMedicineFieldsFromSections(extractedSections);
+          if (parsed.description) resolvedDescription = parsed.description;
+          if (isStaticMedicineFallback(resolvedSideEffects) && parsed.sideEffects) resolvedSideEffects = parsed.sideEffects;
+          if (isStaticMedicineFallback(resolvedDosage) && parsed.dosage) resolvedDosage = parsed.dosage;
+          if (!resolvedStorage && parsed.storageInstructions) resolvedStorage = parsed.storageInstructions;
         }
 
         // Recover from DB MedicineSections if CSV row lacked sections (e.g. distributor sheet upload)
@@ -525,21 +480,21 @@ export async function POST(req: NextRequest) {
             ? existingMed.sections.map((s: any) => ({ title: s.title, content: s.content }))
             : [];
           if (dbSections.length > 0) {
-            const dbParsed = extractFromSections(dbSections);
-            if (isStaticFallback(resolvedDescription) && dbParsed.desc) resolvedDescription = dbParsed.desc;
-            if (isStaticFallback(resolvedSideEffects) && dbParsed.side) resolvedSideEffects = dbParsed.side;
-            if (isStaticFallback(resolvedDosage) && dbParsed.dose) resolvedDosage = dbParsed.dose;
-            if (!resolvedStorage && dbParsed.store) resolvedStorage = dbParsed.store;
+            const dbParsed = extractMedicineFieldsFromSections(dbSections);
+            if (isStaticMedicineFallback(resolvedDescription) && dbParsed.description) resolvedDescription = dbParsed.description;
+            if (isStaticMedicineFallback(resolvedSideEffects) && dbParsed.sideEffects) resolvedSideEffects = dbParsed.sideEffects;
+            if (isStaticMedicineFallback(resolvedDosage) && dbParsed.dosage) resolvedDosage = dbParsed.dosage;
+            if (!resolvedStorage && dbParsed.storageInstructions) resolvedStorage = dbParsed.storageInstructions;
           }
 
           // Preserve non-static existing details if incoming row didn't supply them
-          if (isStaticFallback(resolvedDescription) && !isStaticFallback(existingMed.description)) {
+          if (isStaticMedicineFallback(resolvedDescription) && !isStaticMedicineFallback(existingMed.description)) {
             resolvedDescription = existingMed.description;
           }
-          if (isStaticFallback(resolvedSideEffects) && !isStaticFallback(existingMed.sideEffects)) {
+          if (isStaticMedicineFallback(resolvedSideEffects) && !isStaticMedicineFallback(existingMed.sideEffects)) {
             resolvedSideEffects = existingMed.sideEffects;
           }
-          if (isStaticFallback(resolvedDosage) && !isStaticFallback(existingMed.dosage)) {
+          if (isStaticMedicineFallback(resolvedDosage) && !isStaticMedicineFallback(existingMed.dosage)) {
             resolvedDosage = existingMed.dosage;
           }
           if (!resolvedStorage && existingMed.storageInstructions) {

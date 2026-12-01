@@ -4,6 +4,7 @@ import { Medicine, Category, Brand, Inventory, Review, User, MedicineSection, Dr
 import sequelize from '../../../../config/database';
 import redisClient from '../../../../config/redis';
 import { detectCategoryId, ensureCategoryActiveForMedicine } from '@/lib/autoCategorize';
+import { buildMedicineSyncUpdate, ensureMedicineTextColumns } from '@/lib/medicineSections';
 
 async function clearMedicinesCache() {
   if (redisClient.isOpen) {
@@ -115,6 +116,17 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       const toDelete = existingIds.filter(id => !updatedIds.includes(id));
       if (toDelete.length > 0) {
         await MedicineSection.destroy({ where: { id: toDelete } });
+      }
+
+      // Keep parent medicines summary columns synchronized with edited/AI-generated sections
+      const syncPayload = buildMedicineSyncUpdate(
+        medicine,
+        body.sections,
+        !body.description || !body.sideEffects || !body.dosage
+      );
+      if (Object.keys(syncPayload).length > 0) {
+        await ensureMedicineTextColumns(sequelize);
+        await medicine.update(syncPayload);
       }
     }
 
