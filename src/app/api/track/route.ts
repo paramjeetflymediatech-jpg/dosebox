@@ -4,8 +4,19 @@ import { UserActivity } from '../../../models';
 import { authenticateJWT } from '../../../middleware/auth';
 import { randomUUID } from 'crypto';
 
+let activityTableSynced = false;
+async function ensureActivityTable() {
+  if (activityTableSynced) return;
+  try {
+    await UserActivity.sync();
+  } finally {
+    activityTableSynced = true;
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
+    await ensureActivityTable();
     const body = await req.json();
     const { action, path, details, deviceType, screenResolution, language, timezone, referrer } = body;
 

@@ -11,6 +11,9 @@ function Tracker() {
   const lastTrackedUrl = useRef('');
 
   useEffect(() => {
+    // Exclude internal admin/staff dashboard navigation from storefront visitor analytics
+    if (pathname?.startsWith('/dashboard')) return;
+
     const url = pathname + (searchParams.toString() ? `?${searchParams.toString()}` : '');
     
     // Simple deduplication for strict mode / fast renders
@@ -28,10 +31,14 @@ function Tracker() {
         const language = typeof navigator !== 'undefined' ? navigator.language : undefined;
         const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
         const referrer = document.referrer;
+        const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
 
         await fetch('/api/track', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
           body: JSON.stringify({
             action: 'page_view',
             path: url,

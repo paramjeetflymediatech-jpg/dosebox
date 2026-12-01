@@ -11,6 +11,7 @@ import {
   Activity,
   ArrowRight,
   Layers,
+  Globe,
 } from 'lucide-react';
 import {
   BarChart,
@@ -84,15 +85,67 @@ export interface OperationalMetricsData {
   }>;
 }
 
+export interface VisitorSummaryData {
+  uniqueVisitors: number;
+  websiteVisits: number;
+  totalPageViews: number;
+  todayUniqueVisitors: number;
+  last7DaysUniqueVisitors: number;
+}
+
 export default function OperationalOverviewSection({
   metrics,
+  visitorSummary,
 }: {
   metrics: OperationalMetricsData | null;
+  visitorSummary?: VisitorSummaryData | null;
 }) {
   if (!metrics) return null;
 
   return (
     <div className="space-y-6 pt-2">
+      {visitorSummary && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                <Globe className="w-5 h-5 text-brand-600" /> Website Visitor &amp; Traffic Snapshot
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Live storefront visitors, unique sessions, and page traffic summary.
+              </p>
+            </div>
+            <Link
+              href="/dashboard/admin/analytics"
+              className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white self-start sm:self-auto"
+            >
+              Open Visitor Analytics <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+              <p className="text-[11px] font-bold uppercase text-slate-400">Unique Visitors</p>
+              <p className="text-xl font-black text-slate-900 mt-0.5">{visitorSummary.uniqueVisitors.toLocaleString()}</p>
+            </div>
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+              <p className="text-[11px] font-bold uppercase text-slate-400">Website Visits</p>
+              <p className="text-xl font-black text-brand-600 mt-0.5">{visitorSummary.websiteVisits.toLocaleString()}</p>
+            </div>
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+              <p className="text-[11px] font-bold uppercase text-slate-400">Total Page Views</p>
+              <p className="text-xl font-black text-indigo-600 mt-0.5">{visitorSummary.totalPageViews.toLocaleString()}</p>
+            </div>
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+              <p className="text-[11px] font-bold uppercase text-slate-400">Today Visitors</p>
+              <p className="text-xl font-black text-emerald-600 mt-0.5">{visitorSummary.todayUniqueVisitors.toLocaleString()}</p>
+            </div>
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 col-span-2 sm:col-span-1">
+              <p className="text-[11px] font-bold uppercase text-slate-400">Last 7 Days</p>
+              <p className="text-xl font-black text-slate-800 mt-0.5">{visitorSummary.last7DaysUniqueVisitors.toLocaleString()}</p>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 flex items-center gap-2.5">

@@ -29,6 +29,7 @@ import {
   Clock,
   Home,
   FileSpreadsheet,
+  BarChart3,
   Lock,
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
@@ -151,6 +152,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         'orders.step.dispatch',
         'operations.manage',
       ],
+    },
+    {
+      name: 'Visitor Analytics',
+      href: '/dashboard/admin/analytics',
+      icon: BarChart3,
+      requiredAny: ['dashboard.view', 'operations.manage', 'settings.manage'],
     },
     { name: 'Prescriptions', href: '/dashboard/admin/prescriptions', icon: FileText, requiredAny: ['prescriptions.manage'] },
     { name: 'Users & Employees', href: '/dashboard/admin/users', icon: Users, requiredAny: ['users.manage'] },

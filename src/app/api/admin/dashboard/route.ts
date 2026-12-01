@@ -2,11 +2,12 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateJWT, authorizePermission } from '../../../../middleware/auth';
 import { Op, col } from 'sequelize';
-import { Order, User, Medicine, Category, Inventory, Prescription, Doctor } from '../../../../models';
+import { Order, User, Medicine, Category, Inventory, Prescription, Doctor, UserActivity } from '../../../../models';
 import { isStaffRole } from '../../../../lib/rbac';
 import { ORDER_WORKFLOW_STEPS, OrderWorkflowStep, STEP_METADATA, normalizeOrderStatus } from '../../../../lib/orderWorkflow';
 import { ensureOrderWorkflowColumns } from '../../../../lib/orderWorkflowSchema';
 import { computeOrderTimingMetrics, formatDuration } from '../../../../lib/orderTimelineMetrics';
+import { computeVisitorAnalytics } from '../../../../lib/visitorAnalytics';
 
 export async function GET(req: NextRequest) {
   try {
@@ -400,6 +401,48 @@ export async function GET(req: NextRequest) {
       attentionOrders,
     };
 
+    // --- WEBSITE VISITOR SUMMARY ---
+    let visitorSummary = {
+      uniqueVisitors: 0,
+      websiteVisits: 0,
+      totalPageViews: 0,
+      todayUniqueVisitors: 0,
+      last7DaysUniqueVisitors: 0,
+    };
+    try {
+      await UserActivity.sync();
+      const allViews = await UserActivity.findAll({
+        where: {
+          action: 'page_view',
+          path: { [Op.notLike]: '/dashboard%' },
+        },
+        order: [['createdAt', 'ASC']],
+      });
+      const plainViews = allViews.map((v: any) => v.toJSON());
+      const overall = computeVisitorAnalytics(plainViews);
+
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const todayViews = plainViews.filter((v: any) => new Date(v.createdAt) >= startOfToday);
+      const todayStats = computeVisitorAnalytics(todayViews);
+
+      const start7d = new Date();
+      start7d.setDate(start7d.getDate() - 6);
+      start7d.setHours(0, 0, 0, 0);
+      const views7d = plainViews.filter((v: any) => new Date(v.createdAt) >= start7d);
+      const stats7d = computeVisitorAnalytics(views7d);
+
+      visitorSummary = {
+        uniqueVisitors: overall.summary.uniqueVisitors,
+        websiteVisits: overall.summary.websiteVisits,
+        totalPageViews: overall.summary.totalPageViews,
+        todayUniqueVisitors: todayStats.summary.uniqueVisitors,
+        last7DaysUniqueVisitors: stats7d.summary.uniqueVisitors,
+      };
+    } catch (visErr) {
+      console.warn('[Dashboard Visitor Summary Warning]:', visErr);
+    }
+
     return NextResponse.json({
       success: true,
       data: {
@@ -416,6 +459,7 @@ export async function GET(req: NextRequest) {
         charts: { revenueChart, customerGrowthChart, orderHealthChart },
         topSellingMedicines, topCategories, medicoStats,
         operationalMetrics,
+        visitorSummary,
       }
     }, { status: 200 });
   } catch (error: any) {

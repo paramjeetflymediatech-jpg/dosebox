@@ -16,7 +16,7 @@ import {
   printOrderInvoicePdf,
 } from '@/lib/invoiceActions';
 import { normalizeOrderStatus } from '@/lib/orderWorkflow';
-import OperationalOverviewSection, { OperationalMetricsData } from '@/components/admin/OperationalOverviewSection';
+import OperationalOverviewSection, { OperationalMetricsData, VisitorSummaryData } from '@/components/admin/OperationalOverviewSection';
 import toast from 'react-hot-toast';
 
 // Dynamically render charts to prevent SSR hydration errors
@@ -469,6 +469,7 @@ function LeadershipDashboard({ user }: any) {
   const [growthChart, setGrowthChart] = useState<any[]>([]);
   const [orderHealthChart, setOrderHealthChart] = useState<any[]>([]);
   const [operationalMetrics, setOperationalMetrics] = useState<OperationalMetricsData | null>(null);
+  const [visitorSummary, setVisitorSummary] = useState<VisitorSummaryData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -482,6 +483,7 @@ function LeadershipDashboard({ user }: any) {
         setGrowthChart(statsData.charts.customerGrowthChart);
         setOrderHealthChart(statsData.charts.orderHealthChart || []);
         setOperationalMetrics(statsData.operationalMetrics || null);
+        setVisitorSummary(statsData.visitorSummary || null);
       } catch (err) {
         console.error('Failed to load leadership stats', err);
       } finally {
@@ -662,7 +664,7 @@ function LeadershipDashboard({ user }: any) {
 
       </div>
 
-      <OperationalOverviewSection metrics={operationalMetrics} />
+      <OperationalOverviewSection metrics={operationalMetrics} visitorSummary={visitorSummary} />
     </div>
   );
 }
@@ -673,6 +675,7 @@ function AdminDashboard({ user }: any) {
   const [growthChart, setGrowthChart] = useState<any[]>([]);
   const [orderHealthChart, setOrderHealthChart] = useState<any[]>([]);
   const [operationalMetrics, setOperationalMetrics] = useState<OperationalMetricsData | null>(null);
+  const [visitorSummary, setVisitorSummary] = useState<VisitorSummaryData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -686,6 +689,7 @@ function AdminDashboard({ user }: any) {
         setGrowthChart(statsData.charts.customerGrowthChart);
         setOrderHealthChart(statsData.charts.orderHealthChart || []);
         setOperationalMetrics(statsData.operationalMetrics || null);
+        setVisitorSummary(statsData.visitorSummary || null);
       } catch (err) {
         console.error('Failed to load admin stats', err);
       } finally {
@@ -927,7 +931,7 @@ function AdminDashboard({ user }: any) {
 
       </div>
 
-      <OperationalOverviewSection metrics={operationalMetrics} />
+      <OperationalOverviewSection metrics={operationalMetrics} visitorSummary={visitorSummary} />
     </div>
   );
 }
