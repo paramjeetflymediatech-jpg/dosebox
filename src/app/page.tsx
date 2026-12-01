@@ -18,6 +18,7 @@ import { useGSAP } from '@gsap/react';
 import { formatCurrency, calculateUnitPrice } from '@/lib/utils';
 import SupportContactSection from '../components/SupportContactSection';
 import SafeHtmlContent from '@/components/common/SafeHtmlContent';
+import MedicineSearchBar from '@/components/common/MedicineSearchBar';
 
 if (typeof window !== 'undefined') {
   gsap.registerPlugin(ScrollTrigger, useGSAP);
@@ -48,7 +49,9 @@ interface Medicine {
   storageInstructions?: string;
   isColdChain?: boolean;
   papOffer?: string;
+  manufacturer?: string;
   brand?: { name: string };
+  categoryDetail?: { name: string };
 }
 
 interface Category {
@@ -546,29 +549,13 @@ export default function HomePage() {
             DoseBox is India's digital super-speciality pharmacy. Find life-saving oncology, kidney, and transplant medications with absolute cold-chain logistics and deep price transparency.
           </p>
 
-          {/* Centered Search Bar */}
-          {/* <form onSubmit={handleSearchSubmit} className="w-full max-w-2xl bg-white p-2 rounded-2xl sm:rounded-full border border-slate-200 shadow-lg flex flex-col sm:flex-row items-center gap-2 mb-8">
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-100 rounded-xl sm:rounded-full text-xs font-semibold text-slate-500 shrink-0">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Deliver to 141001</span>
-            </div>
-            <div className="relative flex-1 w-full">
-              <Search className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input 
-                type="text" 
-                placeholder="Search Medicines, Or Molecules..." 
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 bg-transparent text-sm focus:outline-none text-slate-800"
-              />
-            </div>
-            <button 
-              type="submit"
-              className="w-full sm:w-auto bg-brand-600 hover:bg-brand-700 text-white font-bold py-3 px-8 rounded-xl sm:rounded-full text-sm transition-colors shadow-md"
-            >
-              Search
-            </button>
-          </form> */}
+          {/* Centered Search Bar with Live Suggestions */}
+          <div className="w-full max-w-2xl mb-8 relative z-20">
+            <MedicineSearchBar
+              variant="hero"
+              placeholder="Search medicines, brands, generic molecules (e.g. Erlonat, Natco, Trastuzumab)..."
+            />
+          </div>
 
           {/* Action buttons */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto mb-10">
@@ -887,15 +874,26 @@ export default function HomePage() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
-            <div className="relative flex-1 sm:w-48">
+            <div className="relative flex-1 sm:w-64">
               <input
                 type="text"
-                placeholder="Search generics..."
+                placeholder="Filter shelf by name, brand, salt..."
                 value={shelfSearch}
                 onChange={e => setShelfSearch(e.target.value)}
                 className="bg-slate-50 border border-slate-200 text-slate-800 rounded-full py-2 pl-4 pr-10 focus:outline-none focus:border-brand-500 text-sm w-full shadow-inner"
               />
-              <Search className="absolute right-3 top-2.5 w-4 h-4 text-slate-400" />
+              {shelfSearch ? (
+                <button
+                  type="button"
+                  aria-label="Clear shelf search"
+                  onClick={() => setShelfSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded-full"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <Search className="absolute right-3 top-2.5 w-4 h-4 text-slate-400" />
+              )}
             </div>
             <div className="relative shrink-0">
               <button
@@ -935,10 +933,15 @@ export default function HomePage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {(() => {
+            const q = shelfSearch.trim().toLowerCase();
             const filtered = trending.filter(med => {
-              const matchesSearch = shelfSearch === '' ||
-                med.name.toLowerCase().includes(shelfSearch.toLowerCase()) ||
-                (med.genericName || '').toLowerCase().includes(shelfSearch.toLowerCase());
+              const matchesSearch = !q ||
+                med.name.toLowerCase().includes(q) ||
+                (med.genericName || '').toLowerCase().includes(q) ||
+                (med.composition || '').toLowerCase().includes(q) ||
+                (med.manufacturer || '').toLowerCase().includes(q) ||
+                (med.brand?.name || '').toLowerCase().includes(q) ||
+                (med.categoryDetail?.name || '').toLowerCase().includes(q);
               const matchesFilter =
                 shelfFilter === 'all' ? true :
                   shelfFilter === 'otc' ? !med.prescriptionRequired :

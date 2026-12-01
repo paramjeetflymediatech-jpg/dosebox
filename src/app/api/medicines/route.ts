@@ -6,6 +6,11 @@ import sequelize from '../../../config/database';
 import redisClient from '../../../config/redis';
 import { detectCategoryId, ensureCategoryActiveForMedicine } from '@/lib/autoCategorize';
 import { buildMedicineSyncUpdate, ensureMedicineTextColumns } from '@/lib/medicineSections';
+import {
+  normalizeSearchQuery,
+  buildMedicineSearchWhere,
+  buildMedicineRelevanceOrder,
+} from '@/lib/medicineSearch';
 
 async function clearMedicinesCache() {
   if (redisClient.isOpen) {
@@ -34,6 +39,7 @@ export async function GET(req: NextRequest) {
     const page = searchParams.get('page') || '1';
     const limit = searchParams.get('limit') || '10';
     const includeSections = searchParams.get('includeSections') === 'true';
+    const includeSuggestions = searchParams.get('suggestions') === 'true';
     const contentStatus = searchParams.get('contentStatus');
     const pap = searchParams.get('pap');
     const isActiveParam = searchParams.get('isActive');
@@ -52,28 +58,14 @@ export async function GET(req: NextRequest) {
     }
 
     const whereClause: any = {};
+    let normalizedQuery = '';
 
-    if (search) {
-      let searchTerm = search;
-      if (searchTerm.toLowerCase() === 'pcm') {
-        searchTerm = 'paracetamol';
+    if (search && search.trim()) {
+      const { fullQuery, tokens } = normalizeSearchQuery(search);
+      normalizedQuery = fullQuery;
+      if (tokens.length > 0) {
+        whereClause[Op.and] = buildMedicineSearchWhere(tokens);
       }
-
-      // Split by spaces to allow "Galvus 50mg" to match "Galvus" and "50mg"
-      const searchTerms = searchTerm.split(' ').filter(t => t.trim().length > 0);
-      
-      const searchConditions = searchTerms.map(term => ({
-        [Op.or]: [
-          { name: { [Op.like]: `%${term}%` } },
-          { genericName: { [Op.like]: `%${term}%` } },
-          { composition: { [Op.like]: `%${term}%` } },
-          { manufacturer: { [Op.like]: `%${term}%` } },
-          { '$categoryDetail.name$': { [Op.like]: `%${term}%` } },
-          { '$brand.name$': { [Op.like]: `%${term}%` } }
-        ]
-      }));
-
-      whereClause[Op.and] = searchConditions;
     }
 
     if (minPrice || maxPrice) {
@@ -134,9 +126,16 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    let order: any[] = [['id', 'DESC']];
+    let order: any[] = normalizedQuery
+      ? buildMedicineRelevanceOrder(normalizedQuery, sequelize)
+      : [['id', 'DESC']];
     if (sortBy) {
       switch (sortBy) {
+        case 'relevance':
+          order = normalizedQuery
+            ? buildMedicineRelevanceOrder(normalizedQuery, sequelize)
+            : [['name', 'ASC']];
+          break;
         case 'newest': order = [['id', 'DESC']]; break;
         case 'oldest': order = [['id', 'ASC']]; break;
         case 'priceAsc': order = [['price', 'ASC']]; break;
@@ -148,8 +147,8 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const pageNum = parseInt(page, 10);
-    const limitNum = parseInt(limit, 10);
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.min(50000, Math.max(1, parseInt(limit, 10) || 10));
     const offset = (pageNum - 1) * limitNum;
 
     const { count, rows } = await Medicine.findAndCountAll({
@@ -160,9 +159,28 @@ export async function GET(req: NextRequest) {
       offset
     });
 
+    let matchedBrands: any[] = [];
+    let matchedCategories: any[] = [];
+    if (includeSuggestions && normalizedQuery) {
+      const [bRows, cRows] = await Promise.all([
+        Brand.findAll({
+          where: { name: { [Op.like]: `%${normalizedQuery}%` } },
+          attributes: ['id', 'name', 'slug'],
+          limit: 3,
+        }),
+        Category.findAll({
+          where: { name: { [Op.like]: `%${normalizedQuery}%` }, isActive: true },
+          attributes: ['id', 'name', 'slug'],
+          limit: 3,
+        }),
+      ]);
+      matchedBrands = bRows;
+      matchedCategories = cRows;
+    }
+
     const totalPages = Math.ceil(count / limitNum);
 
-    const responsePayload = {
+    const responsePayload: any = {
       data: rows,
       pagination: {
         totalItems: count,
@@ -171,6 +189,13 @@ export async function GET(req: NextRequest) {
         pageSize: limitNum
       }
     };
+
+    if (includeSuggestions) {
+      responsePayload.suggestions = {
+        brands: matchedBrands,
+        categories: matchedCategories,
+      };
+    }
 
     if (redisClient.isOpen) {
       try {

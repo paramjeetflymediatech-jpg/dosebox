@@ -13,6 +13,7 @@ import { useCart } from '../../context/CartContext';
 import { formatCurrency, calculateUnitPrice } from '@/lib/utils';
 import { showAddedToCart } from '@/lib/sweetalert';
 import SafeHtmlContent from '@/components/common/SafeHtmlContent';
+import MedicineSearchBar from '@/components/common/MedicineSearchBar';
 
 interface Medicine {
   id: number;
@@ -66,7 +67,7 @@ function MedicinesCatalogContent() {
   const [selectedBrand, setSelectedBrand] = useState(searchParams?.get('brand') || '');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
-  const [sortBy, setSortBy] = useState('nameAsc');
+  const [sortBy, setSortBy] = useState(searchParams?.get('search') ? 'relevance' : 'nameAsc');
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
@@ -106,6 +107,7 @@ function MedicinesCatalogContent() {
       const qSearch = searchParams.get('search');
       if (qSearch !== null && qSearch !== searchTerm) {
         setSearchTerm(qSearch);
+        if (qSearch.trim()) setSortBy('relevance');
         setCurrentPage(1);
       }
       
@@ -169,8 +171,12 @@ function MedicinesCatalogContent() {
       }
     }
     
-    fetchMedicines();
+    const timer = setTimeout(() => {
+      fetchMedicines();
+    }, searchTerm ? 200 : 0);
+
     return () => {
+      clearTimeout(timer);
       controller.abort();
     };
   }, [searchTerm, selectedCategory, selectedBrand, minPrice, maxPrice, sortBy, currentPage, papOnly]);
@@ -310,15 +316,26 @@ function MedicinesCatalogContent() {
             {/* Top Bar Sort and Counters */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               
-              {/* Search Bar */}
-              <div className="flex items-center gap-4 w-full md:w-auto flex-1 max-w-md relative">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="Search medicines by name or generic..."
+              {/* Search Bar with Live Suggestions */}
+              <div className="w-full md:w-auto flex-1 max-w-lg relative z-30">
+                <MedicineSearchBar
+                  variant="catalog"
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full bg-slate-100/80 border-none text-slate-900 text-sm font-semibold rounded-full p-2.5 pl-10 focus:ring-2 focus:ring-brand-500/20 focus:bg-white transition-all placeholder:text-slate-400"
+                  onChangeValue={(next) => {
+                    setSearchTerm(next);
+                    setCurrentPage(1);
+                    if (next.trim() && sortBy === 'nameAsc') {
+                      setSortBy('relevance');
+                    } else if (!next.trim() && sortBy === 'relevance') {
+                      setSortBy('nameAsc');
+                    }
+                  }}
+                  onSubmitSearch={(q) => {
+                    setSearchTerm(q);
+                    setCurrentPage(1);
+                    setSortBy('relevance');
+                  }}
+                  placeholder="Search by product, brand, salt, dosage..."
                 />
               </div>
 
@@ -346,6 +363,7 @@ function MedicinesCatalogContent() {
                     onChange={(e) => setSortBy(e.target.value)}
                     className="appearance-none bg-slate-100/80 border-none text-slate-700 text-sm font-bold rounded-full py-2 pl-4 pr-9 focus:ring-2 focus:ring-brand-500/20 cursor-pointer hover:bg-slate-200 transition-colors"
                   >
+                    <option value="relevance">Relevance</option>
                     <option value="nameAsc">A to Z</option>
                     <option value="nameDesc">Z to A</option>
                     <option value="priceAsc">Low to High</option>

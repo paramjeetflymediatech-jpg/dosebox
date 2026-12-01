@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import TrackingProvider from '../components/TrackingProvider';
 import Chatbot from '../components/Chatbot';
+import MedicineSearchBar from '../components/common/MedicineSearchBar';
 
 import './globals.css';
 import 'sweetalert2/dist/sweetalert2.min.css';
@@ -106,11 +107,6 @@ const DEFAULT_NAV_CATEGORIES = [
 function LayoutContent({ children }: { children: React.ReactNode }) {
   const { user, login, googleLogin, logout, isAdmin } = useAuth();
   const { cartItems } = useCart();
-  const [searchVal, setSearchVal] = useState('');
-  const [searchSuggestions, setSearchSuggestions] = useState<any[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const searchContainerRef = useRef<HTMLDivElement>(null);
-  const mobileSearchContainerRef = useRef<HTMLDivElement>(null);
   const categoryScrollRef = useRef<HTMLDivElement>(null);
   const [navCategories, setNavCategories] = useState<any[]>(DEFAULT_NAV_CATEGORIES);
 
@@ -125,19 +121,6 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      const target = e.target as Node;
-      const insideDesktop = searchContainerRef.current && searchContainerRef.current.contains(target);
-      const insideMobile = mobileSearchContainerRef.current && mobileSearchContainerRef.current.contains(target);
-      if (!insideDesktop && !insideMobile) {
-        setShowSuggestions(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  useEffect(() => {
     api.get('/medicines/categories')
       .then(res => {
         if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
@@ -146,37 +129,6 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
       })
       .catch(() => { });
   }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const delayDebounceFn = setTimeout(async () => {
-      if (searchVal.trim().length >= 2) {
-        try {
-          const res = await api.get(`/medicines?search=${encodeURIComponent(searchVal.trim())}&limit=6`, {
-            signal: controller.signal
-          });
-          if (res.data?.success) {
-            setSearchSuggestions(res.data.data || []);
-            setShowSuggestions(true);
-          }
-        } catch (e) {
-          if (axios.isCancel(e)) {
-            console.log('Header search suggestions query aborted');
-          } else {
-            console.error('Failed to fetch suggestions', e);
-          }
-        }
-      } else {
-        setSearchSuggestions([]);
-        setShowSuggestions(false);
-      }
-    }, 300);
-
-    return () => {
-      clearTimeout(delayDebounceFn);
-      controller.abort();
-    };
-  }, [searchVal]);
 
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -188,13 +140,6 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
   const [globalSettings, setGlobalSettings] = useState<Record<string, string>>({});
   const pathname = usePathname();
   const router = useRouter();
-
-  const handleSearch = () => {
-    if (searchVal.trim()) {
-      setShowSuggestions(false);
-      router.push(`/medicines?search=${encodeURIComponent(searchVal.trim())}`);
-    }
-  };
 
   // Form fields
   const [name, setName] = useState('');
@@ -468,73 +413,11 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* SEARCH BAR */}
-            <div className="flex-1 max-w-2xl relative hidden lg:block" ref={searchContainerRef}>
-              <input
-                type="text"
-                placeholder="Search chronic care drugs, Galvus, Trastuzumab..."
-                value={searchVal}
-                onChange={(e) => setSearchVal(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    handleSearch();
-                  }
-                }}
-                onFocus={() => { if (searchVal.trim().length >= 2) setShowSuggestions(true); }}
-                className="w-full bg-slate-50/50 border-2 border-slate-100 text-slate-800 rounded-full py-3 pl-12 pr-4 focus:outline-none focus:border-brand-500 focus:bg-white transition-all text-sm font-medium shadow-inner"
+            <div className="flex-1 max-w-2xl relative hidden lg:block">
+              <MedicineSearchBar
+                variant="navbar"
+                placeholder="Search medicines, brands, molecules (e.g. Erlonat, Galvus, Natco)..."
               />
-              <button
-                onClick={handleSearch}
-                className="absolute left-3 top-2.5 p-1 hover:bg-slate-200 rounded-full transition-colors"
-              >
-                <Search className="w-5 h-5 text-slate-400 hover:text-brand-600" />
-              </button>
-
-              {/* TYPE-AHEAD SUGGESTIONS */}
-              {showSuggestions && searchSuggestions.length > 0 && (
-                <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden z-50">
-                  <div className="py-2">
-                    <div className="px-4 py-2 flex items-center justify-between text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-slate-50">
-                      <span>Suggestions</span>
-                    </div>
-                    {searchSuggestions.map((med) => {
-                      let img = '/Media.jpg';
-                      try {
-                        if (med.images) {
-                          const arr = typeof med.images === 'string' ? JSON.parse(med.images) : med.images;
-                          if (arr && arr.length > 0) img = arr[0];
-                        }
-                      } catch (e) { }
-
-                      return (
-                        <div
-                          key={med.id}
-                          onClick={() => {
-                            setShowSuggestions(false);
-                            setSearchVal('');
-                            router.push(`/medicines/detail?id=${med.id}`);
-                          }}
-                          className="px-4 py-3 hover:bg-slate-50 cursor-pointer flex items-center gap-3 transition-colors border-b border-slate-50 last:border-0"
-                        >
-                          <img src={img} alt={med.name} className="w-10 h-10 object-contain rounded-lg border border-slate-100 p-1 shrink-0 bg-white" />
-                          <div className="flex-1 min-w-0">
-                            <h4 className="text-sm font-bold text-slate-800 truncate">{med.name}</h4>
-                            <p className="text-[10px] text-slate-500 truncate mt-0.5">{med.composition || med.genericName || 'Generic Medicine'}</p>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <p className="text-sm font-extrabold text-brand-600">₹{med.discountPrice || med.price}</p>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <div
-                    onClick={handleSearch}
-                    className="bg-slate-50 px-4 py-3 text-center text-sm font-bold text-brand-600 hover:bg-brand-50 cursor-pointer transition-colors border-t border-slate-100"
-                  >
-                    View all results for "{searchVal}"
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* NAVIGATION BUTTONS */}
@@ -704,70 +587,11 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
 
           {/* MOBILE SEARCH BAR — Always visible on mobile & tablet so search is immediately accessible without scrolling */}
           {!pathname?.startsWith('/dashboard') && (
-            <div className="lg:hidden px-3.5 sm:px-4 py-2 bg-white border-t border-slate-100 shadow-2xs" ref={mobileSearchContainerRef}>
-              <div className="relative w-full">
-                <input
-                  type="text"
-                  placeholder="Search chronic care drugs, Galvus, Trastuzumab..."
-                  value={searchVal}
-                  onChange={(e) => setSearchVal(e.target.value)}
-                  onFocus={() => { if (searchVal.trim().length >= 2) setShowSuggestions(true); }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleSearch();
-                  }}
-                  className="w-full bg-slate-50/70 border border-slate-200 text-slate-800 rounded-full py-2 pl-9 pr-4 focus:outline-none focus:border-brand-500 focus:bg-white transition-all text-xs sm:text-sm font-medium shadow-inner"
-                />
-                <button onClick={handleSearch} className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-brand-600 transition-colors">
-                  <Search className="w-4 h-4" />
-                </button>
-
-                {/* Mobile Suggestions Dropdown */}
-                {showSuggestions && searchSuggestions.length > 0 && (
-                  <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden z-50 max-h-72 overflow-y-auto">
-                    <div className="py-2">
-                      <div className="px-4 py-2 flex items-center justify-between text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-slate-50">
-                        <span>Suggestions</span>
-                      </div>
-                      {searchSuggestions.map((med) => {
-                        let img = '/Media.jpg';
-                        try {
-                          if (med.images) {
-                            const arr = typeof med.images === 'string' ? JSON.parse(med.images) : med.images;
-                            if (arr && arr.length > 0) img = arr[0];
-                          }
-                        } catch (e) { }
-
-                        return (
-                          <div
-                            key={med.id}
-                            onClick={() => {
-                              setShowSuggestions(false);
-                              setSearchVal('');
-                              router.push(`/medicines/detail?id=${med.id}`);
-                            }}
-                            className="px-4 py-3 hover:bg-slate-50 cursor-pointer flex items-center gap-3 transition-colors border-b border-slate-50 last:border-0"
-                          >
-                            <img src={img} alt={med.name} className="w-10 h-10 object-contain rounded-lg border border-slate-100 p-1 shrink-0 bg-white" />
-                            <div className="flex-1 min-w-0">
-                              <h4 className="text-sm font-bold text-slate-800 truncate">{med.name}</h4>
-                              <p className="text-[10px] text-slate-500 truncate mt-0.5">{med.composition || med.genericName || 'Generic Medicine'}</p>
-                            </div>
-                            <div className="text-right shrink-0">
-                              <p className="text-sm font-extrabold text-brand-600">₹{med.discountPrice || med.price}</p>
-                            </div>
-                          </div>
-                        );
-                      })}
-                      <div
-                        onClick={handleSearch}
-                        className="bg-slate-50 px-4 py-2.5 text-center text-xs font-bold text-brand-600 hover:bg-brand-50 cursor-pointer transition-colors border-t border-slate-100"
-                      >
-                        View all results for "{searchVal}"
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
+            <div className="lg:hidden px-3.5 sm:px-4 py-2 bg-white border-t border-slate-100 shadow-2xs">
+              <MedicineSearchBar
+                variant="navbar-mobile"
+                placeholder="Search medicines, brands, compositions..."
+              />
             </div>
           )}
         </header>
