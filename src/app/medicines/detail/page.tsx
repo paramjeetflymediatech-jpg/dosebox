@@ -12,6 +12,7 @@ import { toast } from 'react-hot-toast';
 import { formatCurrency, calculateUnitPrice } from '@/lib/utils';
 import ProductSubstitutes from '../../../components/medicines/ProductSubstitutes';
 import { showAddedToCart } from '@/lib/sweetalert';
+import SafeHtmlContent from '@/components/common/SafeHtmlContent';
 
 interface Review {
   id: number;
@@ -515,7 +516,7 @@ export function MedicineScrollspy({ medicine }: { medicine: any }) {
                 <h2 className="text-lg font-bold text-slate-900">{item.label}</h2>
               </div>
               <div className="text-sm prose prose-slate max-w-none">
-                <div dangerouslySetInnerHTML={{ __html: item.content }} />
+                <SafeHtmlContent html={item.content} />
               </div>
             </div>
           ))

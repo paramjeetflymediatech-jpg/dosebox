@@ -12,6 +12,7 @@ import axios from 'axios';
 import { useCart } from '../../context/CartContext';
 import { formatCurrency, calculateUnitPrice } from '@/lib/utils';
 import { showAddedToCart } from '@/lib/sweetalert';
+import SafeHtmlContent from '@/components/common/SafeHtmlContent';
 
 interface Medicine {
   id: number;
@@ -669,9 +670,11 @@ function MedicinesCatalogContent() {
 
                 <div className="space-y-2 mb-6">
                   <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">CLINICAL DESCRIPTION:</h4>
-                  <p className="text-sm text-slate-600 leading-relaxed font-medium">
-                    {quickViewMed.description || 'An advanced formulation used primarily in the treatment of related conditions. Please consult your physician before initiating this therapy.'}
-                  </p>
+                  <SafeHtmlContent
+                    html={quickViewMed.description}
+                    fallback="An advanced formulation used primarily in the treatment of related conditions. Please consult your physician before initiating this therapy."
+                    className="text-sm text-slate-600 leading-relaxed font-medium"
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
@@ -679,17 +682,21 @@ function MedicinesCatalogContent() {
                     <div className="flex items-center gap-1.5 text-brand-600 font-bold text-xs mb-2">
                       <Shield className="w-4 h-4" /> Dosage Guideline
                     </div>
-                    <p className="text-[11px] text-slate-500 font-medium">
-                      {quickViewMed.dosage || 'Please follow your physician\'s instructions strictly regarding the dosage and duration of this medication.'}
-                    </p>
+                    <SafeHtmlContent
+                      html={quickViewMed.dosage}
+                      fallback="Please follow your physician's instructions strictly regarding the dosage and duration of this medication."
+                      className="text-[11px] text-slate-500 font-medium leading-relaxed"
+                    />
                   </div>
                   <div className="bg-rose-50/30 border border-rose-100 shadow-sm rounded-2xl p-4">
                     <div className="flex items-center gap-1.5 text-rose-600 font-bold text-xs mb-2">
                       <ShieldAlert className="w-4 h-4" /> Precaution Check
                     </div>
-                    <p className="text-[11px] text-slate-500 font-medium line-clamp-3">
-                      {quickViewMed.sideEffects || 'Consult your doctor before taking if you have underlying conditions or are taking other medications.'}
-                    </p>
+                    <SafeHtmlContent
+                      html={quickViewMed.sideEffects}
+                      fallback="Consult your doctor before taking if you have underlying conditions or are taking other medications."
+                      className="text-[11px] text-slate-500 font-medium leading-relaxed line-clamp-3"
+                    />
                   </div>
                 </div>
 
