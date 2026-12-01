@@ -26,6 +26,11 @@ import api from '../../../../lib/api';
 import { formatCurrency } from '@/lib/utils';
 import Pagination from '../../../../components/admin/Pagination';
 import { calculatePapBenefit } from '@/lib/papHelper';
+import { useAuth } from '@/context/AuthContext';
+import {
+  canPerformOrderTransition,
+  getAllowedOrderStatusesToView,
+} from '@/lib/rbac';
 import {
   ORDER_WORKFLOW_STEPS,
   ORDER_DEPARTMENTS,
@@ -41,6 +46,11 @@ import {
 } from '@/lib/orderWorkflow';
 
 export default function AdminOrdersPage() {
+  const { user, effectivePermissions, hasPermission, canonicalRole } = useAuth();
+  const allowedViewStatuses = getAllowedOrderStatusesToView(user?.role, effectivePermissions);
+  const canEditPayment = hasPermission('orders.step.confirm') || hasPermission('orders.view_all');
+  const canAddRemarks = hasPermission('orders.remarks');
+
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -309,6 +319,20 @@ export default function AdminOrdersPage() {
         </div>
       </div>
 
+      {allowedViewStatuses !== null && (
+        <div className="bg-brand-50/70 border border-brand-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm">
+          <div>
+            <span className="font-extrabold text-brand-900">Department Queue ({canonicalRole}): </span>
+            <span className="text-brand-800">
+              Showing orders assigned to your team ({allowedViewStatuses.join(', ')}).
+            </span>
+          </div>
+          <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white text-brand-700 border border-brand-200 self-start sm:self-auto">
+            Role-Scoped View
+          </span>
+        </div>
+      )}
+
       {/* Metrics Row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
@@ -537,7 +561,7 @@ export default function AdminOrdersPage() {
                               </span>
                             )}
                           </div>
-                          {nextStep && (
+                          {nextStep && canPerformOrderTransition(user?.role, effectivePermissions, normStatus, nextStep).allowed && (
                             <button
                               type="button"
                               disabled={advancingOrderId === order.id}
@@ -554,8 +578,11 @@ export default function AdminOrdersPage() {
                       <td className="p-4">
                         <select
                           value={order.paymentStatus}
+                          disabled={!canEditPayment}
                           onChange={(e) => handleInlinePaymentUpdate(order.id, e.target.value)}
-                          className={`text-xs font-bold px-2 py-1.5 rounded-lg border outline-none cursor-pointer transition-colors ${
+                          className={`text-xs font-bold px-2 py-1.5 rounded-lg border outline-none transition-colors ${
+                            !canEditPayment ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'
+                          } ${
                             order.paymentStatus === 'Paid' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' :
                             order.paymentStatus === 'Failed' ? 'bg-rose-50 border-rose-200 text-rose-700' :
                             'bg-slate-50 border-slate-200 text-slate-700'
@@ -681,17 +708,24 @@ export default function AdminOrdersPage() {
                     <h4 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">Order Workflow Activities</h4>
                     <p className="text-xs text-slate-500 mt-0.5">Each activity strictly follows the business process and shows Pending or Completed status.</p>
                   </div>
-                  {getNextWorkflowStep(viewOrder) && (
-                    <button
-                      type="button"
-                      disabled={advancingOrderId === viewOrder.id}
-                      onClick={() => handleAdvanceStep(viewOrder)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <ArrowRight className="w-3.5 h-3.5" />
-                      <span>{advancingOrderId === viewOrder.id ? 'Advancing...' : `Advance to ${getNextWorkflowStep(viewOrder)}`}</span>
-                    </button>
-                  )}
+                  {(() => {
+                    const nextStep = getNextWorkflowStep(viewOrder);
+                    const canAdvance =
+                      nextStep &&
+                      canPerformOrderTransition(user?.role, effectivePermissions, viewOrder.status, nextStep).allowed;
+                    if (!canAdvance) return null;
+                    return (
+                      <button
+                        type="button"
+                        disabled={advancingOrderId === viewOrder.id}
+                        onClick={() => handleAdvanceStep(viewOrder)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <ArrowRight className="w-3.5 h-3.5" />
+                        <span>{advancingOrderId === viewOrder.id ? 'Advancing...' : `Advance to ${nextStep}`}</span>
+                      </button>
+                    );
+                  })()}
                 </div>
 
                 <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
@@ -804,32 +838,34 @@ export default function AdminOrdersPage() {
                   );
                 })()}
 
-                <form onSubmit={handleSaveInlineRemark} className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2">
-                  <select
-                    value={inlineDept}
-                    onChange={(e) => setInlineDept(e.target.value)}
-                    className="sm:col-span-1 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-brand-500"
-                  >
-                    {ORDER_DEPARTMENTS.map(dept => (
-                      <option key={dept} value={dept}>{dept}</option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    value={inlineRemark}
-                    onChange={(e) => setInlineRemark(e.target.value)}
-                    placeholder="Add order or department remark..."
-                    className="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm outline-none focus:border-brand-500"
-                    required
-                  />
-                  <button
-                    type="submit"
-                    disabled={savingInlineRemark || !inlineRemark.trim()}
-                    className="sm:col-span-1 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    {savingInlineRemark ? 'Saving...' : 'Add Remark'}
-                  </button>
-                </form>
+                {canAddRemarks && (
+                  <form onSubmit={handleSaveInlineRemark} className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2">
+                    <select
+                      value={inlineDept}
+                      onChange={(e) => setInlineDept(e.target.value)}
+                      className="sm:col-span-1 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-brand-500"
+                    >
+                      {ORDER_DEPARTMENTS.map(dept => (
+                        <option key={dept} value={dept}>{dept}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={inlineRemark}
+                      onChange={(e) => setInlineRemark(e.target.value)}
+                      placeholder="Add order or department remark..."
+                      className="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm outline-none focus:border-brand-500"
+                      required
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingInlineRemark || !inlineRemark.trim()}
+                      className="sm:col-span-1 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      {savingInlineRemark ? 'Saving...' : 'Add Remark'}
+                    </button>
+                  </form>
+                )}
               </div>
 
               {/* PAP Dispatch & Packaging Alert Banner */}
@@ -1153,7 +1189,9 @@ export default function AdminOrdersPage() {
       {/* Strict Step-by-Step Workflow & Remarks Modal */}
       {selectedOrder && (() => {
         const currentNorm = normalizeOrderStatus(selectedOrder.status);
-        const allowedNext = getNextAllowedStatuses(selectedOrder);
+        const allowedNext = getNextAllowedStatuses(selectedOrder).filter(
+          (nextOpt) => canPerformOrderTransition(user?.role, effectivePermissions, currentNorm, nextOpt).allowed
+        );
         const needsStock = doesOrderNeedStockReplenishment(selectedOrder);
 
         return (
@@ -1219,8 +1257,9 @@ export default function AdminOrdersPage() {
                     <label className="block text-xs font-bold text-slate-700 mb-2">Payment Status</label>
                     <select
                       value={updatePayment}
+                      disabled={!canEditPayment}
                       onChange={(e) => setUpdatePayment(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-semibold"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                       <option value="Unpaid">Unpaid</option>
                       <option value="Paid">Paid</option>

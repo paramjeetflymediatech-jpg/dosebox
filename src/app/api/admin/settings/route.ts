@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { Setting } from '../../../../models';
+import { authenticateJWT, authorizePermission } from '../../../../middleware/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -13,6 +14,12 @@ export async function GET(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
+    const userAuth = await authenticateJWT(req);
+    if (userAuth instanceof NextResponse) return userAuth;
+
+    const authCheck = authorizePermission(userAuth, 'settings.manage');
+    if (authCheck) return authCheck;
+
     const body = await req.json();
     const settingsToUpdate = body.settings; // array of { key, value }
     if (!Array.isArray(settingsToUpdate)) {

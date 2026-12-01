@@ -1,6 +1,6 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
-import { authenticateJWT, authorizeRoles } from '../../../../middleware/auth';
+import { authenticateJWT, authorizePermission } from '../../../../middleware/auth';
 import { Prescription, ExtractedMedicine, MatchedProduct, Medicine, User } from '../../../../models';
 
 export async function GET(req: NextRequest) {
@@ -8,8 +8,8 @@ export async function GET(req: NextRequest) {
     const userAuth = await authenticateJWT(req);
     if (userAuth instanceof NextResponse) return userAuth;
 
-    const authCheck = authorizeRoles(userAuth, 'Admin', 'SuperAdmin', 'Medico');
-    if (authCheck instanceof NextResponse) return authCheck;
+    const authCheck = authorizePermission(userAuth, 'prescriptions.manage');
+    if (authCheck) return authCheck;
 
     const { searchParams } = new URL(req.url);
     const status = searchParams.get('status');
@@ -49,8 +49,8 @@ export async function PUT(req: NextRequest) {
     const userAuth = await authenticateJWT(req);
     if (userAuth instanceof NextResponse) return userAuth;
 
-    const authCheck = authorizeRoles(userAuth, 'Admin', 'SuperAdmin', 'Medico');
-    if (authCheck instanceof NextResponse) return authCheck;
+    const authCheck = authorizePermission(userAuth, 'prescriptions.manage');
+    if (authCheck) return authCheck;
 
     const body = await req.json();
     const { id, status, pharmacistNotes } = body;

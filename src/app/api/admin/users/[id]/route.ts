@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import models from '../../../../../models';
 import bcrypt from 'bcryptjs';
+import { authenticateJWT, authorizePermission } from '../../../../../middleware/auth';
 
 const { User } = models;
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const userAuth = await authenticateJWT(req);
+    if (userAuth instanceof NextResponse) return userAuth;
+
+    const authCheck = authorizePermission(userAuth, 'users.manage');
+    if (authCheck) return authCheck;
+
     const resolvedParams = await params;
     const userId = parseInt(resolvedParams.id, 10);
     const body = await req.json();
@@ -28,7 +35,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (email !== undefined) updates.email = email;
     if (phone !== undefined) updates.phone = phone;
     if (roleId !== undefined) updates.roleId = parseInt(roleId);
-    if (status !== undefined) updates.status = status;
+    if (status !== undefined) updates.status = String(status).toLowerCase();
 
     if (password && password.trim() !== '') {
       updates.password = await bcrypt.hash(password, 10);
@@ -44,14 +51,24 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const userAuth = await authenticateJWT(req);
+    if (userAuth instanceof NextResponse) return userAuth;
+
+    const authCheck = authorizePermission(userAuth, 'users.manage');
+    if (authCheck) return authCheck;
+
     const resolvedParams = await params;
     const userId = parseInt(resolvedParams.id, 10);
+
+    if (userId === userAuth.id) {
+      return NextResponse.json({ success: false, message: 'You cannot delete your own active account.' }, { status: 400 });
+    }
+
     const user = await User.findByPk(userId);
     if (!user) {
       return NextResponse.json({ success: false, message: 'User not found' }, { status: 404 });
     }
 
-    // Soft delete the user by updating status
     await user.update({ status: 'deleted' });
 
     return NextResponse.json({ success: true, message: 'User deleted successfully' }, { status: 200 });

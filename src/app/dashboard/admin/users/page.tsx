@@ -6,6 +6,7 @@ import api from '../../../../lib/api';
 import toast from 'react-hot-toast';
 import Pagination from '../../../../components/admin/Pagination';
 import Swal from 'sweetalert2';
+import { normalizeRoleName } from '../../../../lib/rbac';
 
 interface User {
   id: number;
@@ -13,6 +14,7 @@ interface User {
   email: string;
   phone: string;
   roleId: number;
+  role?: { id: number; name: string };
   status: string;
   createdAt: string;
 }
@@ -160,9 +162,20 @@ export default function AdminUsersPage() {
     currentPage * itemsPerPage
   );
 
-  const getRoleName = (roleId: number) => {
-    const role = roles.find(r => r.id === roleId);
+  const getRoleName = (userObj: User) => {
+    if (userObj.role?.name) return userObj.role.name;
+    const role = roles.find(r => r.id === userObj.roleId);
     return role ? role.name : 'Unknown';
+  };
+
+  const getRoleBadgeStyle = (roleName: string) => {
+    const norm = normalizeRoleName(roleName);
+    if (norm === 'Super Administrator') return 'bg-purple-50 text-purple-700 border border-purple-200';
+    if (norm === 'Main Administrator') return 'bg-rose-50 text-rose-700 border border-rose-200';
+    if (norm === 'Prescription Review Team') return 'bg-teal-50 text-teal-700 border border-teal-200';
+    if (norm === 'Packaging Team') return 'bg-amber-50 text-amber-700 border border-amber-200';
+    if (norm === 'Dispatch Team') return 'bg-blue-50 text-blue-700 border border-blue-200';
+    return 'bg-slate-50 text-slate-700 border border-slate-200';
   };
 
   if (loading) {
@@ -236,19 +249,18 @@ export default function AdminUsersPage() {
                       <div className="text-xs text-slate-400 mt-0.5">{user.phone || 'No phone'}</div>
                     </td>
                     <td className="py-4 px-6">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                        user.roleId === 1 ? 'bg-purple-50 text-purple-700 border border-purple-200' :
-                        user.roleId === 2 ? 'bg-blue-50 text-blue-700 border border-blue-200' :
-                        user.roleId === 3 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                        user.roleId === 4 ? 'bg-rose-50 text-rose-700 border border-rose-200' :
-                        'bg-slate-50 text-slate-700 border border-slate-200'
-                      }`}>
-                        {getRoleName(user.roleId)}
-                      </span>
+                      {(() => {
+                        const rName = getRoleName(user);
+                        return (
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${getRoleBadgeStyle(rName)}`}>
+                            {rName}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="py-4 px-6">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                        user.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold capitalize ${
+                        user.status?.toLowerCase() === 'active' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'
                       }`}>
                         {user.status || 'Active'}
                       </span>

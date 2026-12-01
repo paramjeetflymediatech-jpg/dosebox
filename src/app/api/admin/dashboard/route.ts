@@ -1,15 +1,19 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
-import { authenticateJWT, authorizeRoles } from '../../../../middleware/auth';
+import { authenticateJWT, authorizePermission } from '../../../../middleware/auth';
 import { Op, col } from 'sequelize';
 import { Order, User, Medicine, Category, Inventory, Prescription, Doctor } from '../../../../models';
+import { isStaffRole } from '../../../../lib/rbac';
 
 export async function GET(req: NextRequest) {
   try {
     const userAuth = await authenticateJWT(req);
     if (userAuth instanceof NextResponse) return userAuth;
-    const roleAuth = authorizeRoles(userAuth, 'Admin', 'SuperAdmin', 'Leadership', 'Medico');
-    if (roleAuth) return roleAuth;
+    if (!isStaffRole(userAuth.roleName)) {
+      return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 403 });
+    }
+    const permErr = authorizePermission(userAuth, 'dashboard.view');
+    if (permErr) return permErr;
 
     const totalOrders = await Order.count();
     

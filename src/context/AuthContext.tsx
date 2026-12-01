@@ -2,13 +2,24 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import api from '../lib/api';
+import {
+  CanonicalRoleName,
+  PermissionKey,
+  hasPermission as checkPerm,
+  isStaffRole,
+  isSuperAdminRole,
+  normalizeRoleName,
+  resolveRolePermissions,
+} from '../lib/rbac';
 
 interface UserProfile {
   id: number;
   name: string;
   email: string;
   phone?: string;
-  role: 'Admin' | 'Customer' | 'SuperAdmin' | 'Pharmacist' | 'Medico' | 'Leadership';
+  role: string;
+  canonicalRole?: CanonicalRoleName;
+  permissions?: PermissionKey[];
   doseboxTokens?: number;
   dlNo?: string;
   gstin?: string;
@@ -18,13 +29,23 @@ interface AuthContextType {
   user: UserProfile | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<boolean>;
+  departmentLogin: (email: string, password: string, department?: string) => Promise<{ success: boolean; message?: string; user?: UserProfile }>;
   googleLogin: (googleId: string, email: string, name: string, avatar: string) => Promise<boolean>;
   logout: () => void;
+  refreshPermissions: () => Promise<void>;
+  hasPermission: (permission: PermissionKey) => boolean;
+  isSuperAdmin: boolean;
+  isMainAdmin: boolean;
   isAdmin: boolean;
   isLeadership: boolean;
   isMedico: boolean;
   isCustomer: boolean;
   isPharmacist: boolean;
+  isPackagingTeam: boolean;
+  isDispatchTeam: boolean;
+  isStaff: boolean;
+  canonicalRole: CanonicalRoleName;
+  effectivePermissions: PermissionKey[];
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -33,7 +54,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Read session on startup
+  const refreshPermissions = async () => {
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
+      if (!token) return;
+      const res = await api.get('/auth/session');
+      if (res.data?.success && res.data?.user) {
+        const updatedUser = res.data.user;
+        localStorage.setItem('user', JSON.stringify(updatedUser));
+        setUser(updatedUser);
+      }
+    } catch {
+      // Ignore silent refresh error
+    }
+  };
+
+  // Read session on startup & keep role permissions synced with server
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const storedUser = localStorage.getItem('user');
@@ -41,19 +77,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (storedUser && token) {
         try {
           setUser(JSON.parse(storedUser));
-        } catch (e) {
+          refreshPermissions();
+        } catch {
           localStorage.clear();
         }
       }
       setLoading(false);
 
-      // Listen to token refresh expiry logout event
       const handleLogoutEvent = () => {
         setUser(null);
         localStorage.removeItem('accessToken');
         localStorage.removeItem('refreshToken');
         localStorage.removeItem('user');
-        // Trigger login modal if one exists
         window.dispatchEvent(new CustomEvent('auth_login_required'));
       };
       window.addEventListener('auth_logout', handleLogoutEvent);
@@ -61,22 +96,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  const login = async (email: string, password: string): Promise<boolean> => {
+  const departmentLogin = async (
+    email: string,
+    password: string,
+    department?: string
+  ): Promise<{ success: boolean; message?: string; user?: UserProfile }> => {
     try {
-      const res = await api.post('/auth/login', { email, password });
+      const res = await api.post('/auth/login', { email, password, department });
       if (res.data?.success) {
         const { accessToken, refreshToken, user: userData } = res.data;
         localStorage.setItem('accessToken', accessToken);
         localStorage.setItem('refreshToken', refreshToken);
         localStorage.setItem('user', JSON.stringify(userData));
         setUser(userData);
-        return true;
+        return { success: true, user: userData };
       }
-      return false;
-    } catch (err) {
+      return { success: false, message: res.data?.message || 'Invalid credentials' };
+    } catch (err: any) {
       console.error('Login error:', err);
-      return false;
+      return {
+        success: false,
+        message: err?.response?.data?.message || 'Invalid credentials',
+      };
     }
+  };
+
+  const login = async (email: string, password: string): Promise<boolean> => {
+    const res = await departmentLogin(email, password);
+    return res.success;
   };
 
   const googleLogin = async (googleId: string, email: string, name: string, avatar: string): Promise<boolean> => {
@@ -107,25 +154,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const isAdmin = user?.role === 'Admin' || user?.role === 'SuperAdmin';
+  const canonicalRole: CanonicalRoleName = user ? normalizeRoleName(user.role) : 'Customer';
+  const effectivePermissions: PermissionKey[] = user
+    ? user.permissions && user.permissions.length > 0
+      ? user.permissions
+      : resolveRolePermissions(user.role)
+    : [];
+
+  const isSuperAdmin = Boolean(user && isSuperAdminRole(user.role));
+  const isMainAdmin = canonicalRole === 'Main Administrator';
+  const isAdmin = isSuperAdmin || isMainAdmin;
   const isLeadership = user?.role === 'Leadership';
-  const isMedico = user?.role === 'Medico' || user?.role === 'Pharmacist';
-  const isCustomer = user?.role === 'Customer';
-  const isPharmacist = user?.role === 'Pharmacist';
+  const isMedico = canonicalRole === 'Prescription Review Team';
+  const isPharmacist = canonicalRole === 'Prescription Review Team';
+  const isPackagingTeam = canonicalRole === 'Packaging Team';
+  const isDispatchTeam = canonicalRole === 'Dispatch Team';
+  const isStaff = Boolean(user && isStaffRole(user.role));
+  const isCustomer = !user || !isStaff;
+
+  const hasPermission = (permission: PermissionKey): boolean => {
+    if (!user) return false;
+    return checkPerm(user.role, effectivePermissions, permission);
+  };
 
   return (
-    <AuthContext.Provider value={{
-      user,
-      loading,
-      login,
-      googleLogin,
-      logout,
-      isAdmin,
-      isLeadership,
-      isMedico,
-      isCustomer,
-      isPharmacist
-    }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        login,
+        departmentLogin,
+        googleLogin,
+        logout,
+        refreshPermissions,
+        hasPermission,
+        isSuperAdmin,
+        isMainAdmin,
+        isAdmin,
+        isLeadership,
+        isMedico,
+        isCustomer,
+        isPharmacist,
+        isPackagingTeam,
+        isDispatchTeam,
+        isStaff,
+        canonicalRole,
+        effectivePermissions,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

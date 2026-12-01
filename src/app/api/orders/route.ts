@@ -5,6 +5,8 @@ import { Order, OrderItem, Medicine, Coupon, Address, User, Notification, Prescr
 import { sendPushToUser, sendPushToAdmins } from '../../../lib/push';
 import { sendWatiOrderAlertToAdmin, sendWatiOrderConfirmationToCustomer } from '../../../lib/wati';
 import { ensureOrderWorkflowColumns } from '../../../lib/orderWorkflowSchema';
+import { getAllowedOrderStatusesToView, isStaffRole } from '../../../lib/rbac';
+import { Op } from 'sequelize';
 
 export async function POST(req: NextRequest) {
   try {
@@ -319,12 +321,28 @@ export async function GET(req: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '10', 10);
     const offset = (page - 1) * limit;
 
-    // If admin, superadmin, leadership, medico, pharmacist, doctor
-    const staffRoles = ['Admin', 'SuperAdmin', 'Pharmacist', 'Leadership', 'Medico', 'Doctor'];
-    if (staffRoles.some(role => role.toLowerCase() === userAuth.roleName?.trim().toLowerCase())) {
+    // Staff roles (Super Administrator, Main Administrator, Prescription Review Team, Packaging Team, Dispatch Team, etc.)
+    if (isStaffRole(userAuth.roleName)) {
       const status = searchParams.get('status');
+      const allowedStatuses = getAllowedOrderStatusesToView(userAuth.roleName, userAuth.permissions);
       const filter: any = {};
-      if (status) {
+
+      if (allowedStatuses !== null) {
+        // Expand canonical statuses with any legacy aliases so team queues never miss older orders
+        const expandedAllowed = new Set<string>(allowedStatuses);
+        if (allowedStatuses.includes('Order Pending')) { expandedAllowed.add('Pending'); expandedAllowed.add('Payment Pending'); }
+        if (allowedStatuses.includes('Order Confirmed')) expandedAllowed.add('Confirmed');
+        if (allowedStatuses.includes('Packaging Pending')) expandedAllowed.add('Packaging');
+        if (allowedStatuses.includes('Dispatch Pending')) expandedAllowed.add('Dispatch');
+        if (allowedStatuses.includes('Dispatched')) { expandedAllowed.add('Shipped'); expandedAllowed.add('Out For Delivery'); }
+
+        const allowedList = Array.from(expandedAllowed);
+        if (status) {
+          filter.status = allowedList.includes(status) ? status : '__none__';
+        } else {
+          filter.status = { [Op.in]: allowedList };
+        }
+      } else if (status) {
         filter.status = status;
       }
 

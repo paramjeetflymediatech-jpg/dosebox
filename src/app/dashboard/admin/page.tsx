@@ -25,27 +25,131 @@ interface KPI {
 }
 
 export default function DashboardController() {
-  const { user, isAdmin, isLeadership, isMedico } = useAuth();
-  
-  // Hydration check
+  const {
+    user,
+    isAdmin,
+    isSuperAdmin,
+    isMainAdmin,
+    isLeadership,
+    isMedico,
+    isPackagingTeam,
+    isDispatchTeam,
+    isStaff,
+    canonicalRole,
+  } = useAuth();
+
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
   if (!mounted) return null;
 
-  if (isMedico) {
-    return <MedicoDashboard user={user} />;
+  if (isSuperAdmin || isMainAdmin || isAdmin) {
+    return <AdminDashboard user={user} />;
   }
 
   if (isLeadership) {
     return <LeadershipDashboard user={user} />;
   }
 
-  if (isAdmin) {
-    return <AdminDashboard user={user} />;
+  if (isMedico) {
+    return <DepartmentTeamDashboard user={user} teamTitle="Prescription Review Team" showPrescriptions />;
+  }
+
+  if (isPackagingTeam) {
+    return <DepartmentTeamDashboard user={user} teamTitle="Packaging Team" />;
+  }
+
+  if (isDispatchTeam) {
+    return <DepartmentTeamDashboard user={user} teamTitle="Dispatch Team" />;
+  }
+
+  if (isStaff) {
+    return <DepartmentTeamDashboard user={user} teamTitle={canonicalRole} />;
   }
 
   return <div>Unauthorized Role</div>;
+}
+
+function DepartmentTeamDashboard({
+  user,
+  teamTitle,
+  showPrescriptions = false,
+}: {
+  user: any;
+  teamTitle: string;
+  showPrescriptions?: boolean;
+}) {
+  const [orders, setOrders] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api
+      .get('/orders?limit=200')
+      .then((res) => {
+        if (res.data?.success) setOrders(res.data.data || []);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="flex h-[calc(100vh-120px)] items-center justify-center">
+        <div className="w-10 h-10 border-4 border-brand-200 border-t-brand-600 rounded-full animate-spin"></div>
+      </div>
+    );
+  }
+
+  const statusCounts: Record<string, number> = {};
+  orders.forEach((o) => {
+    const s = o.status || 'Unknown';
+    statusCounts[s] = (statusCounts[s] || 0) + 1;
+  });
+
+  return (
+    <div className="p-4 md:p-8 space-y-6">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <span className="inline-block text-xs font-bold px-3 py-1 rounded-full bg-brand-50 text-brand-700 border border-brand-200 mb-2">
+            Department Workspace
+          </span>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">{teamTitle}</h1>
+          <p className="text-slate-500 text-sm mt-1">
+            Welcome, <strong>{user?.name}</strong>. You are viewing tasks assigned specifically to your department.
+          </p>
+        </div>
+        <div className="flex gap-3 flex-wrap">
+          <Link
+            href="/dashboard/admin/orders"
+            className="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-sm transition-colors flex items-center gap-2"
+          >
+            <ShoppingBag className="w-4 h-4" /> Open Department Order Queue
+          </Link>
+          {showPrescriptions && (
+            <Link
+              href="/dashboard/admin/prescriptions"
+              className="px-5 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-sm shadow-sm transition-colors flex items-center gap-2"
+            >
+              <FileText className="w-4 h-4" /> Review Prescriptions
+            </Link>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <p className="text-xs font-bold uppercase text-slate-400">Assigned Orders</p>
+          <p className="text-3xl font-black text-slate-900 mt-1">{orders.length}</p>
+        </div>
+        {Object.entries(statusCounts).map(([status, count]) => (
+          <div key={status} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <p className="text-xs font-bold uppercase text-slate-400">{status}</p>
+            <p className="text-3xl font-black text-brand-600 mt-1">{count}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function MedicoDashboard({ user }: any) {

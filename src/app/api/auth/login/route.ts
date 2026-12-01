@@ -5,6 +5,13 @@ import jwt from 'jsonwebtoken';
 import models from '../../../../models';
 import fs from 'fs';
 import path from 'path';
+import { ensureRbacSchemaAndRoles } from '../../../../lib/rbacSchema';
+import {
+  isRoleAllowedForPortal,
+  isStaffRole,
+  normalizeRoleName,
+  resolveRolePermissions,
+} from '../../../../lib/rbac';
 
 const { User, Role, MobileAuthUser } = models;
 
@@ -70,8 +77,12 @@ function getAdminEnvCredentials() {
 
 async function syncAdminUser(targetEmail: string, newPlainPass: string) {
   try {
-    // Ensure Admin role exists
-    await Role.findOrCreate({ where: { id: 1 }, defaults: { name: 'Admin' } });
+    await ensureRbacSchemaAndRoles();
+    // Ensure Super Administrator role exists for root owner credentials
+    const [superAdminRole] = await Role.findOrCreate({
+      where: { name: 'Super Administrator' },
+      defaults: { name: 'Super Administrator' }
+    });
 
     // Look for existing admin user by email or by roleId = 1
     let admin = await User.findOne({
@@ -91,20 +102,20 @@ async function syncAdminUser(targetEmail: string, newPlainPass: string) {
     if (admin) {
       admin.email = targetEmail;
       admin.password = hashedPassword;
-      admin.roleId = 1;
+      admin.roleId = superAdminRole.id;
       admin.status = 'active';
       await admin.save();
-      console.log(`[Auth] Automatically updated admin user in DB for: ${targetEmail}`);
-      return admin;
+      console.log(`[Auth] Automatically updated Super Administrator user in DB for: ${targetEmail}`);
+      return await User.findByPk(admin.id, { include: [{ model: Role, as: 'role' }] });
     } else {
       const created = await User.create({
-        name: 'System Admin',
+        name: 'Super Administrator',
         email: targetEmail,
         password: hashedPassword,
-        roleId: 1,
+        roleId: superAdminRole.id,
         status: 'active'
       });
-      console.log(`[Auth] Created new admin user in DB for: ${targetEmail}`);
+      console.log(`[Auth] Created new Super Administrator user in DB for: ${targetEmail}`);
       return await User.findByPk(created.id, { include: [{ model: Role, as: 'role' }] });
     }
   } catch (err: any) {
@@ -115,8 +126,9 @@ async function syncAdminUser(targetEmail: string, newPlainPass: string) {
 
 export async function POST(req: NextRequest) {
   try {
+    await ensureRbacSchemaAndRoles();
     const body = await req.json().catch(() => ({}));
-    const { email, password } = body;
+    const { email, password, department } = body;
 
     if (!email || !password) {
       return NextResponse.json({ success: false, message: 'Email and password are required' }, { status: 400 });
@@ -170,7 +182,21 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const roleName = user.role ? (user.role as any).name : 'Customer';
+    const roleObj = user.role as any;
+    const roleName = roleObj ? roleObj.name : 'Customer';
+    const canonicalRole = normalizeRoleName(roleName);
+    const permissions = resolveRolePermissions(roleName, roleObj?.permissions);
+
+    // If logging in via a specific department login portal, verify department access
+    if (department && !isRoleAllowedForPortal(roleName, department)) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Access denied for this department portal. Your account role is '${roleName}'.`,
+        },
+        { status: 403 }
+      );
+    }
 
     const accessToken = jwt.sign(
       { id: user.id, email: user.email, roleId: user.roleId, roleName },
@@ -194,7 +220,7 @@ export async function POST(req: NextRequest) {
     if (body.device_id || body.device_platform || body.push_token) {
       console.log('Mobile login detected!', { device_id: body.device_id, device_platform: body.device_platform });
       try {
-        const userType: 'customer' | 'admin' = (user.roleId === 1 || user.roleId === 4 || user.roleId === 5) ? 'admin' : 'customer';
+        const userType: 'customer' | 'admin' = isStaffRole(roleName) ? 'admin' : 'customer';
         const existingDevice = await MobileAuthUser.findOne({
           where: { userId: user.id, deviceId: body.device_id || 'unknown' }
         });
@@ -242,7 +268,9 @@ export async function POST(req: NextRequest) {
         phone: user.phone,
         avatar: user.avatar,
         doseboxTokens: user.doseboxTokens,
-        role: roleName
+        role: roleName,
+        canonicalRole,
+        permissions
       }
     }, { status: 200 });
   } catch (error: any) {

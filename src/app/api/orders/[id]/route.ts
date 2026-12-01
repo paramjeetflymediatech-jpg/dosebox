@@ -1,6 +1,6 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
-import { authenticateJWT, authorizeRoles } from '../../../../middleware/auth';
+import { authenticateJWT, authorizePermission } from '../../../../middleware/auth';
 import { Order, Notification, User, Address, OrderItem, Medicine } from '../../../../models';
 import { sendOrderStatusEmail } from '../../../../lib/email';
 import { getLogisticsProvider } from '../../../../lib/logistics';
@@ -14,6 +14,7 @@ import {
   OrderWorkflowStep,
 } from '../../../../lib/orderWorkflow';
 import { ensureOrderWorkflowColumns } from '../../../../lib/orderWorkflowSchema';
+import { canPerformOrderTransition, isStaffRole } from '../../../../lib/rbac';
 
 export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   try {
@@ -22,8 +23,12 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     const userAuth = await authenticateJWT(req);
     if (userAuth instanceof NextResponse) return userAuth;
 
-    const authCheck = authorizeRoles(userAuth, 'SuperAdmin', 'Admin', 'Pharmacist', 'Leadership', 'Medico', 'Doctor');
-    if (authCheck instanceof NextResponse) return authCheck;
+    if (!isStaffRole(userAuth.roleName)) {
+      return NextResponse.json(
+        { success: false, message: `Role '${userAuth.roleName}' is unauthorized to update orders.` },
+        { status: 403 }
+      );
+    }
 
     const body = await req.json().catch(() => ({}));
     const {
@@ -69,6 +74,20 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
       }
 
       targetStatus = validation.normalizedTarget;
+
+      // Enforce department-wise role permission for this exact workflow step transition
+      if (targetStatus !== previousNormalizedStatus) {
+        const deptPermCheck = canPerformOrderTransition(
+          userAuth.roleName,
+          userAuth.permissions,
+          previousNormalizedStatus,
+          targetStatus
+        );
+        if (!deptPermCheck.allowed) {
+          return NextResponse.json({ success: false, message: deptPermCheck.reason }, { status: 403 });
+        }
+      }
+
       if (targetStatus !== order.status) {
         order.status = targetStatus;
         updated = true;
@@ -82,6 +101,8 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     }
 
     if (paymentStatus && paymentStatus !== order.paymentStatus) {
+      const payAuth = authorizePermission(userAuth, 'orders.step.confirm', 'orders.view_all');
+      if (payAuth) return payAuth;
       order.paymentStatus = paymentStatus;
       updated = true;
     }
@@ -100,6 +121,8 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     const cleanTrackingMsg = typeof trackingMessage === 'string' ? trackingMessage.trim() : '';
 
     if (cleanRemark) {
+      const remarkAuth = authorizePermission(userAuth, 'orders.remarks');
+      if (remarkAuth) return remarkAuth;
       order.remarks = cleanRemark;
       updated = true;
     }

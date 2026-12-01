@@ -1,6 +1,6 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
-import { authenticateJWT } from '../../../../middleware/auth';
+import { authenticateJWT, authorizePermission } from '../../../../middleware/auth';
 import { Prescription, Notification, ExtractedMedicine, MatchedProduct } from '../../../../models';
 import { sendPushToUser } from '../../../../lib/push';
 
@@ -10,9 +10,8 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     const userAuth = await authenticateJWT(req);
     if (userAuth instanceof NextResponse) return userAuth;
 
-    if (!['Admin'].includes(userAuth.roleName)) {
-      return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 403 });
-    }
+    const authCheck = authorizePermission(userAuth, 'prescriptions.manage');
+    if (authCheck) return authCheck;
 
     const prescriptionId = params.id;
     const body = await req.json();

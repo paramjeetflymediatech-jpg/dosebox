@@ -9,15 +9,21 @@ import sequelize from '../config/database';
 export interface RoleAttributes {
   id: number;
   name: string;
+  description?: string;
+  permissions?: string; // JSON array of PermissionKey strings
 }
-export class Role extends Model<RoleAttributes, Optional<RoleAttributes, 'id'>> implements RoleAttributes {
+export class Role extends Model<RoleAttributes, Optional<RoleAttributes, 'id' | 'description' | 'permissions'>> implements RoleAttributes {
   declare id: number;
   declare name: string;
+  declare description?: string;
+  declare permissions?: string;
 }
 Role.init(
   {
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
     name: { type: DataTypes.STRING, allowNull: false, unique: true },
+    description: { type: DataTypes.STRING, allowNull: true },
+    permissions: { type: DataTypes.TEXT, allowNull: true },
   },
   { sequelize, modelName: 'Role', tableName: 'roles', timestamps: false }
 );

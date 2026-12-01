@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
       include: [{ model: Role, as: 'role' }]
     });
 
-    if (!user || user.status !== 'active') {
+    if (!user || user.status?.trim().toLowerCase() !== 'active') {
       return NextResponse.json({ success: false, message: 'Session is invalid or user suspended' }, { status: 401 });
     }
 
