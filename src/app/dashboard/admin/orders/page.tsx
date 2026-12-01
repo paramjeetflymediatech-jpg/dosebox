@@ -25,6 +25,8 @@ import {
 import api from '../../../../lib/api';
 import { formatCurrency } from '@/lib/utils';
 import Pagination from '../../../../components/admin/Pagination';
+import ExportButtons from '@/components/admin/ExportButtons';
+import { ExportFormat, exportRows, mapOrdersToExportRows } from '@/lib/exportUtils';
 import { calculatePapBenefit } from '@/lib/papHelper';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -317,6 +319,20 @@ export default function AdminOrdersPage() {
             Step-by-step order fulfillment workflow with activity tracking and department remarks.
           </p>
         </div>
+        <ExportButtons
+          disabled={filteredOrders.length === 0}
+          onExport={(fmt: ExportFormat) => {
+            const suffix = statusFilter
+              ? `_${statusFilter.toLowerCase().replace(/\s+/g, '_')}`
+              : '';
+            exportRows(
+              mapOrdersToExportRows(filteredOrders),
+              `dosebox_orders${suffix}`,
+              fmt,
+              'Orders'
+            );
+          }}
+        />
       </div>
 
       {allowedViewStatuses !== null && (

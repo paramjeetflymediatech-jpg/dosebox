@@ -6,6 +6,8 @@ import api from '../../../../lib/api';
 import Link from 'next/link';
 import Pagination from '../../../../components/admin/Pagination';
 import Swal from 'sweetalert2';
+import ExportButtons from '@/components/admin/ExportButtons';
+import { ExportFormat, exportRows } from '@/lib/exportUtils';
 
 interface Coupon {
   id: number;
@@ -64,12 +66,28 @@ export default function AdminCouponsPage() {
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 flex items-center gap-2">
           <Tag className="w-8 h-8 text-brand-600" /> Manage Coupons
         </h1>
-        <Link 
-          href="/dashboard/admin/coupons/new" 
-          className="px-6 py-2.5 bg-brand-600 text-white font-semibold rounded-xl hover:bg-brand-700 transition-colors shadow-sm flex items-center gap-2"
-        >
-          <Plus className="w-5 h-5" /> New Coupon
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <ExportButtons
+            disabled={coupons.length === 0}
+            onExport={(fmt: ExportFormat) => {
+              const rows = coupons.map((c) => ({
+                'Coupon ID': `#${c.id}`,
+                'Code': c.code,
+                'Discount Type': c.discountType,
+                'Discount Value': c.discountValue,
+                'Min Order Value (INR)': c.minOrderValue,
+                'Expiry Date': c.expiryDate ? new Date(c.expiryDate).toLocaleDateString('en-IN') : '',
+              }));
+              exportRows(rows, 'dosebox_coupons', fmt, 'Coupons');
+            }}
+          />
+          <Link 
+            href="/dashboard/admin/coupons/new" 
+            className="px-6 py-2.5 bg-brand-600 text-white font-semibold rounded-xl hover:bg-brand-700 transition-colors shadow-sm flex items-center gap-2"
+          >
+            <Plus className="w-5 h-5" /> New Coupon
+          </Link>
+        </div>
       </div>
 
       <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">

@@ -7,6 +7,8 @@ import Image from 'next/image';
 import api from '@/lib/api';
 import PrescriptionReviewModal from '../../../../components/admin/PrescriptionReviewModal';
 import Pagination from '../../../../components/admin/Pagination';
+import ExportButtons from '@/components/admin/ExportButtons';
+import { ExportFormat, exportRows } from '@/lib/exportUtils';
 
 export default function AdminPrescriptionsPage() {
   const [prescriptions, setPrescriptions] = useState<any[]>([]);
@@ -80,9 +82,30 @@ export default function AdminPrescriptionsPage() {
 
   return (
     <div className="p-6">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-800">Prescription Reviews</h1>
-        <p className="text-slate-500">Review AI extractions and approve customer prescriptions.</p>
+      <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800">Prescription Reviews</h1>
+          <p className="text-slate-500">Review AI extractions and approve customer prescriptions.</p>
+        </div>
+        <ExportButtons
+          disabled={prescriptions.length === 0}
+          onExport={(fmt: ExportFormat) => {
+            const rows = prescriptions.map((rx) => ({
+              'Prescription ID': `#${rx.id}`,
+              'Date': rx.createdAt ? new Date(rx.createdAt).toLocaleString('en-IN') : '',
+              'Customer Name': rx.user?.name || 'Guest',
+              'Customer Email': rx.user?.email || '',
+              'Customer Phone': rx.user?.phone || '',
+              'Status': rx.status || 'Pending',
+              'AI Extracted Medicines Count': Array.isArray(rx.extractedMedicines) ? rx.extractedMedicines.length : 0,
+              'Extracted Medicines': Array.isArray(rx.extractedMedicines)
+                ? rx.extractedMedicines.map((m: any) => typeof m === 'string' ? m : (m.name || '')).filter(Boolean).join('; ')
+                : '',
+              'Pharmacist Notes': rx.pharmacistNotes || '',
+            }));
+            exportRows(rows, 'dosebox_prescriptions', fmt, 'Prescriptions');
+          }}
+        />
       </div>
 
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">

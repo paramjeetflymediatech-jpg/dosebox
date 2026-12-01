@@ -6,6 +6,8 @@ import api from '@/lib/api';
 import { toast } from 'react-hot-toast';
 import Pagination from '@/components/admin/Pagination';
 import Swal from 'sweetalert2';
+import ExportButtons from '@/components/admin/ExportButtons';
+import { ExportFormat, exportRows } from '@/lib/exportUtils';
 
 interface Supplier {
   id: number;
@@ -125,12 +127,28 @@ export default function AdminSuppliersPage() {
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 flex items-center gap-2">
           <Truck className="w-8 h-8 text-brand-600" /> Suppliers
         </h1>
-        <button 
-          onClick={() => openModal()}
-          className="bg-brand-600 hover:bg-brand-700 text-white font-bold py-2.5 px-5 rounded-xl transition-all shadow-sm flex items-center gap-2 text-sm whitespace-nowrap w-max"
-        >
-          <Plus className="w-4 h-4" /> Add New Supplier
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <ExportButtons
+            disabled={filteredSuppliers.length === 0}
+            onExport={(fmt: ExportFormat) => {
+              const rows = filteredSuppliers.map((s) => ({
+                'Supplier ID': `#${s.id}`,
+                'Name': s.name || '',
+                'Email': s.email || '',
+                'Phone': s.phone || '',
+                'Address': s.address || '',
+                'Created Date': s.createdAt ? new Date(s.createdAt).toLocaleDateString('en-IN') : '',
+              }));
+              exportRows(rows, 'dosebox_suppliers', fmt, 'Suppliers');
+            }}
+          />
+          <button 
+            onClick={() => openModal()}
+            className="bg-brand-600 hover:bg-brand-700 text-white font-bold py-2.5 px-5 rounded-xl transition-all shadow-sm flex items-center gap-2 text-sm whitespace-nowrap w-max"
+          >
+            <Plus className="w-4 h-4" /> Add New Supplier
+          </button>
+        </div>
       </div>
 
       <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">

@@ -4,6 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, Search, Edit, X, Video, MessageSquare } from 'lucide-react';
 import api from '../../../../lib/api';
 import Pagination from '../../../../components/admin/Pagination';
+import ExportButtons from '@/components/admin/ExportButtons';
+import { ExportFormat, exportRows } from '@/lib/exportUtils';
 
 export default function AdminAppointmentsPage() {
   const [appointments, setAppointments] = useState<any[]>([]);
@@ -93,6 +95,22 @@ export default function AdminAppointmentsPage() {
           </h1>
           <p className="text-slate-500 text-sm mt-1">Review patient bookings, update statuses, and provide meeting links.</p>
         </div>
+        <ExportButtons
+          disabled={filteredAppointments.length === 0}
+          onExport={(fmt: ExportFormat) => {
+            const rows = filteredAppointments.map((a) => ({
+              'Appointment ID': `#${a.id}`,
+              'Patient Name': a.patient?.name || '',
+              'Doctor Name': a.consultingDoctor?.name || '',
+              'Date & Time': a.appointmentDate ? new Date(a.appointmentDate).toLocaleString('en-IN') : '',
+              'Consultation Type': a.type || '',
+              'Status': a.status || '',
+              'Meeting Link': a.meetLink || '',
+              'Notes': a.notes || '',
+            }));
+            exportRows(rows, 'dosebox_appointments', fmt, 'Appointments');
+          }}
+        />
       </div>
 
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">

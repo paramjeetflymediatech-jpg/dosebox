@@ -7,6 +7,8 @@ import toast from 'react-hot-toast';
 import Pagination from '../../../../components/admin/Pagination';
 import Swal from 'sweetalert2';
 import { normalizeRoleName } from '../../../../lib/rbac';
+import ExportButtons from '@/components/admin/ExportButtons';
+import { ExportFormat, exportRows } from '@/lib/exportUtils';
 
 interface User {
   id: number;
@@ -188,7 +190,7 @@ export default function AdminUsersPage() {
 
   return (
     <div className="flex-1 p-8 bg-slate-50/50">
-      <div className="flex justify-between items-center mb-8">
+      <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-4 mb-8">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <Users className="w-6 h-6 text-brand-600" />
@@ -196,7 +198,7 @@ export default function AdminUsersPage() {
           </h1>
           <p className="text-slate-500 mt-1">View and manage all registered users.</p>
         </div>
-        <div className="flex gap-4">
+        <div className="flex flex-wrap gap-3 items-center">
           <div className="relative">
             <input 
               type="text" 
@@ -207,6 +209,21 @@ export default function AdminUsersPage() {
             />
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
           </div>
+          <ExportButtons
+            disabled={filteredUsers.length === 0}
+            onExport={(fmt: ExportFormat) => {
+              const rows = filteredUsers.map((u) => ({
+                'User ID': `#${u.id}`,
+                'Name': u.name || 'N/A',
+                'Email': u.email || '',
+                'Phone': u.phone || '',
+                'Role / Department': normalizeRoleName(getRoleName(u)),
+                'Status': u.status || 'Active',
+                'Joined Date': u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-IN') : '',
+              }));
+              exportRows(rows, 'dosebox_users', fmt, 'Users');
+            }}
+          />
           <button 
             onClick={openAddModal}
             className="bg-brand-600 hover:bg-brand-700 text-white font-bold py-2 px-4 rounded-xl transition-all shadow-sm flex items-center gap-2"

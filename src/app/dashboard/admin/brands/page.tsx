@@ -5,6 +5,8 @@ import { Shield, Plus, Trash2, Edit2, Search } from 'lucide-react';
 import api from '@/lib/api';
 import Pagination from '@/components/admin/Pagination';
 import Swal from 'sweetalert2';
+import ExportButtons from '@/components/admin/ExportButtons';
+import { ExportFormat, exportRows } from '@/lib/exportUtils';
 
 interface Brand {
   id: number;
@@ -150,7 +152,7 @@ export default function AdminBrandsPage() {
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 flex items-center gap-2">
           <Shield className="w-8 h-8 text-brand-600" /> Medicine Brands
         </h1>
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           <div className="relative w-full sm:w-64">
             <Search className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
@@ -164,6 +166,19 @@ export default function AdminBrandsPage() {
               className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500"
             />
           </div>
+          <ExportButtons
+            compact
+            disabled={filteredBrands.length === 0}
+            onExport={(fmt: ExportFormat) => {
+              const rows = filteredBrands.map((b) => ({
+                'Brand ID': `#${b.id}`,
+                'Name': b.name,
+                'Slug': b.slug,
+                'Description': b.description || '',
+              }));
+              exportRows(rows, 'dosebox_brands', fmt, 'Brands');
+            }}
+          />
           <button
             onClick={handleDeleteAll}
             className="bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center gap-2 text-sm whitespace-nowrap"

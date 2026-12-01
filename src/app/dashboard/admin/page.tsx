@@ -8,6 +8,9 @@ import {
 import { useAuth } from '../../../context/AuthContext';
 import api from '../../../lib/api';
 import Link from 'next/link';
+import ExportButtons from '@/components/admin/ExportButtons';
+import { ExportFormat, downloadServerReport } from '@/lib/exportUtils';
+import toast from 'react-hot-toast';
 
 // Dynamically render charts to prevent SSR hydration errors
 import { 
@@ -118,12 +121,18 @@ function DepartmentTeamDashboard({
             Welcome, <strong>{user?.name}</strong>. You are viewing tasks assigned specifically to your department.
           </p>
         </div>
-        <div className="flex gap-3 flex-wrap">
+        <div className="flex gap-3 flex-wrap items-center">
           <Link
             href="/dashboard/admin/orders"
             className="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-sm transition-colors flex items-center gap-2"
           >
             <ShoppingBag className="w-4 h-4" /> Open Department Order Queue
+          </Link>
+          <Link
+            href="/dashboard/admin/reports"
+            className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-sm shadow-sm transition-colors flex items-center gap-2"
+          >
+            <FileText className="w-4 h-4 text-brand-600" /> Reports Center
           </Link>
           {showPrescriptions && (
             <Link
@@ -133,6 +142,19 @@ function DepartmentTeamDashboard({
               <FileText className="w-4 h-4" /> Review Prescriptions
             </Link>
           )}
+          <ExportButtons
+            onExport={async (fmt: ExportFormat) => {
+              try {
+                await downloadServerReport(
+                  `/admin/orders/export?format=${fmt}`,
+                  `dosebox_department_orders.${fmt}`
+                );
+                toast.success(`Downloaded ${fmt.toUpperCase()} report`);
+              } catch {
+                toast.error('Failed to download report');
+              }
+            }}
+          />
         </div>
       </div>
 
@@ -380,18 +402,16 @@ function LeadershipDashboard({ user }: any) {
     loadAdminData();
   }, []);
 
-  const handleExport = async () => {
+  const handleExport = async (format: ExportFormat = 'xlsx') => {
     try {
-      const response = await api.get('/admin/orders/export', { responseType: 'blob' });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', 'dosebox_business_report.xlsx');
-      document.body.appendChild(link);
-      link.click();
-      link.parentNode?.removeChild(link);
+      await downloadServerReport(
+        `/admin/orders/export?format=${format}`,
+        `dosebox_business_report.${format}`
+      );
+      toast.success(`Downloaded ${format.toUpperCase()} report`);
     } catch (err) {
       console.error('Export failed', err);
+      toast.error('Export failed');
     }
   };
 
@@ -415,13 +435,14 @@ function LeadershipDashboard({ user }: any) {
           </h1>
           <p className="text-slate-500 mt-2 font-medium text-lg">Executive Summary for {user?.name}</p>
         </div>
-        <div className="flex gap-3 mt-4 md:mt-0">
-          <button 
-            onClick={handleExport}
-            className="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-500 text-white rounded-xl shadow-lg shadow-indigo-200 hover:shadow-indigo-300 hover:-translate-y-0.5 transition-all font-semibold flex items-center gap-2"
+        <div className="flex gap-3 mt-4 md:mt-0 flex-wrap items-center">
+          <Link
+            href="/dashboard/admin/reports"
+            className="px-4 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl shadow-sm hover:bg-slate-50 font-bold text-sm flex items-center gap-2"
           >
-            <Download className="w-4 h-4" /> Download Executive Report
-          </button>
+            <FileText className="w-4 h-4 text-indigo-600" /> Department Reports
+          </Link>
+          <ExportButtons onExport={handleExport} />
         </div>
       </div>
 
@@ -581,18 +602,16 @@ function AdminDashboard({ user }: any) {
     loadAdminData();
   }, []);
 
-  const handleExport = async () => {
+  const handleExport = async (format: ExportFormat = 'xlsx') => {
     try {
-      const response = await api.get('/admin/orders/export', { responseType: 'blob' });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', 'dosebox_orders_report.xlsx');
-      document.body.appendChild(link);
-      link.click();
-      link.parentNode?.removeChild(link);
+      await downloadServerReport(
+        `/admin/orders/export?format=${format}`,
+        `dosebox_orders_report.${format}`
+      );
+      toast.success(`Downloaded ${format.toUpperCase()} report`);
     } catch (err) {
       console.error('Export failed', err);
+      toast.error('Export failed');
     }
   };
 
@@ -616,13 +635,14 @@ function AdminDashboard({ user }: any) {
           </h1>
           <p className="text-slate-500 mt-2 font-medium text-lg">Welcome back, {user?.name}</p>
         </div>
-        <div className="flex gap-3 mt-4 md:mt-0">
-          <button 
-            onClick={handleExport}
-            className="px-6 py-2.5 bg-gradient-to-r from-emerald-600 to-emerald-500 text-white rounded-xl shadow-lg shadow-emerald-200 hover:shadow-emerald-300 hover:-translate-y-0.5 transition-all font-semibold flex items-center gap-2"
+        <div className="flex gap-3 mt-4 md:mt-0 flex-wrap items-center">
+          <Link
+            href="/dashboard/admin/reports"
+            className="px-4 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl shadow-sm hover:bg-slate-50 font-bold text-sm flex items-center gap-2"
           >
-            <Download className="w-4 h-4" /> Export Report
-          </button>
+            <FileText className="w-4 h-4 text-brand-600" /> Status &amp; Department Reports
+          </Link>
+          <ExportButtons onExport={handleExport} />
         </div>
       </div>
 

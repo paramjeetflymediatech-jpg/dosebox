@@ -6,6 +6,8 @@ import api from '../../../../lib/api';
 import toast from 'react-hot-toast';
 import { formatCurrency } from '@/lib/utils';
 import Pagination from '../../../../components/admin/Pagination';
+import ExportButtons from '@/components/admin/ExportButtons';
+import { ExportFormat, exportRows } from '@/lib/exportUtils';
 
 interface TokenTransaction {
   id: number;
@@ -99,6 +101,23 @@ export default function AdminRewardsPage() {
             <p className="text-slate-500 text-sm mt-1">Track all DoseBox token transactions</p>
           </div>
         </div>
+        <ExportButtons
+          disabled={filteredTransactions.length === 0}
+          onExport={(fmt: ExportFormat) => {
+            const rows = filteredTransactions.map((tx) => ({
+              'Txn ID': `#${tx.id}`,
+              'Date': tx.createdAt ? new Date(tx.createdAt).toLocaleString('en-IN') : '',
+              'User Name': tx.user?.name || '',
+              'User Email': tx.user?.email || '',
+              'Type': tx.type || '',
+              'Tokens': tx.tokens,
+              'Bonus Tokens': tx.bonusTokens || 0,
+              'Order ID': tx.orderId ? `OD-${tx.orderId}` : '',
+              'Description': tx.description || '',
+            }));
+            exportRows(rows, 'dosebox_reward_tokens', fmt, 'Reward Points');
+          }}
+        />
       </div>
 
       {/* Toolbar */}

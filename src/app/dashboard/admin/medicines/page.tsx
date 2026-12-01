@@ -11,6 +11,8 @@ import {
 import api from '@/lib/api';
 import Swal from 'sweetalert2';
 import Pagination from '../../../../components/admin/Pagination';
+import ExportButtons from '@/components/admin/ExportButtons';
+import { ExportFormat, exportRows } from '@/lib/exportUtils';
 
 interface Medicine {
   id: number;
@@ -479,17 +481,17 @@ export default function AdminMedicinesPage() {
 
   const [exporting, setExporting] = useState(false);
 
-  const handleExportCsv = async () => {
+  const handleExportCatalog = async (format: ExportFormat = 'csv') => {
     if (filteredMedicines.length === 0) {
       alert('No data to export.');
       return;
     }
-    
+
     setExporting(true);
     try {
       const res = await api.get('/medicines?limit=50000&includeSections=true&isActive=all');
       const allExportData = res.data?.data || [];
-      
+
       let finalExportData = allExportData;
       if (search && search.trim().length > 0) {
         const exportIds = new Set(filteredMedicines.map(m => m.id));
@@ -502,64 +504,37 @@ export default function AdminMedicinesPage() {
           m.sections.forEach((s: any) => sectionTitles.add(s.title));
         }
       });
-      const sectionHeaders = Array.from(sectionTitles).map(t => `Section: ${t}`);
-
-      const headers = [
-        'ID',
-        'Name',
-        'Generic Name',
-        'Manufacturer',
-        'Brand',
-        'Category',
-        'Price',
-        'Discount Price',
-        'Stock',
-        'HSN Code',
-        'Prescription Required',
-        'Status',
-        'Is Active',
-        ...sectionHeaders
-      ];
+      const sectionHeaders = Array.from(sectionTitles);
 
       const rows = finalExportData.map((m: any) => {
-        const row = [
-          m.id,
-          `"${(m.name || '').replace(/"/g, '""')}"`,
-          `"${(m.genericName || '').replace(/"/g, '""')}"`,
-          `"${(m.manufacturer || '').replace(/"/g, '""')}"`,
-          `"${(m.brand?.name || '').replace(/"/g, '""')}"`,
-          `"${(m.categoryDetail?.name || '').replace(/"/g, '""')}"`,
-          m.price,
-          m.discountPrice || '',
-          m.stock,
-          `"${(m.hsnCode || '').replace(/"/g, '""')}"`,
-          m.prescriptionRequired ? 'Yes' : 'No',
-          m.contentStatus || 'Draft',
-          m.isActive !== false ? 'Active' : 'Inactive'
-        ];
+        const record: Record<string, any> = {
+          'ID': m.id,
+          'Name': m.name || '',
+          'Generic Name': m.genericName || '',
+          'Manufacturer': m.manufacturer || '',
+          'Brand': m.brand?.name || '',
+          'Category': m.categoryDetail?.name || '',
+          'Price': m.price,
+          'Discount Price': m.discountPrice || '',
+          'Stock': m.stock,
+          'HSN Code': m.hsnCode || '',
+          'Prescription Required': m.prescriptionRequired ? 'Yes' : 'No',
+          'Status': m.contentStatus || 'Draft',
+          'Is Active': m.isActive !== false ? 'Active' : 'Inactive',
+        };
 
-        sectionHeaders.forEach(sh => {
-          const title = sh.replace('Section: ', '');
+        sectionHeaders.forEach(title => {
           const sec = m.sections?.find((s: any) => s.title === title);
-          const content = sec ? sec.content : '';
-          row.push(`"${content.replace(/"/g, '""')}"`);
+          record[`Section: ${title}`] = sec ? sec.content : '';
         });
-        
-        return row;
+
+        return record;
       });
-      
-      const csvContent = [headers.join(','), ...rows.map((r: any[]) => r.join(','))].join('\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `medicines_export_${new Date().toISOString().split('T')[0]}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+
+      exportRows(rows, 'medicines_export', format, 'Medicines Catalog');
     } catch (error) {
-      console.error('Failed to export CSV', error);
-      alert('Failed to export CSV. Please try again.');
+      console.error('Failed to export catalog', error);
+      alert('Failed to export catalog. Please try again.');
     } finally {
       setExporting(false);
     }
@@ -705,18 +680,11 @@ export default function AdminMedicinesPage() {
             Bulk Import (CSV / Excel)
           </button>
 
-          <button
-            onClick={handleExportCsv}
-            disabled={exporting}
-            className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center gap-2 text-xs sm:text-sm disabled:opacity-50"
-          >
-            {exporting ? (
-              <div className="w-4 h-4 border-2 border-slate-400 border-t-slate-700 rounded-full animate-spin"></div>
-            ) : (
-              <Download className="w-4 h-4" />
-            )}
-            Export CSV
-          </button>
+          <ExportButtons
+            compact
+            disabled={exporting || filteredMedicines.length === 0}
+            onExport={handleExportCatalog}
+          />
 
           <Link
             href="/dashboard/admin/medicines/new"

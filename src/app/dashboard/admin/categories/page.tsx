@@ -7,6 +7,8 @@ import api from '../../../../lib/api';
 import toast from 'react-hot-toast';
 import Pagination from '../../../../components/admin/Pagination';
 import Swal from 'sweetalert2';
+import ExportButtons from '@/components/admin/ExportButtons';
+import { ExportFormat, exportRows } from '@/lib/exportUtils';
 
 interface Category {
   id: number;
@@ -187,6 +189,19 @@ export default function AdminCategoriesPage() {
           <Tag className="w-8 h-8 text-brand-600" /> Manage Categories
         </h1>
         <div className="flex items-center gap-3 flex-wrap">
+          <ExportButtons
+            disabled={categories.length === 0}
+            onExport={(fmt: ExportFormat) => {
+              const rows = categories.map((c) => ({
+                'Category ID': `#${c.id}`,
+                'Name': c.name,
+                'Slug': c.slug,
+                'Active': c.isActive !== false ? 'Yes' : 'No',
+                'Description': c.description || '',
+              }));
+              exportRows(rows, 'dosebox_categories', fmt, 'Categories');
+            }}
+          />
           <button 
             onClick={handleSyncCategories}
             disabled={syncing}

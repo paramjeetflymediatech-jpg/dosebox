@@ -13,6 +13,8 @@ import {
   CheckCircle,
   ChevronRight
 } from 'lucide-react';
+import ExportButtons from '@/components/admin/ExportButtons';
+import { ExportFormat, exportRows } from '@/lib/exportUtils';
 
 export default function SupportTicketsPage() {
   const [tickets, setTickets] = useState<any[]>([]);
@@ -117,6 +119,23 @@ export default function SupportTicketsPage() {
           <h1 className="text-2xl font-bold text-slate-800">Support Tickets</h1>
           <p className="text-slate-500">Manage customer queries and issues</p>
         </div>
+        <ExportButtons
+          disabled={filteredTickets.length === 0}
+          onExport={(fmt: ExportFormat) => {
+            const rows = filteredTickets.map((t) => ({
+              'Ticket ID': `#${t.id}`,
+              'Date': t.createdAt ? new Date(t.createdAt).toLocaleString('en-IN') : '',
+              'Customer Name': t.name || '',
+              'Email': t.email || '',
+              'Phone': t.phone || '',
+              'Order ID': t.orderId || '',
+              'Subject': t.subject || '',
+              'Message': t.message || '',
+              'Status': t.status || 'Open',
+            }));
+            exportRows(rows, 'dosebox_support_tickets', fmt, 'Support Tickets');
+          }}
+        />
       </div>
 
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">

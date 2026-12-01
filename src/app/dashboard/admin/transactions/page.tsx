@@ -5,6 +5,8 @@ import { FileText, Search, CreditCard, Wallet, AlertCircle } from 'lucide-react'
 import api from '../../../../lib/api';
 import { formatCurrency } from '@/lib/utils';
 import Pagination from '../../../../components/admin/Pagination';
+import ExportButtons from '@/components/admin/ExportButtons';
+import { ExportFormat, exportRows } from '@/lib/exportUtils';
 
 export default function AdminTransactionsPage() {
   const [orders, setOrders] = useState<any[]>([]);
@@ -61,6 +63,23 @@ export default function AdminTransactionsPage() {
           </h1>
           <p className="text-slate-500 mt-1 font-medium">View history of all order payments and transactions.</p>
         </div>
+        <ExportButtons
+          disabled={filteredOrders.length === 0}
+          onExport={(fmt: ExportFormat) => {
+            const rows = filteredOrders.map((o) => ({
+              'Order ID': `OD-${o.id}`,
+              'Transaction ID': o.transactionId || `TXN-${o.id}`,
+              'Date': o.createdAt ? new Date(o.createdAt).toLocaleString('en-IN') : '',
+              'Customer Name': o.user?.name || 'Guest',
+              'Customer Email': o.user?.email || '',
+              'Payment Method': o.paymentMethod || '',
+              'Amount (INR)': Number(o.finalAmount || 0),
+              'Payment Status': o.paymentStatus || '',
+              'Order Status': o.status || '',
+            }));
+            exportRows(rows, 'dosebox_transactions', fmt, 'Transactions');
+          }}
+        />
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">

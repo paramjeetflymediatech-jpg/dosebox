@@ -28,6 +28,7 @@ import {
   CheckCheck,
   Clock,
   Home,
+  FileSpreadsheet,
   Lock,
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
@@ -135,6 +136,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         'orders.step.stock',
         'orders.step.pack',
         'orders.step.dispatch',
+      ],
+    },
+    {
+      name: 'Reports & Exports',
+      href: '/dashboard/admin/reports',
+      icon: FileSpreadsheet,
+      requiredAny: [
+        'orders.view_all',
+        'orders.step.confirm',
+        'orders.step.rx_review',
+        'orders.step.stock',
+        'orders.step.pack',
+        'orders.step.dispatch',
+        'operations.manage',
       ],
     },
     { name: 'Prescriptions', href: '/dashboard/admin/prescriptions', icon: FileText, requiredAny: ['prescriptions.manage'] },

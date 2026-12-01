@@ -13,6 +13,8 @@ import {
   CheckCircle
 } from 'lucide-react';
 import api from '../../../../lib/api';
+import ExportButtons from '@/components/admin/ExportButtons';
+import { ExportFormat, exportRows } from '@/lib/exportUtils';
 
 export default function DataDeletionRequestsPage() {
   const [requests, setRequests] = useState<any[]>([]);
@@ -109,6 +111,19 @@ export default function DataDeletionRequestsPage() {
           <h1 className="text-2xl font-bold text-slate-800">Data Deletion Requests</h1>
           <p className="text-slate-500">Manage user requests for personal data removal</p>
         </div>
+        <ExportButtons
+          disabled={filteredRequests.length === 0}
+          onExport={(fmt: ExportFormat) => {
+            const rows = filteredRequests.map((r) => ({
+              'Request ID': `#${r.id}`,
+              'Date': r.createdAt ? new Date(r.createdAt).toLocaleString('en-IN') : '',
+              'Email': r.email || '',
+              'Reason': r.reason || '',
+              'Status': r.status || 'Pending',
+            }));
+            exportRows(rows, 'dosebox_data_deletion_requests', fmt, 'Data Deletion Requests');
+          }}
+        />
       </div>
 
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
