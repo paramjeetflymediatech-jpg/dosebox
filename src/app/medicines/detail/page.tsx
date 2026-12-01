@@ -109,7 +109,7 @@ function MedicineDetailsContent() {
       <div className="max-w-7xl mx-auto px-4 py-16 animate-pulse space-y-8">
         <div className="h-10 bg-slate-200 rounded-lg w-1/3" />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-          <div className="h-96 bg-slate-200 rounded-3xl"/>
+          <div className="h-96 bg-slate-200 rounded-3xl" />
           <div className="space-y-4">
             <div className="h-8 bg-slate-200 rounded-lg w-3/4" />
             <div className="h-6 bg-slate-200 rounded-lg w-1/2" />
@@ -305,7 +305,7 @@ function MedicineDetailsContent() {
                   );
                 })()}
                 <p className="text-xs text-slate-500 mt-1">Tax inclusive (GST included in prices)</p>
-                
+
                 {/* Quick Anchor Callout for Substitutes (Client Point 5: Visible near main product) */}
                 <a
                   href="#equivalent-substitutes"
@@ -358,15 +358,15 @@ function MedicineDetailsContent() {
                   {/* WhatsApp Buy */}
                   {(() => {
                     const message = `Hi DoseBox! 👋\n\nI would like to buy this medicine. Please help me with the order.\n\nMedicine: ${medicine.name}`;
-                    const whatsappUrl = `https://api.whatsapp.com/send/?phone=919877817314&text=${encodeURIComponent(message)}`;
+                    const whatsappUrl = `https://api.whatsapp.com/send/?phone=919315200190&text=${encodeURIComponent(message)}`;
                     return (
-                      <a 
+                      <a
                         href={whatsappUrl}
-                        target="_blank" 
+                        target="_blank"
                         rel="noopener noreferrer"
                         className="w-full sm:flex-1 bg-[#E8F8F5] hover:bg-[#D1F2EB] text-[#059669] font-bold py-3.5 rounded-full shadow-lg shadow-[#059669]/10 flex items-center justify-center gap-2 text-sm tracking-wide transition-all border border-[#A3E4D7]"
                       >
-                        <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
+                        <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" /></svg>
                         WhatsApp Buy
                       </a>
                     );
@@ -385,8 +385,8 @@ function MedicineDetailsContent() {
         </div>
 
         {/* Equivalent Substitutes & Price Comparison Section (MrMed style, matching molecule & strength) */}
-        <ProductSubstitutes 
-          currentMedicineId={medicine.id} 
+        <ProductSubstitutes
+          currentMedicineId={medicine.id}
           onAddToCart={({ id, name, price, discountPrice, prescriptionRequired, image }) => {
             addToCart({
               id,
@@ -396,12 +396,12 @@ function MedicineDetailsContent() {
               prescriptionRequired,
               image
             });
-          }} 
+          }}
         />
 
         {/* DoseBox-style Detail Breakdowns & Navigation */}
         <MedicineScrollspy medicine={medicine} />
-        
+
         {/* Related Products Carousel */}
         <RelatedProducts currentMedicineId={medicine.id} categorySlug={(medicine as any).categoryDetail?.slug} />
 
@@ -465,7 +465,7 @@ export function MedicineScrollspy({ medicine }: { medicine: any }) {
   };
 
   let sectionsList: { id: string; label: string; content: string }[] = [];
-  
+
   const isApproved = !medicine.contentStatus || medicine.contentStatus === 'Approved';
 
   if (isApproved) {
@@ -503,11 +503,11 @@ export function MedicineScrollspy({ medicine }: { medicine: any }) {
       {/* Main Content Sections */}
       <section className="w-full md:w-3/4 border border-slate-200 rounded-3xl bg-white shadow-sm p-6 sm:p-8">
         {sectionsList.length === 0 ? (
-           <div className="text-slate-500 text-center py-10 font-medium">
-             {medicine.contentStatus && medicine.contentStatus !== 'Approved' 
-               ? "Detailed medical information is currently under review by our medical team and will be published shortly."
-               : "No detailed information available for this medicine yet."}
-           </div>
+          <div className="text-slate-500 text-center py-10 font-medium">
+            {medicine.contentStatus && medicine.contentStatus !== 'Approved'
+              ? "Detailed medical information is currently under review by our medical team and will be published shortly."
+              : "No detailed information available for this medicine yet."}
+          </div>
         ) : (
           sectionsList.map((item) => (
             <div key={item.id} id={item.id} className="w-full pb-6 mb-6 border-b border-slate-100 last:border-b-0 last:mb-0 last:pb-0">
@@ -542,17 +542,17 @@ export function RelatedProducts({ currentMedicineId, categorySlug }: { currentMe
   return (
     <div className="mt-16 w-full px-2 max-w-7xl mx-auto">
       <h5 className="text-xl font-bold text-slate-900 mb-6">Related Products</h5>
-      
+
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 pb-6">
         {products.map(product => {
           let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
           try {
             if (product.images) imagesArr = JSON.parse(product.images);
-          } catch(e) {}
-          
+          } catch (e) { }
+
           const price = Number(product.price);
           const discPrice = product.discountPrice ? Number(product.discountPrice) : null;
-          
+
           return (
             <div key={product.id} className="w-full bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden group hover:shadow-md transition-shadow relative flex flex-col">
               <Link href={`/medicines/detail?id=${product.id}`}>
@@ -565,13 +565,13 @@ export function RelatedProducts({ currentMedicineId, categorySlug }: { currentMe
                     }}
                     className="w-full h-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform"
                   />
-                  
+
                   {discPrice && (
                     <div className="absolute top-2 left-2 px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-extrabold rounded-md uppercase tracking-wider shadow-xs">
                       {Math.round(((price - discPrice) / price) * 100)}% Off
                     </div>
                   )}
-                  
+
                   {product.prescriptionRequired && (
                     <div className="absolute top-2 right-2">
                       <img src="/product/prescription/rx_icon.svg" alt="Rx" className="w-6 h-6 drop-shadow-sm" />
@@ -579,13 +579,13 @@ export function RelatedProducts({ currentMedicineId, categorySlug }: { currentMe
                   )}
                 </div>
               </Link>
-              
+
               <div className="p-4 flex flex-col flex-1">
                 <Link href={`/medicines/detail?id=${product.id}`}>
                   <h3 className="text-sm font-bold text-slate-900 line-clamp-1 group-hover:text-brand-600 text-center">{product.name}</h3>
                 </Link>
                 <p className="text-xs text-slate-600 font-medium text-center mt-1 uppercase tracking-wider line-clamp-1 mb-2">{product.genericName || 'MEDICINE'}</p>
-                
+
                 <Link href={`/medicines/detail?id=${product.id}`} className="mt-auto">
                   <div className="flex justify-center items-baseline gap-2">
                     {discPrice ? (
@@ -597,7 +597,7 @@ export function RelatedProducts({ currentMedicineId, categorySlug }: { currentMe
                       <h4 className="text-brand-700 text-lg font-black leading-none">₹{price}</h4>
                     )}
                   </div>
-                  
+
                   {discPrice && (
                     <>
                       <div className="my-3 border-t border-dashed border-slate-200"></div>
@@ -608,9 +608,9 @@ export function RelatedProducts({ currentMedicineId, categorySlug }: { currentMe
                     </>
                   )}
                 </Link>
-                
+
                 <div className="mt-4">
-                  <button 
+                  <button
                     onClick={() => {
                       // Note: We don't have access to addToCart here easily without props,
                       // so we'll just redirect to the product page on click or we can pass addToCart down
@@ -618,7 +618,7 @@ export function RelatedProducts({ currentMedicineId, categorySlug }: { currentMe
                     }}
                     className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-2 rounded-xl text-sm flex justify-center items-center gap-2 transition-colors"
                   >
-                    <svg width="16" height="16" viewBox="0 0 27 27" fill="none" xmlns="http://www.w3.org/2000/svg"><path fillRule="evenodd" clipRule="evenodd" d="M4.69781 4.97613C4.83947 4.83447 5.0316 4.75488 5.23194 4.75488H5.60359C6.09573 4.75531 6.57435 4.91594 6.96712 5.21249C7.35988 5.50903 7.64543 5.92538 7.7806 6.39859L8.17491 7.77641H20.7354C20.9821 7.77656 21.2251 7.83716 21.443 7.95289C21.661 8.06863 21.8472 8.23598 21.9855 8.44033C22.1239 8.64467 22.21 8.87978 22.2365 9.12511C22.263 9.37044 22.2289 9.61852 22.1374 9.84766L19.9105 15.4163C19.7423 15.8369 19.4519 16.1975 19.0768 16.4514C18.7016 16.7054 18.259 16.8411 17.806 16.841H10.9033C10.4111 16.841 9.93232 16.6807 9.53928 16.3844C9.14624 16.0882 8.86035 15.672 8.72483 15.1988L6.32876 6.81405C6.28382 6.6563 6.18875 6.51747 6.05792 6.41853C5.92709 6.3196 5.76762 6.26593 5.60359 6.26565H5.23194C5.0316 6.26565 4.83947 6.18606 4.69781 6.0444C4.55615 5.90274 4.47656 5.7106 4.47656 5.51026C4.47656 5.30992 4.55615 5.11779 4.69781 4.97613ZM12.1422 22.7115C11.8673 22.8254 11.5726 22.884 11.275 22.884C10.674 22.884 10.0976 22.6453 9.67259 22.2203C9.2476 21.7953 9.00885 21.2189 9.00885 20.6179C9.00885 20.0169 9.2476 19.4405 9.67259 19.0155C10.0976 18.5905 10.674 18.3517 11.275 18.3517C11.5726 18.3517 11.8673 18.4104 12.1422 18.5242C12.4172 18.6381 12.667 18.8051 12.8774 19.0155C13.0878 19.2259 13.2548 19.4757 13.3686 19.7507C13.4825 20.0256 13.5411 20.3203 13.5411 20.6179C13.5411 20.9155 13.4825 21.2102 13.3686 21.4851C13.2548 21.76 13.0878 22.0099 12.8774 22.2203C12.667 22.4307 12.4172 22.5977 12.1422 22.7115ZM10.7409 21.152C10.8825 21.2937 11.0747 21.3733 11.275 21.3733C11.4753 21.3733 11.6675 21.2937 11.8091 21.152C11.9508 21.0104 12.0304 20.8182 12.0304 20.6179C12.0304 20.4176 11.9508 20.2254 11.8091 20.0838C11.6675 19.9421 11.4753 19.8625 11.275 19.8625C11.0747 19.8625 10.8825 19.9421 10.7409 20.0838C10.5992 20.2254 10.5196 20.4176 10.5196 20.6179C10.5196 20.8182 10.5992 21.0104 10.7409 21.152ZM18.1853 22.7115C17.9103 22.8254 17.6156 22.884 17.318 22.884C16.717 22.884 16.1406 22.6453 15.7156 22.2203C15.2907 21.7953 15.0519 21.2189 15.0519 20.6179C15.0519 20.0169 15.2907 19.4405 15.7156 19.0155C16.1406 18.5905 16.717 18.3517 17.318 18.3517C17.6156 18.3517 17.9103 18.4104 18.1853 18.5242C18.4602 18.6381 18.71 18.8051 18.9205 19.0155C19.1309 19.2259 19.2978 19.4757 19.4117 19.7507C19.5256 20.0256 19.5842 20.3203 19.5842 20.6179C19.5842 20.9155 19.5256 21.2102 19.4117 21.4851C19.2978 21.76 19.1309 22.0099 18.9205 22.2203C18.71 22.4307 18.4602 22.5977 18.1853 22.7115ZM16.7839 21.152C16.9256 21.2937 17.1177 21.3733 17.318 21.3733C17.5184 21.3733 17.7105 21.2937 17.8522 21.152C17.9938 21.0104 18.0734 20.8182 18.0734 20.6179C18.0734 20.4176 17.9938 20.2254 17.8522 20.0838C17.7105 19.9421 17.5184 19.8625 17.318 19.8625C17.1177 19.8625 16.9256 19.9421 16.7839 20.0838C16.6422 20.2254 16.5627 20.4176 16.5627 20.6179C16.5627 20.8182 16.6422 21.0104 16.7839 21.152Z" fill="#fff"/></svg>
+                    <svg width="16" height="16" viewBox="0 0 27 27" fill="none" xmlns="http://www.w3.org/2000/svg"><path fillRule="evenodd" clipRule="evenodd" d="M4.69781 4.97613C4.83947 4.83447 5.0316 4.75488 5.23194 4.75488H5.60359C6.09573 4.75531 6.57435 4.91594 6.96712 5.21249C7.35988 5.50903 7.64543 5.92538 7.7806 6.39859L8.17491 7.77641H20.7354C20.9821 7.77656 21.2251 7.83716 21.443 7.95289C21.661 8.06863 21.8472 8.23598 21.9855 8.44033C22.1239 8.64467 22.21 8.87978 22.2365 9.12511C22.263 9.37044 22.2289 9.61852 22.1374 9.84766L19.9105 15.4163C19.7423 15.8369 19.4519 16.1975 19.0768 16.4514C18.7016 16.7054 18.259 16.8411 17.806 16.841H10.9033C10.4111 16.841 9.93232 16.6807 9.53928 16.3844C9.14624 16.0882 8.86035 15.672 8.72483 15.1988L6.32876 6.81405C6.28382 6.6563 6.18875 6.51747 6.05792 6.41853C5.92709 6.3196 5.76762 6.26593 5.60359 6.26565H5.23194C5.0316 6.26565 4.83947 6.18606 4.69781 6.0444C4.55615 5.90274 4.47656 5.7106 4.47656 5.51026C4.47656 5.30992 4.55615 5.11779 4.69781 4.97613ZM12.1422 22.7115C11.8673 22.8254 11.5726 22.884 11.275 22.884C10.674 22.884 10.0976 22.6453 9.67259 22.2203C9.2476 21.7953 9.00885 21.2189 9.00885 20.6179C9.00885 20.0169 9.2476 19.4405 9.67259 19.0155C10.0976 18.5905 10.674 18.3517 11.275 18.3517C11.5726 18.3517 11.8673 18.4104 12.1422 18.5242C12.4172 18.6381 12.667 18.8051 12.8774 19.0155C13.0878 19.2259 13.2548 19.4757 13.3686 19.7507C13.4825 20.0256 13.5411 20.3203 13.5411 20.6179C13.5411 20.9155 13.4825 21.2102 13.3686 21.4851C13.2548 21.76 13.0878 22.0099 12.8774 22.2203C12.667 22.4307 12.4172 22.5977 12.1422 22.7115ZM10.7409 21.152C10.8825 21.2937 11.0747 21.3733 11.275 21.3733C11.4753 21.3733 11.6675 21.2937 11.8091 21.152C11.9508 21.0104 12.0304 20.8182 12.0304 20.6179C12.0304 20.4176 11.9508 20.2254 11.8091 20.0838C11.6675 19.9421 11.4753 19.8625 11.275 19.8625C11.0747 19.8625 10.8825 19.9421 10.7409 20.0838C10.5992 20.2254 10.5196 20.4176 10.5196 20.6179C10.5196 20.8182 10.5992 21.0104 10.7409 21.152ZM18.1853 22.7115C17.9103 22.8254 17.6156 22.884 17.318 22.884C16.717 22.884 16.1406 22.6453 15.7156 22.2203C15.2907 21.7953 15.0519 21.2189 15.0519 20.6179C15.0519 20.0169 15.2907 19.4405 15.7156 19.0155C16.1406 18.5905 16.717 18.3517 17.318 18.3517C17.6156 18.3517 17.9103 18.4104 18.1853 18.5242C18.4602 18.6381 18.71 18.8051 18.9205 19.0155C19.1309 19.2259 19.2978 19.4757 19.4117 19.7507C19.5256 20.0256 19.5842 20.3203 19.5842 20.6179C19.5842 20.9155 19.5256 21.2102 19.4117 21.4851C19.2978 21.76 19.1309 22.0099 18.9205 22.2203C18.71 22.4307 18.4602 22.5977 18.1853 22.7115ZM16.7839 21.152C16.9256 21.2937 17.1177 21.3733 17.318 21.3733C17.5184 21.3733 17.7105 21.2937 17.8522 21.152C17.9938 21.0104 18.0734 20.8182 18.0734 20.6179C18.0734 20.4176 17.9938 20.2254 17.8522 20.0838C17.7105 19.9421 17.5184 19.8625 17.318 19.8625C17.1177 19.8625 16.9256 19.9421 16.7839 20.0838C16.6422 20.2254 16.5627 20.4176 16.5627 20.6179C16.5627 20.8182 16.6422 21.0104 16.7839 21.152Z" fill="#fff" /></svg>
                     View Details
                   </button>
                 </div>

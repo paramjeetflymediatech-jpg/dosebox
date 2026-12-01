@@ -12,7 +12,7 @@ export default function MenuScreen({ navigation }) {
       items: [
         { name: 'Patient Assistance Program (PAP)', icon: 'gift', screen: 'SearchScreen', params: { pap: true }, color: '#d97706', bgColor: '#fef3c7' },
         { name: 'Upload Prescription', icon: 'document-attach', screen: 'UploadPrescription', color: '#0d9488', bgColor: '#ccfbf1' },
-        { name: 'WhatsApp Quick Ordering', icon: 'logo-whatsapp', action: () => Linking.openURL('https://api.whatsapp.com/send/?phone=919877817314&text=Hi,%20I%20would%20like%20to%20order%20medicines.'), color: '#16a34a', bgColor: '#dcfce7' },
+        { name: 'WhatsApp Quick Ordering', icon: 'logo-whatsapp', action: () => Linking.openURL('https://api.whatsapp.com/send/?phone=919315200190&text=Hi,%20I%20would%20like%20to%20order%20medicines.'), color: '#16a34a', bgColor: '#dcfce7' },
         { name: 'Shop by Condition / Category', icon: 'medkit', screen: 'Categories', color: '#0284c7', bgColor: '#e0f2fe' },
       ]
     },

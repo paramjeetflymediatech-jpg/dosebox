@@ -543,9 +543,9 @@ export default function CheckoutPage() {
       return;
     }
 
-    const prescriptionIdVal = attachedPrescriptionId || 
-      (typeof window !== 'undefined' && sessionStorage.getItem("attachedPrescriptionId") 
-        ? parseInt(sessionStorage.getItem("attachedPrescriptionId")!, 10) 
+    const prescriptionIdVal = attachedPrescriptionId ||
+      (typeof window !== 'undefined' && sessionStorage.getItem("attachedPrescriptionId")
+        ? parseInt(sessionStorage.getItem("attachedPrescriptionId")!, 10)
         : undefined);
 
     if (requiresPrescription && !prescriptionIdVal) {
@@ -755,8 +755,8 @@ export default function CheckoutPage() {
                   currentStep === 1
                     ? "0%"
                     : currentStep === 2
-                    ? "50%"
-                    : "calc(100% - 4rem)",
+                      ? "50%"
+                      : "calc(100% - 4rem)",
               }}
             />
 
@@ -769,13 +769,12 @@ export default function CheckoutPage() {
                 className="flex flex-col items-center text-center group cursor-pointer transition-all focus:outline-none"
               >
                 <div
-                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center font-black text-xs sm:text-sm transition-all mb-1.5 sm:mb-2.5 shrink-0 ${
-                    selectedAddressId && currentStep !== 1
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center font-black text-xs sm:text-sm transition-all mb-1.5 sm:mb-2.5 shrink-0 ${selectedAddressId && currentStep !== 1
                       ? "bg-emerald-600 text-white shadow-sm ring-2 sm:ring-4 ring-emerald-50"
                       : currentStep === 1
-                      ? "bg-[#1F5C52] text-white shadow-md ring-2 sm:ring-4 ring-[#1F5C52]/20"
-                      : "bg-white border-2 border-slate-300 text-slate-500"
-                  }`}
+                        ? "bg-[#1F5C52] text-white shadow-md ring-2 sm:ring-4 ring-[#1F5C52]/20"
+                        : "bg-white border-2 border-slate-300 text-slate-500"
+                    }`}
                 >
                   {selectedAddressId && currentStep !== 1 ? (
                     <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[3]" />
@@ -784,11 +783,10 @@ export default function CheckoutPage() {
                   )}
                 </div>
                 <span
-                  className={`text-[11px] sm:text-sm font-extrabold truncate w-full transition-colors ${
-                    currentStep === 1
+                  className={`text-[11px] sm:text-sm font-extrabold truncate w-full transition-colors ${currentStep === 1
                       ? "text-[#1F5C52]"
                       : "text-slate-900 group-hover:text-[#1F5C52]"
-                  }`}
+                    }`}
                 >
                   <span className="hidden sm:inline">1. </span>Address
                 </span>
@@ -814,13 +812,12 @@ export default function CheckoutPage() {
                 className="flex flex-col items-center text-center group cursor-pointer transition-all focus:outline-none"
               >
                 <div
-                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center font-black text-xs sm:text-sm transition-all mb-1.5 sm:mb-2.5 shrink-0 ${
-                    attachedPrescriptionId && currentStep !== 2
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center font-black text-xs sm:text-sm transition-all mb-1.5 sm:mb-2.5 shrink-0 ${attachedPrescriptionId && currentStep !== 2
                       ? "bg-emerald-600 text-white shadow-sm ring-2 sm:ring-4 ring-emerald-50"
                       : currentStep === 2
-                      ? "bg-[#1F5C52] text-white shadow-md ring-2 sm:ring-4 ring-[#1F5C52]/20"
-                      : "bg-white border-2 border-slate-300 text-slate-500"
-                  }`}
+                        ? "bg-[#1F5C52] text-white shadow-md ring-2 sm:ring-4 ring-[#1F5C52]/20"
+                        : "bg-white border-2 border-slate-300 text-slate-500"
+                    }`}
                 >
                   {attachedPrescriptionId && currentStep !== 2 ? (
                     <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[3]" />
@@ -830,11 +827,10 @@ export default function CheckoutPage() {
                 </div>
                 <div className="flex items-center justify-center gap-1 w-full">
                   <span
-                    className={`text-[11px] sm:text-sm font-extrabold truncate transition-colors ${
-                      currentStep === 2
+                    className={`text-[11px] sm:text-sm font-extrabold truncate transition-colors ${currentStep === 2
                         ? "text-[#1F5C52]"
                         : "text-slate-900 group-hover:text-[#1F5C52]"
-                    }`}
+                      }`}
                   >
                     <span className="hidden sm:inline">2. </span>Prescription
                   </span>
@@ -871,13 +867,12 @@ export default function CheckoutPage() {
                 className="flex flex-col items-center text-center group cursor-pointer transition-all focus:outline-none"
               >
                 <div
-                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center font-black text-xs sm:text-sm transition-all mb-1.5 sm:mb-2.5 shrink-0 ${
-                    paymentMethod && currentStep > 3
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center font-black text-xs sm:text-sm transition-all mb-1.5 sm:mb-2.5 shrink-0 ${paymentMethod && currentStep > 3
                       ? "bg-emerald-600 text-white shadow-sm ring-2 sm:ring-4 ring-emerald-50"
                       : currentStep === 3
-                      ? "bg-[#1F5C52] text-white shadow-md ring-2 sm:ring-4 ring-[#1F5C52]/20"
-                      : "bg-white border-2 border-slate-300 text-slate-500"
-                  }`}
+                        ? "bg-[#1F5C52] text-white shadow-md ring-2 sm:ring-4 ring-[#1F5C52]/20"
+                        : "bg-white border-2 border-slate-300 text-slate-500"
+                    }`}
                 >
                   {paymentMethod && currentStep > 3 ? (
                     <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[3]" />
@@ -886,11 +881,10 @@ export default function CheckoutPage() {
                   )}
                 </div>
                 <span
-                  className={`text-[11px] sm:text-sm font-extrabold truncate w-full transition-colors ${
-                    currentStep === 3
+                  className={`text-[11px] sm:text-sm font-extrabold truncate w-full transition-colors ${currentStep === 3
                       ? "text-[#1F5C52]"
                       : "text-slate-900 group-hover:text-[#1F5C52]"
-                  }`}
+                    }`}
                 >
                   <span className="hidden sm:inline">3. </span>Payment
                 </span>
@@ -910,29 +904,27 @@ export default function CheckoutPage() {
           {/* LEFT: ADDRESS & PAYMENT */}
           <div className="lg:col-span-2 space-y-6">
             {/* STEP 1: DELIVERY ADDRESS */}
-            <div className={`bg-white rounded-2xl border transition-all duration-200 overflow-hidden shadow-sm ${
-              currentStep === 1 ? 'border-[#1F5C52] ring-2 ring-[#1F5C52]/10' : 'border-slate-200/80'
-            }`}>
+            <div className={`bg-white rounded-2xl border transition-all duration-200 overflow-hidden shadow-sm ${currentStep === 1 ? 'border-[#1F5C52] ring-2 ring-[#1F5C52]/10' : 'border-slate-200/80'
+              }`}>
               {/* Header Bar */}
               <div className="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100 bg-slate-50/50">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
-                    selectedAddressId && currentStep > 1
+                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${selectedAddressId && currentStep > 1
                       ? 'bg-emerald-600 text-white'
                       : currentStep === 1
-                      ? 'bg-[#1F5C52] text-white'
-                      : 'bg-slate-200 text-slate-600'
-                  }`}>
+                        ? 'bg-[#1F5C52] text-white'
+                        : 'bg-slate-200 text-slate-600'
+                    }`}>
                     {selectedAddressId && currentStep > 1 ? <Check className="w-4 h-4 stroke-[3]" /> : '1'}
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-extrabold text-slate-900 text-base sm:text-lg">Delivery Address</h3>
                     <p className="text-xs text-slate-500 font-medium truncate">
-                      {currentStep === 1 
+                      {currentStep === 1
                         ? 'Select or add delivery address'
-                        : selectedAddress 
-                        ? `${selectedAddress.title} • ${selectedAddress.street}, ${selectedAddress.city} - ${selectedAddress.zipCode}`
-                        : 'Please select delivery address'}
+                        : selectedAddress
+                          ? `${selectedAddress.title} • ${selectedAddress.street}, ${selectedAddress.city} - ${selectedAddress.zipCode}`
+                          : 'Please select delivery address'}
                     </p>
                   </div>
                 </div>
@@ -1137,21 +1129,19 @@ export default function CheckoutPage() {
                           <div
                             key={addr.id}
                             onClick={() => setSelectedAddressId(addr.id)}
-                            className={`p-4 sm:p-5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
-                              isSelected
+                            className={`p-4 sm:p-5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between ${isSelected
                                 ? "border-[#1F5C52] bg-[#EAF4F2]/30 shadow-sm"
                                 : "border-slate-200/80 hover:border-slate-300 bg-white"
-                            }`}
+                              }`}
                           >
                             <div>
                               <div className="flex items-center justify-between mb-2">
                                 <div className="flex items-center gap-2">
                                   <div
-                                    className={`w-4 h-4 rounded-full flex items-center justify-center border transition-colors ${
-                                      isSelected
+                                    className={`w-4 h-4 rounded-full flex items-center justify-center border transition-colors ${isSelected
                                         ? "border-[#1F5C52] bg-[#1F5C52]"
                                         : "border-slate-300 bg-white"
-                                    }`}
+                                      }`}
                                   >
                                     {isSelected && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
                                   </div>
@@ -1237,18 +1227,16 @@ export default function CheckoutPage() {
             </div>
 
             {/* STEP 2: DOCTOR'S PRESCRIPTION SECTION */}
-            <div className={`bg-white rounded-2xl border transition-all duration-200 overflow-hidden shadow-sm ${
-              currentStep === 2 ? 'border-[#1F5C52] ring-2 ring-[#1F5C52]/10' : 'border-slate-200/80'
-            }`}>
+            <div className={`bg-white rounded-2xl border transition-all duration-200 overflow-hidden shadow-sm ${currentStep === 2 ? 'border-[#1F5C52] ring-2 ring-[#1F5C52]/10' : 'border-slate-200/80'
+              }`}>
               <div className="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100 bg-slate-50/50">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
-                    attachedPrescriptionId && currentStep > 2
+                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${attachedPrescriptionId && currentStep > 2
                       ? 'bg-emerald-600 text-white'
                       : currentStep === 2
-                      ? 'bg-[#1F5C52] text-white'
-                      : 'bg-slate-200 text-slate-500'
-                  }`}>
+                        ? 'bg-[#1F5C52] text-white'
+                        : 'bg-slate-200 text-slate-500'
+                    }`}>
                     {attachedPrescriptionId && currentStep > 2 ? <Check className="w-4 h-4 stroke-[3]" /> : '2'}
                   </div>
                   <div className="min-w-0">
@@ -1268,8 +1256,8 @@ export default function CheckoutPage() {
                       {currentStep === 2
                         ? requiresPrescription ? 'Upload valid doctor prescription to proceed' : 'Attach prescription or skip for OTC items'
                         : currentStep > 2
-                        ? attachedPrescriptionId ? `Prescription #${attachedPrescriptionId} attached & verified` : 'Skipped for OTC medicines'
-                        : 'Complete address step to unlock'}
+                          ? attachedPrescriptionId ? `Prescription #${attachedPrescriptionId} attached & verified` : 'Skipped for OTC medicines'
+                          : 'Complete address step to unlock'}
                     </p>
                   </div>
                 </div>
@@ -1386,11 +1374,10 @@ export default function CheckoutPage() {
                         <button
                           type="button"
                           onClick={() => setRxTab('upload')}
-                          className={`pb-3 px-4 text-xs font-bold border-b-2 transition-all cursor-pointer ${
-                            rxTab === 'upload'
+                          className={`pb-3 px-4 text-xs font-bold border-b-2 transition-all cursor-pointer ${rxTab === 'upload'
                               ? 'border-[#1F5C52] text-[#1F5C52]'
                               : 'border-transparent text-slate-400 hover:text-slate-600'
-                          }`}
+                            }`}
                         >
                           Upload New Prescription
                         </button>
@@ -1398,11 +1385,10 @@ export default function CheckoutPage() {
                           <button
                             type="button"
                             onClick={() => setRxTab('saved')}
-                            className={`pb-3 px-4 text-xs font-bold border-b-2 transition-all cursor-pointer ${
-                              rxTab === 'saved'
+                            className={`pb-3 px-4 text-xs font-bold border-b-2 transition-all cursor-pointer ${rxTab === 'saved'
                                 ? 'border-[#1F5C52] text-[#1F5C52]'
                                 : 'border-transparent text-slate-400 hover:text-slate-600'
-                            }`}
+                              }`}
                           >
                             Choose from My Prescriptions ({userSavedPrescriptions.length})
                           </button>
@@ -1597,19 +1583,17 @@ export default function CheckoutPage() {
             </div>
 
             {/* STEP 3: PAYMENT METHOD */}
-            <div className={`bg-white rounded-2xl border transition-all duration-200 overflow-hidden shadow-sm ${
-              currentStep === 3 ? 'border-[#1F5C52] ring-2 ring-[#1F5C52]/10' : 'border-slate-200/80'
-            }`}>
+            <div className={`bg-white rounded-2xl border transition-all duration-200 overflow-hidden shadow-sm ${currentStep === 3 ? 'border-[#1F5C52] ring-2 ring-[#1F5C52]/10' : 'border-slate-200/80'
+              }`}>
               {/* Header Bar */}
               <div className="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100 bg-slate-50/50">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
-                    paymentMethod && currentStep === 3
+                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${paymentMethod && currentStep === 3
                       ? 'bg-[#1F5C52] text-white'
                       : currentStep === 3
-                      ? 'bg-[#1F5C52] text-white'
-                      : 'bg-slate-200 text-slate-500'
-                  }`}>
+                        ? 'bg-[#1F5C52] text-white'
+                        : 'bg-slate-200 text-slate-500'
+                    }`}>
                     {paymentMethod && currentStep > 3 ? <Check className="w-4 h-4 stroke-[3]" /> : '3'}
                   </div>
                   <div className="min-w-0">
@@ -1618,10 +1602,10 @@ export default function CheckoutPage() {
                       {currentStep === 3
                         ? `Selected: ${paymentMethod === 'COD' ? 'Cash on Delivery (COD)' : 'PhonePe Online (UPI / Cards)'}`
                         : currentStep < 3
-                        ? 'Unlocked after address & prescription verification'
-                        : paymentMethod === 'COD'
-                        ? 'Cash on Delivery (COD)'
-                        : 'PhonePe (UPI / Cards / NetBanking)'}
+                          ? 'Unlocked after address & prescription verification'
+                          : paymentMethod === 'COD'
+                            ? 'Cash on Delivery (COD)'
+                            : 'PhonePe (UPI / Cards / NetBanking)'}
                     </p>
                   </div>
                 </div>
@@ -1646,18 +1630,16 @@ export default function CheckoutPage() {
                     {/* PhonePe (Online) */}
                     <div
                       onClick={() => setPaymentMethod("PhonePe")}
-                      className={`relative flex flex-col justify-between p-5 rounded-2xl border-2 transition-all cursor-pointer ${
-                        paymentMethod === "PhonePe"
+                      className={`relative flex flex-col justify-between p-5 rounded-2xl border-2 transition-all cursor-pointer ${paymentMethod === "PhonePe"
                           ? "border-[#1F5C52] bg-[#EAF4F2]/40 shadow-xs"
                           : "border-slate-200 hover:border-slate-300 bg-white"
-                      }`}
+                        }`}
                     >
                       <div>
                         <div className="flex items-center justify-between mb-3">
                           <div className="flex items-center gap-2.5">
-                            <div className={`w-5 h-5 rounded-full flex items-center justify-center border transition-all ${
-                              paymentMethod === "PhonePe" ? "border-[#1F5C52] bg-[#1F5C52]" : "border-slate-300 bg-white"
-                            }`}>
+                            <div className={`w-5 h-5 rounded-full flex items-center justify-center border transition-all ${paymentMethod === "PhonePe" ? "border-[#1F5C52] bg-[#1F5C52]" : "border-slate-300 bg-white"
+                              }`}>
                               {paymentMethod === "PhonePe" && <div className="w-2 h-2 rounded-full bg-white" />}
                             </div>
                             <span className="font-extrabold text-slate-900 text-sm">
@@ -1686,18 +1668,16 @@ export default function CheckoutPage() {
                     {/* Cash on Delivery */}
                     <div
                       onClick={() => setPaymentMethod("COD")}
-                      className={`relative flex flex-col justify-between p-5 rounded-2xl border-2 transition-all cursor-pointer ${
-                        paymentMethod === "COD"
+                      className={`relative flex flex-col justify-between p-5 rounded-2xl border-2 transition-all cursor-pointer ${paymentMethod === "COD"
                           ? "border-[#1F5C52] bg-[#EAF4F2]/40 shadow-xs"
                           : "border-slate-200 hover:border-slate-300 bg-white"
-                      }`}
+                        }`}
                     >
                       <div>
                         <div className="flex items-center justify-between mb-3">
                           <div className="flex items-center gap-2.5">
-                            <div className={`w-5 h-5 rounded-full flex items-center justify-center border transition-all ${
-                              paymentMethod === "COD" ? "border-[#1F5C52] bg-[#1F5C52]" : "border-slate-300 bg-white"
-                            }`}>
+                            <div className={`w-5 h-5 rounded-full flex items-center justify-center border transition-all ${paymentMethod === "COD" ? "border-[#1F5C52] bg-[#1F5C52]" : "border-slate-300 bg-white"
+                              }`}>
                               {paymentMethod === "COD" && <div className="w-2 h-2 rounded-full bg-white" />}
                             </div>
                             <span className="font-extrabold text-slate-900 text-sm">
@@ -1758,9 +1738,8 @@ export default function CheckoutPage() {
                                 value={pointsInput}
                                 onChange={(e) => setPointsInput(e.target.value)}
                                 placeholder="Enter tokens to redeem"
-                                className={`w-full bg-white border ${
-                                  pointsError ? "border-red-400 bg-red-50" : "border-amber-300"
-                                } rounded-xl py-2 px-3 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20`}
+                                className={`w-full bg-white border ${pointsError ? "border-red-400 bg-red-50" : "border-amber-300"
+                                  } rounded-xl py-2 px-3 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20`}
                               />
                             </div>
                             <button
@@ -1894,11 +1873,10 @@ export default function CheckoutPage() {
 
                       {/* PAP Offer Notification Badge */}
                       {papBenefit.pap && (
-                        <div className={`p-2 rounded-lg text-xs flex items-center justify-between border ${
-                          papBenefit.isEligible
+                        <div className={`p-2 rounded-lg text-xs flex items-center justify-between border ${papBenefit.isEligible
                             ? 'bg-emerald-50 border-emerald-200 text-emerald-950 font-semibold'
                             : 'bg-amber-50/80 border-amber-200 text-amber-900 font-medium'
-                        }`}>
+                          }`}>
                           <div className="flex items-center gap-1.5 min-w-0">
                             <Sparkles className={`w-3.5 h-3.5 shrink-0 ${papBenefit.isEligible ? 'text-emerald-600' : 'text-amber-600'}`} />
                             <span className="truncate text-[11px] font-bold">
@@ -2136,7 +2114,7 @@ export default function CheckoutPage() {
                       Track Order Status
                     </Link>
                     <a
-                      href={`https://wa.me/919877817314?text=${encodeURIComponent(
+                      href={`https://wa.me/919315200190?text=${encodeURIComponent(
                         `Hi DoseBox, I just placed order #OD-${createdOrderId}. Please share my order updates here!`
                       )}`}
                       target="_blank"

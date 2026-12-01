@@ -25,7 +25,7 @@ async function parseWatiResponse(res: Response): Promise<any> {
 }
 
 /**
- * Standardize phone number for WhatsApp / WATI (e.g. 919877817314)
+ * Standardize phone number for WhatsApp / WATI (e.g. 919315200190)
  */
 export function formatWhatsAppPhone(phone: string | number | undefined | null): string {
   if (!phone) return '';
