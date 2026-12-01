@@ -16,6 +16,7 @@ import {
   printOrderInvoicePdf,
 } from '@/lib/invoiceActions';
 import { normalizeOrderStatus } from '@/lib/orderWorkflow';
+import OperationalOverviewSection, { OperationalMetricsData } from '@/components/admin/OperationalOverviewSection';
 import toast from 'react-hot-toast';
 
 // Dynamically render charts to prevent SSR hydration errors
@@ -467,6 +468,7 @@ function LeadershipDashboard({ user }: any) {
   const [revenueChart, setRevenueChart] = useState<any[]>([]);
   const [growthChart, setGrowthChart] = useState<any[]>([]);
   const [orderHealthChart, setOrderHealthChart] = useState<any[]>([]);
+  const [operationalMetrics, setOperationalMetrics] = useState<OperationalMetricsData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -479,6 +481,7 @@ function LeadershipDashboard({ user }: any) {
         setRevenueChart(statsData.charts.revenueChart);
         setGrowthChart(statsData.charts.customerGrowthChart);
         setOrderHealthChart(statsData.charts.orderHealthChart || []);
+        setOperationalMetrics(statsData.operationalMetrics || null);
       } catch (err) {
         console.error('Failed to load leadership stats', err);
       } finally {
@@ -658,6 +661,8 @@ function LeadershipDashboard({ user }: any) {
         </div>
 
       </div>
+
+      <OperationalOverviewSection metrics={operationalMetrics} />
     </div>
   );
 }
@@ -667,6 +672,7 @@ function AdminDashboard({ user }: any) {
   const [revenueChart, setRevenueChart] = useState<any[]>([]);
   const [growthChart, setGrowthChart] = useState<any[]>([]);
   const [orderHealthChart, setOrderHealthChart] = useState<any[]>([]);
+  const [operationalMetrics, setOperationalMetrics] = useState<OperationalMetricsData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -679,6 +685,7 @@ function AdminDashboard({ user }: any) {
         setRevenueChart(statsData.charts.revenueChart);
         setGrowthChart(statsData.charts.customerGrowthChart);
         setOrderHealthChart(statsData.charts.orderHealthChart || []);
+        setOperationalMetrics(statsData.operationalMetrics || null);
       } catch (err) {
         console.error('Failed to load admin stats', err);
       } finally {
@@ -919,6 +926,8 @@ function AdminDashboard({ user }: any) {
         </div>
 
       </div>
+
+      <OperationalOverviewSection metrics={operationalMetrics} />
     </div>
   );
 }

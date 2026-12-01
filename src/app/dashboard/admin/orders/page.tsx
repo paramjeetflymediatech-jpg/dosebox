@@ -34,6 +34,10 @@ import {
   downloadOrderInvoicePdf,
   printOrderInvoicePdf,
 } from '@/lib/invoiceActions';
+import {
+  computeOrderTimingMetrics,
+  formatDuration,
+} from '@/lib/orderTimelineMetrics';
 import { calculatePapBenefit } from '@/lib/papHelper';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -66,6 +70,7 @@ export default function AdminOrdersPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [paymentFilter, setPaymentFilter] = useState('');
   const [papOnlyFilter, setPapOnlyFilter] = useState(false);
+  const [delayedOnlyFilter, setDelayedOnlyFilter] = useState(false);
   const [dateFilter, setDateFilter] = useState('');
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
@@ -286,6 +291,7 @@ export default function AdminOrdersPage() {
     const matchesPap = papOnlyFilter
       ? (o.items || []).some((i: any) => calculatePapBenefit(i.quantity, i.medicine?.papOffer).freeUnits > 0)
       : true;
+    const matchesDelayed = delayedOnlyFilter ? computeOrderTimingMetrics(o).hasAnyDelay : true;
 
     let matchesDate = true;
     if (dateFilter) {
@@ -312,7 +318,7 @@ export default function AdminOrdersPage() {
       }
     }
 
-    return matchesSearch && matchesStatus && matchesPayment && matchesPap && matchesDate;
+    return matchesSearch && matchesStatus && matchesPayment && matchesPap && matchesDelayed && matchesDate;
   });
 
   return (
@@ -480,6 +486,25 @@ export default function AdminOrdersPage() {
                 </button>
               );
             })()}
+
+            {(() => {
+              const delayedCount = orders.filter(o => computeOrderTimingMetrics(o).hasAnyDelay).length;
+              return (
+                <button
+                  type="button"
+                  onClick={() => { setDelayedOnlyFilter(!delayedOnlyFilter); setCurrentPage(1); }}
+                  className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer shadow-2xs ${
+                    delayedOnlyFilter
+                      ? 'bg-rose-600 border-rose-600 text-white shadow-sm ring-2 ring-rose-200'
+                      : 'bg-white border-rose-200 text-rose-700 hover:bg-rose-50 hover:border-rose-300'
+                  }`}
+                  title="Filter orders with Prescription Review, Packaging, or Dispatch SLA delays"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span>Delays {delayedCount > 0 ? `(${delayedCount})` : ''}</span>
+                </button>
+              );
+            })()}
           </div>
         </div>
 
@@ -517,6 +542,7 @@ export default function AdminOrdersPage() {
                   const nextStep = getNextWorkflowStep(order);
                   const needsStock = doesOrderNeedStockReplenishment(order);
                   const stepIdx = ORDER_WORKFLOW_STEPS.indexOf(normStatus as OrderWorkflowStep);
+                  const timing = computeOrderTimingMetrics(order);
 
                   return (
                     <tr key={order.id} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
@@ -601,6 +627,38 @@ export default function AdminOrdersPage() {
                               <Printer className="w-3 h-3" /> Invoice Ready
                             </span>
                           )}
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                            {!timing.isTerminal ? (
+                              <span>
+                                Wait: <strong className="text-slate-700">{timing.currentStageWaitLabel}</strong> • Age:{' '}
+                                <strong className="text-slate-700">{timing.openPendingAgeLabel}</strong>
+                              </span>
+                            ) : (
+                              <span>
+                                Processed: <strong className="text-slate-700">{timing.totalProcessingLabel}</strong>
+                                {timing.dispatchToDeliveryMs !== null && (
+                                  <>
+                                    {' '}• Transit: <strong className="text-indigo-700">{timing.dispatchToDeliveryLabel}</strong>
+                                  </>
+                                )}
+                              </span>
+                            )}
+                            {timing.delays.prescriptionReview.delayed && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[10px]">
+                                Rx Delay
+                              </span>
+                            )}
+                            {timing.delays.packaging.delayed && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[10px]">
+                                Pkg Delay
+                              </span>
+                            )}
+                            {timing.delays.dispatch.delayed && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[10px]">
+                                Dispatch Delay
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </td>
                       <td className="p-4">
@@ -744,6 +802,75 @@ export default function AdminOrdersPage() {
                 </div>
               </div>
 
+              {/* Order Timing, Pending Duration & SLA Delay Breakdown */}
+              {(() => {
+                const timing = computeOrderTimingMetrics(viewOrder);
+                return (
+                  <div className="bg-slate-50/80 border border-slate-200 rounded-2xl p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                        <Clock className="w-4 h-4 text-brand-600" /> Timing &amp; SLA Delay Summary
+                      </h4>
+                      {timing.hasAnyDelay ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                          <AlertTriangle className="w-3.5 h-3.5" /> Delay Flagged
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Within SLA
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className="bg-white p-3.5 rounded-xl border border-slate-200/80">
+                        <p className="text-[11px] font-bold uppercase text-slate-400">Pending In Current Stage</p>
+                        <p className="text-lg font-black text-amber-700 mt-0.5">{timing.currentStageWaitLabel}</p>
+                        <p className="text-[11px] text-slate-500">
+                          Open Order Age: <strong>{timing.openPendingAgeLabel}</strong>
+                        </p>
+                      </div>
+                      <div className="bg-white p-3.5 rounded-xl border border-slate-200/80">
+                        <p className="text-[11px] font-bold uppercase text-slate-400">Total Processing Time</p>
+                        <p className="text-lg font-black text-slate-900 mt-0.5">{timing.totalProcessingLabel}</p>
+                        <p className="text-[11px] text-slate-500">Order Placed → Dispatch</p>
+                      </div>
+                      <div className="bg-white p-3.5 rounded-xl border border-slate-200/80">
+                        <p className="text-[11px] font-bold uppercase text-slate-400">Dispatch → Delivery</p>
+                        <p className="text-lg font-black text-indigo-700 mt-0.5">{timing.dispatchToDeliveryLabel}</p>
+                        <p className="text-[11px] text-slate-500">
+                          End-to-End: <strong>{timing.totalLifecycleLabel}</strong>
+                        </p>
+                      </div>
+                      <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 space-y-1">
+                        <p className="text-[11px] font-bold uppercase text-slate-400">Stage Delays (vs SLA)</p>
+                        <div className="text-[11px] flex justify-between">
+                          <span className="text-slate-600">Rx Review (2h):</span>
+                          <span className={timing.delays.prescriptionReview.delayed ? 'font-bold text-rose-600' : 'font-semibold text-slate-800'}>
+                            {timing.delays.prescriptionReview.durationLabel}
+                            {timing.delays.prescriptionReview.delayed ? ` (+${formatDuration(timing.delays.prescriptionReview.delayOverMs)})` : ''}
+                          </span>
+                        </div>
+                        <div className="text-[11px] flex justify-between">
+                          <span className="text-slate-600">Packaging (2h):</span>
+                          <span className={timing.delays.packaging.delayed ? 'font-bold text-rose-600' : 'font-semibold text-slate-800'}>
+                            {timing.delays.packaging.durationLabel}
+                            {timing.delays.packaging.delayed ? ` (+${formatDuration(timing.delays.packaging.delayOverMs)})` : ''}
+                          </span>
+                        </div>
+                        <div className="text-[11px] flex justify-between">
+                          <span className="text-slate-600">Dispatch (3h):</span>
+                          <span className={timing.delays.dispatch.delayed ? 'font-bold text-rose-600' : 'font-semibold text-slate-800'}>
+                            {timing.delays.dispatch.durationLabel}
+                            {timing.delays.dispatch.delayed ? ` (+${formatDuration(timing.delays.dispatch.delayOverMs)})` : ''}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Out-of-Stock Replenishment Alert */}
               {(() => {
                 const oosItems = getOutOfStockItems(viewOrder);
@@ -798,76 +925,96 @@ export default function AdminOrdersPage() {
                 </div>
 
                 <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
-                  {getOrderActivityChecklist(viewOrder).map((activity) => (
-                    <div
-                      key={activity.step}
-                      className={`p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                        activity.isCurrent ? 'bg-brand-50/40' : 'bg-white'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className="mt-0.5 shrink-0">
-                          {activity.state === 'completed' ? (
-                            <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                          ) : activity.state === 'not_required' ? (
-                            <MinusCircle className="w-5 h-5 text-slate-300" />
-                          ) : activity.state === 'cancelled' ? (
-                            <XCircle className="w-5 h-5 text-rose-500" />
-                          ) : (
-                            <Clock className={`w-5 h-5 ${activity.isCurrent ? 'text-amber-600' : 'text-slate-300'}`} />
-                          )}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-sm font-bold text-slate-900">
-                              {activity.stepNumber}. {activity.label}
+                  {(() => {
+                    const orderTiming = computeOrderTimingMetrics(viewOrder);
+                    return getOrderActivityChecklist(viewOrder).map((activity) => {
+                      const stageTiming = orderTiming.stages.find((s) => s.step === activity.step);
+                      return (
+                        <div
+                          key={activity.step}
+                          className={`p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                            activity.isCurrent ? 'bg-brand-50/40' : 'bg-white'
+                          }`}
+                        >
+                          <div className="flex items-start gap-3">
+                            <div className="mt-0.5 shrink-0">
+                              {activity.state === 'completed' ? (
+                                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                              ) : activity.state === 'not_required' ? (
+                                <MinusCircle className="w-5 h-5 text-slate-300" />
+                              ) : activity.state === 'cancelled' ? (
+                                <XCircle className="w-5 h-5 text-rose-500" />
+                              ) : (
+                                <Clock className={`w-5 h-5 ${activity.isCurrent ? 'text-amber-600' : 'text-slate-300'}`} />
+                              )}
+                            </div>
+                            <div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-sm font-bold text-slate-900">
+                                  {activity.stepNumber}. {activity.label}
+                                </span>
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                                  {activity.department}
+                                </span>
+                                {activity.isCurrent && (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-brand-100 text-brand-700">
+                                    Active Step
+                                  </span>
+                                )}
+                                {stageTiming && stageTiming.durationMs !== null && (
+                                  <span
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                                      stageTiming.isDelayed
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                        : stageTiming.isOngoing
+                                          ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                          : 'bg-slate-50 text-slate-700 border-slate-200'
+                                    }`}
+                                  >
+                                    {stageTiming.isOngoing ? 'Waiting' : 'Time Taken'}: {stageTiming.durationLabel}
+                                    {stageTiming.isDelayed ? ` (+${formatDuration(stageTiming.delayOverMs)} delay)` : ''}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-500 mt-0.5">{activity.description}</p>
+                              {activity.remarks.length > 0 && (
+                                <div className="mt-2 space-y-1">
+                                  {activity.remarks.map((r, rIdx) => (
+                                    <p key={rIdx} className="text-[11px] bg-slate-50 border border-slate-200/70 rounded-lg px-2.5 py-1 text-slate-700">
+                                      <strong className="text-slate-900">{r.department || activity.department}:</strong>{' '}
+                                      {r.remark || r.desc}
+                                      {r.updatedBy ? <span className="text-slate-400"> — {r.updatedBy}</span> : ''}
+                                    </p>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
+                            <span
+                              className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold border ${
+                                activity.state === 'completed'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : activity.state === 'not_required'
+                                  ? 'bg-slate-50 text-slate-500 border-slate-200'
+                                  : activity.state === 'cancelled'
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                              }`}
+                            >
+                              {activity.stateLabel}
                             </span>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                              {activity.department}
-                            </span>
-                            {activity.isCurrent && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-brand-100 text-brand-700">
-                                Active Step
+                            {activity.time && (
+                              <span className="text-[11px] text-slate-400">
+                                {new Date(activity.time).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-slate-500 mt-0.5">{activity.description}</p>
-                          {activity.remarks.length > 0 && (
-                            <div className="mt-2 space-y-1">
-                              {activity.remarks.map((r, rIdx) => (
-                                <p key={rIdx} className="text-[11px] bg-slate-50 border border-slate-200/70 rounded-lg px-2.5 py-1 text-slate-700">
-                                  <strong className="text-slate-900">{r.department || activity.department}:</strong>{' '}
-                                  {r.remark || r.desc}
-                                  {r.updatedBy ? <span className="text-slate-400"> — {r.updatedBy}</span> : ''}
-                                </p>
-                              ))}
-                            </div>
-                          )}
                         </div>
-                      </div>
-
-                      <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold border ${
-                            activity.state === 'completed'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : activity.state === 'not_required'
-                              ? 'bg-slate-50 text-slate-500 border-slate-200'
-                              : activity.state === 'cancelled'
-                              ? 'bg-rose-50 text-rose-700 border-rose-200'
-                              : 'bg-amber-50 text-amber-700 border-amber-200'
-                          }`}
-                        >
-                          {activity.stateLabel}
-                        </span>
-                        {activity.time && (
-                          <span className="text-[11px] text-slate-400">
-                            {new Date(activity.time).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                      );
+                    });
+                  })()}
                 </div>
               </div>
 
