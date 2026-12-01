@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import models from '../../../../../models';
 import bcrypt from 'bcryptjs';
 import { authenticateJWT, authorizePermission } from '../../../../../middleware/auth';
+import { isSuperAdminRole } from '../../../../../lib/rbac';
 
-const { User } = models;
+const { User, Role } = models;
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -18,9 +19,32 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const body = await req.json();
     const { name, email, phone, roleId, status, password } = body;
 
-    const user = await User.findByPk(userId);
+    const user: any = await User.findByPk(userId, {
+      include: [{ model: Role, as: 'role', attributes: ['id', 'name'] }],
+    });
     if (!user) {
       return NextResponse.json({ success: false, message: 'User not found' }, { status: 404 });
+    }
+
+    const callerIsSuperAdmin = isSuperAdminRole(userAuth.roleName);
+    if (isSuperAdminRole(user.role?.name) && !callerIsSuperAdmin) {
+      return NextResponse.json(
+        { success: false, message: 'Only a Super Administrator can modify a Super Administrator account.' },
+        { status: 403 }
+      );
+    }
+
+    if (roleId !== undefined) {
+      const targetRole: any = await Role.findByPk(parseInt(roleId, 10));
+      if (!targetRole) {
+        return NextResponse.json({ success: false, message: 'Selected role does not exist' }, { status: 400 });
+      }
+      if (isSuperAdminRole(targetRole.name) && !callerIsSuperAdmin) {
+        return NextResponse.json(
+          { success: false, message: 'Only a Super Administrator can assign the Super Administrator role.' },
+          { status: 403 }
+        );
+      }
     }
 
     if (email && email !== user.email) {
@@ -34,7 +58,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (name !== undefined) updates.name = name;
     if (email !== undefined) updates.email = email;
     if (phone !== undefined) updates.phone = phone;
-    if (roleId !== undefined) updates.roleId = parseInt(roleId);
+    if (roleId !== undefined) updates.roleId = parseInt(roleId, 10);
     if (status !== undefined) updates.status = String(status).toLowerCase();
 
     if (password && password.trim() !== '') {
@@ -64,9 +88,18 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       return NextResponse.json({ success: false, message: 'You cannot delete your own active account.' }, { status: 400 });
     }
 
-    const user = await User.findByPk(userId);
+    const user: any = await User.findByPk(userId, {
+      include: [{ model: Role, as: 'role', attributes: ['id', 'name'] }],
+    });
     if (!user) {
       return NextResponse.json({ success: false, message: 'User not found' }, { status: 404 });
+    }
+
+    if (isSuperAdminRole(user.role?.name) && !isSuperAdminRole(userAuth.roleName)) {
+      return NextResponse.json(
+        { success: false, message: 'Only a Super Administrator can delete a Super Administrator account.' },
+        { status: 403 }
+      );
     }
 
     await user.update({ status: 'deleted' });

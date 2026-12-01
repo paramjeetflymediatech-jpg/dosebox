@@ -504,3 +504,47 @@ export function isRoleAllowedForPortal(roleName: string | undefined | null, port
   const rawLower = String(roleName || '').trim().toLowerCase();
   return portal.acceptedRoles.some((r) => r.toLowerCase() === rawLower);
 }
+
+export const EMPLOYEE_DEPARTMENTS = [
+  'System Administration',
+  'Operations Management',
+  'Prescription Review',
+  'Packaging & Inventory',
+  'Dispatch & Logistics',
+  'Custom Department',
+] as const;
+
+export type EmployeeDepartment = (typeof EMPLOYEE_DEPARTMENTS)[number] | 'Customer';
+
+/**
+ * Classifies an account's primary department from its role name and permissions.
+ */
+export function getDepartmentForRole(
+  roleName?: string | null,
+  permissions?: PermissionKey[] | null
+): EmployeeDepartment {
+  if (!isStaffRole(roleName)) return 'Customer';
+
+  const norm = normalizeRoleName(roleName);
+  if (norm === 'Super Administrator') return 'System Administration';
+  if (norm === 'Main Administrator') return 'Operations Management';
+  if (norm === 'Prescription Review Team') return 'Prescription Review';
+  if (norm === 'Packaging Team') return 'Packaging & Inventory';
+  if (norm === 'Dispatch Team') return 'Dispatch & Logistics';
+
+  const effective = permissions || resolveRolePermissions(roleName);
+  if (effective.includes('settings.manage') || effective.includes('roles.manage')) return 'System Administration';
+  if (effective.includes('orders.view_all') || effective.includes('operations.manage')) return 'Operations Management';
+  if (effective.includes('orders.step.rx_review') || effective.includes('prescriptions.manage')) return 'Prescription Review';
+  if (effective.includes('orders.step.pack') || effective.includes('orders.step.stock')) return 'Packaging & Inventory';
+  if (effective.includes('orders.step.dispatch')) return 'Dispatch & Logistics';
+  return 'Custom Department';
+}
+
+export function getPermissionLabels(permissions: PermissionKey[]): Array<{ key: PermissionKey; label: string }> {
+  const defMap = new Map(PERMISSION_DEFINITIONS.map((p) => [p.key, p.label]));
+  return permissions.map((key) => ({
+    key,
+    label: defMap.get(key) || key,
+  }));
+}

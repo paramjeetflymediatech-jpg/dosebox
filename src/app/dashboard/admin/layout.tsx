@@ -153,7 +153,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       ],
     },
     { name: 'Prescriptions', href: '/dashboard/admin/prescriptions', icon: FileText, requiredAny: ['prescriptions.manage'] },
-    { name: 'Users', href: '/dashboard/admin/users', icon: Users, requiredAny: ['users.manage'] },
+    { name: 'Users & Employees', href: '/dashboard/admin/users', icon: Users, requiredAny: ['users.manage'] },
     { name: 'Roles & Permissions', href: '/dashboard/admin/roles', icon: Shield, requiredAny: ['roles.manage'] },
     { name: 'Medicines', href: '/dashboard/admin/medicines', icon: Pill, requiredAny: ['catalog.manage'] },
     { name: 'Generate AI', href: '/dashboard/admin/generate-ai-bulk', icon: Wand2, requiredAny: ['catalog.manage'] },
