@@ -5,6 +5,7 @@ import { Medicine, Category, Brand, Inventory, MedicineSection, DraftCartItem, M
 import sequelize from '../../../config/database';
 import redisClient from '../../../config/redis';
 import { detectCategoryId, ensureCategoryActiveForMedicine } from '@/lib/autoCategorize';
+import { buildMedicineSyncUpdate, ensureMedicineTextColumns } from '@/lib/medicineSections';
 
 async function clearMedicinesCache() {
   if (redisClient.isOpen) {
@@ -212,6 +213,12 @@ export async function POST(req: NextRequest) {
           content: section.content,
           sortOrder: section.sortOrder
         });
+      }
+
+      const syncPayload = buildMedicineSyncUpdate(medicine, body.sections);
+      if (Object.keys(syncPayload).length > 0) {
+        await ensureMedicineTextColumns(sequelize);
+        await medicine.update(syncPayload);
       }
     }
 
