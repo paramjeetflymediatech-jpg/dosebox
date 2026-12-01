@@ -7,6 +7,7 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import Link from 'next/link';
 import { showAddedToCart } from '@/lib/sweetalert';
+import { getPrimaryMedicineImage, handleMedicineImageError } from '@/lib/medicineImages';
 
 interface Message {
   id: string;
@@ -123,11 +124,7 @@ export default function Chatbot() {
   };
 
   const handleAddToCart = (medicine: any) => {
-    let imageUrl = 'https://images.unsplash.com/photo-1584308666744-24d5e478ac6d?w=800&q=80';
-    try {
-      const parsedImages = typeof medicine.images === 'string' ? JSON.parse(medicine.images) : medicine.images;
-      if (parsedImages && parsedImages.length > 0) imageUrl = parsedImages[0];
-    } catch (e) { }
+    const imageUrl = getPrimaryMedicineImage(medicine.images);
 
     addToCart({
       id: medicine.id,
@@ -151,29 +148,23 @@ export default function Chatbot() {
         />
       )}
 
-      {/* Chatbot Toggle Button */}
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        aria-label={isOpen ? 'Close chat' : 'Open DoseBot assistant'}
-        className={`fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[95] flex items-center justify-center rounded-full shadow-2xl transition-all duration-300 hover:scale-110 focus:outline-none ${isOpen
-            ? 'bg-slate-800 text-white p-3.5 sm:p-4'
-            : 'bg-gradient-to-tr from-brand-600 via-brand-500 to-indigo-500 text-white p-3.5 sm:p-4 shadow-brand-500/40'
-          }`}
-      >
-        {isOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6" /> : <Bot className="w-6 h-6 sm:w-7 sm:h-7" />}
-        {!isOpen && (
-          <span className="absolute top-0 right-0 flex h-3.5 w-3.5 sm:h-4 sm:w-4">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-full w-full bg-rose-500 border-2 border-white"></span>
-          </span>
-        )}
-      </button>
-
-      {/* Chatbot Window */}
-      {isOpen && (
-        <div className="fixed z-[100] flex flex-col bg-white overflow-hidden shadow-2xl animate-in slide-in-from-bottom-5 duration-300 
-          bottom-16 sm:bottom-24 right-2 sm:right-6 w-[calc(100vw-16px)] sm:w-[360px] max-w-[360px] h-[390px] sm:h-[480px] max-h-[62vh] sm:max-h-[75vh] rounded-2xl sm:rounded-3xl border border-slate-200/90"
+      {/* Floating Action Stack: WhatsApp Buy above Chatbot */}
+      <div className="fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-[100] flex flex-col items-end gap-2.5 pointer-events-none max-w-[calc(100vw-24px)]">
+        {/* Floating WhatsApp Button (Icon-only) */}
+        <a
+          href="https://api.whatsapp.com/send/?phone=919315200190&text=Hi,%20I%20would%20like%20to%20order%20medicines."
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Order medicines on WhatsApp"
+          title="Order on WhatsApp"
+          className="pointer-events-auto flex items-center justify-center bg-[#25D366] hover:bg-[#1ebe5d] text-white p-3.5 sm:p-4 rounded-full shadow-2xl shadow-emerald-600/35 border border-white/30 transition-all duration-300 hover:scale-110"
         >
+          <svg className="w-6 h-6 sm:w-7 sm:h-7 shrink-0" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" /></svg>
+        </a>
+
+        {/* Chatbot Window */}
+        {isOpen && (
+          <div className="pointer-events-auto flex flex-col bg-white overflow-hidden shadow-2xl animate-in slide-in-from-bottom-5 duration-300 w-[calc(100vw-24px)] sm:w-[360px] max-w-[360px] h-[360px] sm:h-[440px] max-h-[calc(100vh-165px)] rounded-2xl sm:rounded-3xl border border-slate-200/90">
 
           {/* Header */}
           <div className="bg-brand-600 p-3.5 sm:p-4 flex items-center justify-between shadow-sm">
@@ -228,16 +219,12 @@ export default function Chatbot() {
                   {msg.type === 'medicine' && msg.medicines && (
                     <div className="space-y-3 mt-2 w-full">
                       {msg.medicines.map((med: any) => {
-                        let img = 'https://images.unsplash.com/photo-1584308666744-24d5e478ac6d?w=800&q=80';
-                        try {
-                          const parsed = typeof med.images === 'string' ? JSON.parse(med.images) : med.images;
-                          if (parsed && parsed.length > 0) img = parsed[0];
-                        } catch (e) { }
+                        const img = getPrimaryMedicineImage(med.images);
 
                         return (
                           <div key={med.id} className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm flex flex-col gap-3 w-[260px] sm:w-[280px]">
                             <div className="flex gap-3 items-start">
-                              <img src={img} alt={med.name} className="w-16 h-16 object-cover rounded-lg border border-slate-100" />
+                              <img src={img} alt={med.name} onError={handleMedicineImageError} className="w-16 h-16 object-contain rounded-lg border border-slate-100 bg-white" />
                               <div className="flex-1">
                                 <h4 className="font-bold text-slate-900 text-sm leading-tight">{med.name}</h4>
                                 <p className="text-xs text-slate-500 line-clamp-1 mt-0.5">{med.composition || med.manufacturer || 'General Medicine'}</p>
@@ -309,7 +296,26 @@ export default function Chatbot() {
             </form>
           </div>
         </div>
-      )}
+        )}
+
+        {/* Chatbot Toggle Button */}
+        <button
+          onClick={() => setIsOpen(!isOpen)}
+          aria-label={isOpen ? 'Close chat' : 'Open DoseBot assistant'}
+          className={`pointer-events-auto relative flex items-center justify-center rounded-full shadow-2xl transition-all duration-300 hover:scale-110 focus:outline-none ${isOpen
+              ? 'bg-slate-800 text-white p-3.5 sm:p-4'
+              : 'bg-gradient-to-tr from-brand-600 via-brand-500 to-indigo-500 text-white p-3.5 sm:p-4 shadow-brand-500/40'
+            }`}
+        >
+          {isOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6" /> : <Bot className="w-6 h-6 sm:w-7 sm:h-7" />}
+          {!isOpen && (
+            <span className="absolute top-0 right-0 flex h-3.5 w-3.5 sm:h-4 sm:w-4">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-full w-full bg-rose-500 border-2 border-white"></span>
+            </span>
+          )}
+        </button>
+      </div>
     </>
   );
 }

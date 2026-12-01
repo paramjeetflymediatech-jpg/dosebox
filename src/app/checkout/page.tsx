@@ -40,6 +40,7 @@ import { formatCurrency } from "@/lib/utils";
 import toast from 'react-hot-toast';
 import { showWarning, showError } from "@/lib/sweetalert";
 import { calculatePapBenefit } from "@/lib/papHelper";
+import { handleMedicineImageError, getPrimaryMedicineImage } from "@/lib/medicineImages";
 
 const getRxPreviewUrl = (url?: string | null) => {
   if (!url) return '';
@@ -1849,12 +1850,9 @@ export default function CheckoutPage() {
                       <div className="flex items-center gap-3">
                         <div className="w-11 h-11 rounded-lg bg-white border border-slate-200/80 flex items-center justify-center p-1 shrink-0 overflow-hidden">
                           <img
-                            src={item.image || "/images/capsule-placeholder.png"}
+                            src={getPrimaryMedicineImage(item.image)}
                             alt={item.name}
-                            onError={(e) => {
-                              (e.target as HTMLImageElement).src =
-                                "https://placehold.co/80x80/e2e8f0/1F5C52?text=Rx";
-                            }}
+                            onError={handleMedicineImageError}
                             className="w-full h-full object-contain"
                           />
                         </div>

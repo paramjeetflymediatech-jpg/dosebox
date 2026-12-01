@@ -14,6 +14,7 @@ import { formatCurrency, calculateUnitPrice } from '@/lib/utils';
 import { showAddedToCart } from '@/lib/sweetalert';
 import SafeHtmlContent from '@/components/common/SafeHtmlContent';
 import MedicineSearchBar from '@/components/common/MedicineSearchBar';
+import { getPrimaryMedicineImage, handleMedicineImageError } from '@/lib/medicineImages';
 
 interface Medicine {
   id: number;
@@ -182,10 +183,7 @@ function MedicinesCatalogContent() {
   }, [searchTerm, selectedCategory, selectedBrand, minPrice, maxPrice, sortBy, currentPage, papOnly]);
 
   const handleAddToCart = (med: Medicine, customQty?: number) => {
-    let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-    try {
-      if (med.images) imagesArr = JSON.parse(med.images);
-    } catch (e) {}
+    const primaryImage = getPrimaryMedicineImage(med.images);
 
     addToCart({
       id: med.id,
@@ -193,7 +191,7 @@ function MedicinesCatalogContent() {
       price: Number(med.price),
       discountPrice: med.discountPrice ? Number(med.discountPrice) : undefined,
       prescriptionRequired: med.prescriptionRequired,
-      image: imagesArr[0],
+      image: primaryImage,
       manufacturer: (med as any).manufacturer || med.brand?.name,
       brandName: med.brand?.name,
       genericName: med.genericName,
@@ -421,10 +419,7 @@ function MedicinesCatalogContent() {
               >
                 <AnimatePresence mode="popLayout">
                   {medicines.map((med, idx) => {
-                    let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-                    try {
-                      if (med.images) imagesArr = JSON.parse(med.images);
-                    } catch(e) {}
+                    const primaryImage = getPrimaryMedicineImage(med.images);
                     
                     const discPrice = med.discountPrice ? Number(med.discountPrice) : null;
                     const price = Number(med.price);
@@ -488,11 +483,9 @@ function MedicinesCatalogContent() {
                           {/* Product Image */}
                           <Link href={`/medicines/detail?id=${med.id}`} className="w-full h-44 flex items-center justify-center my-2 overflow-hidden">
                             <img 
-                              src={imagesArr[0]} 
+                              src={primaryImage} 
                               alt={med.name} 
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250';
-                              }}
+                              onError={handleMedicineImageError}
                               className="w-full h-full max-h-36 object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-500 ease-out" 
                             />
                           </Link>
@@ -625,10 +618,9 @@ function MedicinesCatalogContent() {
                 
                 <div className="bg-white rounded-3xl p-8 flex items-center justify-center aspect-square shadow-sm border border-slate-100 mt-6">
                   <img 
-                    src={(() => {
-                      try { return JSON.parse(quickViewMed.images)[0]; } catch(e) { return 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'; }
-                    })()}
+                    src={getPrimaryMedicineImage(quickViewMed.images)}
                     alt={quickViewMed.name}
+                    onError={handleMedicineImageError}
                     className="object-contain max-h-full"
                   />
                 </div>

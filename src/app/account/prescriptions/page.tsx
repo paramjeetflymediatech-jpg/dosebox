@@ -8,6 +8,7 @@ import { useCart } from '../../../context/CartContext';
 import Link from 'next/link';
 import { formatCurrency } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
+import { getPrimaryMedicineImage } from '@/lib/medicineImages';
 
 interface Prescription {
   id: number;
@@ -113,15 +114,9 @@ export default function PrescriptionsPage() {
   const addAllScannedToCart = () => {
     let count = 0;
     scanResults.forEach((med) => {
-      let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-      try {
-        if (med.images) {
-          const parsed = JSON.parse(med.images);
-          if (parsed && parsed.length > 0) imagesArr = parsed;
-        }
-      } catch(e) {}
+      const primaryImage = getPrimaryMedicineImage(med.images);
 
-      addToCart({ id: med.id, name: med.name, price: Number(med.price), prescriptionRequired: med.prescriptionRequired, image: imagesArr[0] });
+      addToCart({ id: med.id, name: med.name, price: Number(med.price), prescriptionRequired: med.prescriptionRequired, image: primaryImage });
       count++;
     });
     toast.success(`Added ${count} items to cart`);

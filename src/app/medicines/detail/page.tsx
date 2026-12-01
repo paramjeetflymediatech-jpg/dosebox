@@ -13,6 +13,11 @@ import { formatCurrency, calculateUnitPrice } from '@/lib/utils';
 import ProductSubstitutes from '../../../components/medicines/ProductSubstitutes';
 import { showAddedToCart } from '@/lib/sweetalert';
 import SafeHtmlContent from '@/components/common/SafeHtmlContent';
+import {
+  getMedicineImages,
+  getPrimaryMedicineImage,
+  handleMedicineImageError,
+} from '@/lib/medicineImages';
 
 interface Review {
   id: number;
@@ -81,10 +86,7 @@ function MedicineDetailsContent() {
 
   const handleAddToCart = () => {
     if (!medicine) return;
-    let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-    try {
-      if (medicine.images) imagesArr = JSON.parse(medicine.images);
-    } catch (e) { }
+    const primaryImage = getPrimaryMedicineImage(medicine.images);
 
     addToCart({
       id: medicine.id,
@@ -92,7 +94,7 @@ function MedicineDetailsContent() {
       price: Number(medicine.price),
       discountPrice: medicine.discountPrice ? Number(medicine.discountPrice) : undefined,
       prescriptionRequired: medicine.prescriptionRequired,
-      image: imagesArr[0],
+      image: primaryImage,
       manufacturer: medicine.manufacturer || medicine.brand?.name,
       brandName: medicine.brand?.name,
       genericName: medicine.genericName,
@@ -147,10 +149,7 @@ function MedicineDetailsContent() {
     );
   }
 
-  let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-  try {
-    if (medicine.images) imagesArr = JSON.parse(medicine.images);
-  } catch (e) { }
+  const imagesArr = getMedicineImages(medicine.images);
 
   const price = Number(medicine.price);
   const discPrice = medicine.discountPrice ? Number(medicine.discountPrice) : null;
@@ -167,11 +166,9 @@ function MedicineDetailsContent() {
           <div className="flex flex-col gap-4">
             <div className="relative bg-slate-50 rounded-2xl overflow-hidden min-h-[350px] group cursor-pointer" onClick={() => setIsLightboxOpen(true)}>
               <img
-                src={imagesArr[currentImageIndex]}
+                src={imagesArr[currentImageIndex] || imagesArr[0]}
                 alt={medicine.name}
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250';
-                }}
+                onError={handleMedicineImageError}
                 className="absolute inset-0 w-full h-full object-contain mix-blend-multiply transition-transform hover:scale-105 duration-300"
               />
               {medicine.prescriptionRequired && (
@@ -212,9 +209,7 @@ function MedicineDetailsContent() {
                     <img
                       src={img}
                       alt={`Thumbnail ${idx + 1}`}
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250';
-                      }}
+                      onError={handleMedicineImageError}
                       className="w-full h-full object-contain mix-blend-multiply"
                     />
                   </button>
@@ -419,8 +414,9 @@ function MedicineDetailsContent() {
           </button>
 
           <img
-            src={imagesArr[currentImageIndex]}
+            src={imagesArr[currentImageIndex] || imagesArr[0]}
             alt="Fullscreen view"
+            onError={handleMedicineImageError}
             className="max-w-[90vw] max-h-[85vh] object-contain select-none"
           />
 
@@ -546,10 +542,7 @@ export function RelatedProducts({ currentMedicineId, categorySlug }: { currentMe
 
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 pb-6">
         {products.map(product => {
-          let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-          try {
-            if (product.images) imagesArr = JSON.parse(product.images);
-          } catch (e) { }
+          const primaryImage = getPrimaryMedicineImage(product.images);
 
           const price = Number(product.price);
           const discPrice = product.discountPrice ? Number(product.discountPrice) : null;
@@ -559,11 +552,9 @@ export function RelatedProducts({ currentMedicineId, categorySlug }: { currentMe
               <Link href={`/medicines/detail?id=${product.id}`}>
                 <div className="relative aspect-square p-4 bg-slate-50 border-b border-slate-100">
                   <img
-                    src={imagesArr[0]}
+                    src={primaryImage}
                     alt={product.name}
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250';
-                    }}
+                    onError={handleMedicineImageError}
                     className="w-full h-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform"
                   />
 

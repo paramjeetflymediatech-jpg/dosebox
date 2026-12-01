@@ -12,6 +12,7 @@ import { toast } from 'react-hot-toast';
 import { formatCurrency } from '@/lib/utils';
 import { calculatePapBenefit } from '@/lib/papHelper';
 import { mapOrderStatusForCustomer, sanitizeTimelineForCustomer } from '@/lib/orderWorkflow';
+import { getPrimaryMedicineImage, handleMedicineImageError } from '@/lib/medicineImages';
 
 interface OrderItem {
   id: number;
@@ -119,10 +120,7 @@ export default function CustomerDashboardPage() {
   };
 
   const addScannedToCart = (med: any) => {
-    let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-    try {
-      if (med.images) imagesArr = JSON.parse(med.images);
-    } catch (e) { }
+    const primaryImage = getPrimaryMedicineImage(med.images);
 
     addToCart({
       id: med.id,
@@ -130,17 +128,14 @@ export default function CustomerDashboardPage() {
       price: Number(med.price),
       discountPrice: med.discountPrice ? Number(med.discountPrice) : undefined,
       prescriptionRequired: med.prescriptionRequired,
-      image: imagesArr[0]
+      image: primaryImage
     });
     toast.success(`${med.name} added to cart! You can view it in the cart page.`);
   };
 
   const addAllScannedToCart = () => {
     scanResults.forEach((med) => {
-      let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-      try {
-        if (med.images) imagesArr = JSON.parse(med.images);
-      } catch (e) { }
+      const primaryImage = getPrimaryMedicineImage(med.images);
 
       addToCart({
         id: med.id,
@@ -148,7 +143,7 @@ export default function CustomerDashboardPage() {
         price: Number(med.price),
         discountPrice: med.discountPrice ? Number(med.discountPrice) : undefined,
         prescriptionRequired: med.prescriptionRequired,
-        image: imagesArr[0]
+        image: primaryImage
       });
     });
     toast.success('All scanned medicines added to cart! Proceed to cart page to checkout.');
@@ -315,12 +310,7 @@ export default function CustomerDashboardPage() {
                           <h4 className="font-bold text-slate-950 text-xs uppercase tracking-wider">Ordered Medications</h4>
                           <div className="space-y-3">
                             {order.items?.map((item) => {
-                              let imgUrl = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250';
-                              try {
-                                if (item.medicine?.images) {
-                                  imgUrl = JSON.parse(item.medicine.images)[0];
-                                }
-                              } catch (e) { }
+                              const imgUrl = getPrimaryMedicineImage(item.medicine?.images);
 
                               const benefit = calculatePapBenefit(item.quantity, item.medicine?.papOffer);
                               const freeUnits = benefit.freeUnits || 0;
@@ -329,7 +319,7 @@ export default function CustomerDashboardPage() {
                                 <div key={item.id} className="flex items-center justify-between border-b border-slate-50 pb-3 last:border-0 last:pb-0">
                                   <div className="flex items-center gap-3">
                                     <div className="w-12 h-12 bg-slate-50 rounded-lg flex items-center justify-center overflow-hidden border border-slate-100 flex-shrink-0">
-                                      <img src={imgUrl} className="object-contain max-h-8 mix-blend-multiply" />
+                                      <img src={imgUrl} alt={item.medicine?.name || 'Medicine'} onError={handleMedicineImageError} className="object-contain max-h-8 mix-blend-multiply" />
                                     </div>
                                     <div>
                                       <h5 className="font-bold text-slate-800 text-xs line-clamp-1">{item.medicine?.name || 'Unknown medicine'}</h5>
@@ -454,16 +444,13 @@ export default function CustomerDashboardPage() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {scanResults.map((med) => {
-                        let img = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250';
-                        try {
-                          if (med.images) img = JSON.parse(med.images)[0];
-                        } catch (e) { }
+                        const img = getPrimaryMedicineImage(med.images);
 
                         return (
                           <div key={med.id} className="bg-white border border-brand-100/50 p-2.5 rounded-lg flex items-center justify-between gap-2 shadow-xs">
                             <div className="flex items-center gap-2 min-w-0">
                               <div className="w-8 h-8 rounded bg-slate-50 flex items-center justify-center overflow-hidden border border-slate-100 flex-shrink-0">
-                                <img src={img} className="object-contain max-h-6 mix-blend-multiply" />
+                                <img src={img} alt={med.name} onError={handleMedicineImageError} className="object-contain max-h-6 mix-blend-multiply" />
                               </div>
                               <div className="min-w-0">
                                 <h5 className="font-bold text-slate-800 text-xxs truncate">{med.name}</h5>

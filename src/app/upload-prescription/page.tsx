@@ -8,6 +8,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatCurrency } from '@/lib/utils';
+import { getPrimaryMedicineImage, handleMedicineImageError } from '@/lib/medicineImages';
 
 export default function UploadPrescriptionPage() {
   const [file, setFile] = useState<File | null>(null);
@@ -358,17 +359,13 @@ export default function UploadPrescriptionPage() {
                     {result.medicines.map((med: any, mIdx: number) => {
                       if (!med.variants || med.variants.length === 0) return null;
                       return med.variants.map((variant: any, vIdx: number) => {
-                        let img = 'https://images.unsplash.com/photo-1584308666744-24d5e478ac6d?w=800&q=80';
-                        try {
-                          const parsed = typeof variant.images === 'string' ? JSON.parse(variant.images) : variant.images;
-                          if (parsed && parsed.length > 0) img = parsed[0];
-                        } catch (e) {}
+                        const img = getPrimaryMedicineImage(variant.images);
 
                         const isSelected = selectedVariants[mIdx]?.id === variant.id;
 
                         return (
                           <div key={`${mIdx}-${vIdx}`} className={`border rounded-xl p-4 flex items-start gap-4 transition-all cursor-pointer ${isSelected ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-slate-200 hover:border-brand-300 bg-white'}`} onClick={() => setSelectedVariants({ ...selectedVariants, [mIdx]: variant })}>
-                            <img src={img} alt={variant.name} className="w-12 h-12 rounded-lg object-cover border border-slate-100 shrink-0" />
+                            <img src={img} alt={variant.name} onError={handleMedicineImageError} className="w-12 h-12 rounded-lg object-contain border border-slate-100 shrink-0 bg-white" />
                             <div className="flex-1">
                               <h5 className="font-bold text-slate-800 text-sm">{variant.name}</h5>
                               <p className="text-xs text-slate-500 line-clamp-1 mt-0.5">{variant.manufacturer || 'Generic Brand'}</p>

@@ -14,6 +14,11 @@ import { toast } from 'react-hot-toast';
 import { formatCurrency } from '@/lib/utils';
 import { showSignInRequired, showAddedToCart, showSuccess } from '@/lib/sweetalert';
 import { calculatePapBenefit } from '@/lib/papHelper';
+import {
+  DEFAULT_MEDICINE_IMAGE,
+  getPrimaryMedicineImage,
+  handleMedicineImageError,
+} from '@/lib/medicineImages';
 
 export default function CartPage() {
   const { 
@@ -152,10 +157,7 @@ export default function CartPage() {
     const med = medObj.product || medObj;
     if (!med) return;
     
-    let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-    try {
-      if (med.images) imagesArr = JSON.parse(med.images);
-    } catch (e) {}
+    const primaryImage = getPrimaryMedicineImage(med.images);
 
     addToCart({
       id: med.id,
@@ -163,7 +165,7 @@ export default function CartPage() {
       price: Number(med.price),
       discountPrice: med.discountPrice ? Number(med.discountPrice) : undefined,
       prescriptionRequired: med.prescriptionRequired,
-      image: imagesArr[0],
+      image: primaryImage,
       quantity: medObj.extracted?.quantity || 1
     });
     showAddedToCart(med.name);
@@ -175,10 +177,7 @@ export default function CartPage() {
       const med = medObj.product || medObj;
       if (!med) return;
       
-      let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-      try {
-        if (med.images) imagesArr = JSON.parse(med.images);
-      } catch (e) {}
+      const primaryImage = getPrimaryMedicineImage(med.images);
 
       addToCart({
         id: med.id,
@@ -186,7 +185,7 @@ export default function CartPage() {
         price: Number(med.price),
         discountPrice: med.discountPrice ? Number(med.discountPrice) : undefined,
         prescriptionRequired: med.prescriptionRequired,
-        image: imagesArr[0],
+        image: primaryImage,
         quantity: medObj.extracted?.quantity || 1
       });
       count++;
@@ -433,11 +432,9 @@ export default function CartPage() {
                         <div className="flex flex-col items-center shrink-0 w-20 sm:w-22">
                           <div className="w-20 h-20 sm:w-22 sm:h-22 rounded-xl bg-slate-50/80 border border-slate-100 flex items-center justify-center p-2 overflow-hidden shadow-2xs">
                             <img
-                              src={item.image || 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'}
+                              src={getPrimaryMedicineImage(item.image)}
                               alt={item.name}
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250';
-                              }}
+                              onError={handleMedicineImageError}
                               className="object-contain mix-blend-multiply w-full h-full"
                             />
                           </div>
@@ -758,13 +755,7 @@ export default function CartPage() {
                         const med = medObj.product || medObj;
                         if (!med) return null;
                         
-                        let img = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250';
-                        try { 
-                          if (med.images) {
-                            const parsed = JSON.parse(med.images);
-                            if (parsed && parsed.length > 0) img = parsed[0];
-                          } 
-                        } catch (e) {}
+                        const img = getPrimaryMedicineImage(med.images);
                         
                         const isAlreadyInCart = cartItems.some(item => item.id === med.id);
 
@@ -772,7 +763,7 @@ export default function CartPage() {
                           <div key={`scanned-${med.id || idx}`} className="bg-slate-50 border border-slate-100 p-3 rounded-xl flex items-center justify-between gap-3">
                             <div className="flex items-center gap-3 min-w-0">
                               <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center border border-slate-100 flex-shrink-0 overflow-hidden">
-                                <img src={img} className="object-contain max-h-8 p-1 mix-blend-multiply" />
+                                <img src={img || DEFAULT_MEDICINE_IMAGE} alt={med.name} onError={handleMedicineImageError} className="object-contain max-h-8 p-1 mix-blend-multiply" />
                               </div>
                               <div className="min-w-0 flex flex-col justify-center">
                                 {medObj.extracted?.medicineName && (

@@ -10,6 +10,7 @@ import api from '../../lib/api';
 import { formatCurrency } from '@/lib/utils';
 import { toast } from 'react-hot-toast';
 import { showAddedToCart } from '@/lib/sweetalert';
+import { getPrimaryMedicineImage, handleMedicineImageError } from '@/lib/medicineImages';
 
 interface SubstituteProduct {
   id: number;
@@ -156,10 +157,7 @@ export default function ProductSubstitutes({ currentMedicineId, onAddToCart }: P
   };
 
   const handleQuickAdd = (sub: SubstituteProduct) => {
-    let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-    try {
-      if (sub.images) imagesArr = JSON.parse(sub.images);
-    } catch (e) {}
+    const primaryImage = getPrimaryMedicineImage(sub.images);
 
     if (onAddToCart) {
       onAddToCart({
@@ -168,7 +166,7 @@ export default function ProductSubstitutes({ currentMedicineId, onAddToCart }: P
         price: Number(sub.price),
         discountPrice: sub.discountPrice ? Number(sub.discountPrice) : undefined,
         prescriptionRequired: sub.prescriptionRequired,
-        image: imagesArr[0]
+        image: primaryImage
       });
     }
 
@@ -329,10 +327,7 @@ export default function ProductSubstitutes({ currentMedicineId, onAddToCart }: P
       <div className={`relative transition-opacity duration-200 ${fetchingPage ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mt-6">
           {substitutes.map((sub) => {
-            let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-            try {
-              if (sub.images) imagesArr = JSON.parse(sub.images);
-            } catch (e) {}
+            const primaryImage = getPrimaryMedicineImage(sub.images);
 
             const { comparison } = sub;
             const isCheaper = comparison.isCheaper;
@@ -348,12 +343,10 @@ export default function ProductSubstitutes({ currentMedicineId, onAddToCart }: P
                 <div className="relative aspect-square p-5 bg-slate-50/60 border-b border-slate-100 flex items-center justify-center overflow-hidden">
                   <Link href={`/medicines/detail?id=${sub.id}`} className="w-full h-full flex items-center justify-center">
                     <img
-                      src={imagesArr[0]}
+                      src={primaryImage}
                       alt={sub.name}
                       loading="lazy"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250';
-                      }}
+                      onError={handleMedicineImageError}
                       className="w-full h-full max-h-36 max-w-[90%] object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-300"
                     />
                   </Link>

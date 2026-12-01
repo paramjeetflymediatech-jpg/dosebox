@@ -6,6 +6,7 @@ import axios from 'axios';
 import { Search, X, Loader2, Tag, Building2, ArrowRight, Pill } from 'lucide-react';
 import api from '@/lib/api';
 import { formatCurrency } from '@/lib/utils';
+import { getPrimaryMedicineImage, handleMedicineImageError } from '@/lib/medicineImages';
 
 export type SearchBarVariant = 'navbar' | 'navbar-mobile' | 'hero' | 'catalog';
 
@@ -41,17 +42,6 @@ function HighlightMatch({ text, query }: { text: string; query: string }) {
       )}
     </>
   );
-}
-
-function getThumbUrl(images: any): string {
-  try {
-    if (!images) return '/Media.jpg';
-    const arr = typeof images === 'string' ? JSON.parse(images) : images;
-    if (Array.isArray(arr) && arr.length > 0 && arr[0]) return arr[0];
-  } catch {
-    if (typeof images === 'string' && images.startsWith('/')) return images;
-  }
-  return '/Media.jpg';
 }
 
 /**
@@ -306,7 +296,13 @@ export default function MedicineSearchBar({
           id={listboxId}
           role="listbox"
           aria-label="Product search suggestions"
-          className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden z-[70] text-left"
+          className={`absolute top-full mt-2 bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden z-[70] text-left ${
+            isHero
+              ? 'left-0 right-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-[max(100%,min(860px,calc(100vw-2rem)))]'
+              : variant === 'navbar'
+                ? 'left-0 right-0 lg:right-auto lg:left-1/2 lg:-translate-x-1/2 lg:w-[max(100%,min(720px,calc(100vw-2rem)))]'
+                : 'left-0 right-0'
+          }`}
         >
           {/* Quick Brand / Category Chips */}
           {(matchedBrands.length > 0 || matchedCategories.length > 0) && (
@@ -357,7 +353,7 @@ export default function MedicineSearchBar({
               <div className="max-h-80 overflow-y-auto divide-y divide-slate-50">
                 {suggestions.map((med, index) => {
                   const isHighlighted = index === activeIndex;
-                  const img = getThumbUrl(med.images);
+                  const img = getPrimaryMedicineImage(med.images);
                   const displayPrice = med.discountPrice || med.price;
 
                   return (
@@ -375,6 +371,7 @@ export default function MedicineSearchBar({
                       <img
                         src={img}
                         alt={med.name}
+                        onError={handleMedicineImageError}
                         className="w-11 h-11 object-contain rounded-xl border border-slate-100 p-1 shrink-0 bg-white"
                       />
                       <div className="flex-1 min-w-0">

@@ -19,6 +19,7 @@ import { formatCurrency, calculateUnitPrice } from '@/lib/utils';
 import SupportContactSection from '../components/SupportContactSection';
 import SafeHtmlContent from '@/components/common/SafeHtmlContent';
 import MedicineSearchBar from '@/components/common/MedicineSearchBar';
+import { getPrimaryMedicineImage, handleMedicineImageError } from '@/lib/medicineImages';
 
 if (typeof window !== 'undefined') {
   gsap.registerPlugin(ScrollTrigger, useGSAP);
@@ -466,12 +467,7 @@ export default function HomePage() {
   };
 
   const handleAddToCart = (med: Medicine, customQty?: number) => {
-    let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-    try {
-      if (med.images) {
-        imagesArr = JSON.parse(med.images);
-      }
-    } catch (e) { }
+    const primaryImage = getPrimaryMedicineImage(med.images);
 
     addToCart({
       id: med.id,
@@ -479,7 +475,7 @@ export default function HomePage() {
       price: Number(med.price),
       discountPrice: med.discountPrice ? Number(med.discountPrice) : undefined,
       prescriptionRequired: med.prescriptionRequired,
-      image: imagesArr[0],
+      image: primaryImage,
       quantity: customQty || 1,
       papOffer: med.papOffer || undefined
     });
@@ -550,7 +546,7 @@ export default function HomePage() {
           </p>
 
           {/* Centered Search Bar with Live Suggestions */}
-          <div className="w-full max-w-2xl mb-8 relative z-20">
+          <div className="w-full max-w-3xl mb-8 relative z-20">
             <MedicineSearchBar
               variant="hero"
               placeholder="Search medicines, brands, generic molecules (e.g. Erlonat, Natco, Trastuzumab)..."
@@ -755,10 +751,7 @@ export default function HomePage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
               {recommendations.map((med) => {
-                let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-                try {
-                  if (med.images) imagesArr = JSON.parse(med.images);
-                } catch (e) { }
+                const primaryImage = getPrimaryMedicineImage(med.images);
 
                 const discPrice = med.discountPrice ? Number(med.discountPrice) : null;
                 const price = Number(med.price);
@@ -789,11 +782,9 @@ export default function HomePage() {
                     <div className="mt-5 mb-3 relative z-0">
                       <Link href={`/medicines/detail?id=${med.id}`} className="block h-44 flex items-center justify-center overflow-hidden p-2">
                         <img
-                          src={imagesArr[0]}
+                          src={primaryImage}
                           alt={med.name}
-                          onError={(e) => {
-                            (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250';
-                          }}
+                          onError={handleMedicineImageError}
                           className="object-contain w-full h-full mix-blend-multiply transition-transform duration-500 group-hover:scale-105"
                         />
                       </Link>
@@ -967,10 +958,7 @@ export default function HomePage() {
             }
 
             return filtered.map((med) => {
-              let imagesArr = ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'];
-              try {
-                if (med.images) imagesArr = JSON.parse(med.images);
-              } catch (e) { }
+              const primaryImage = getPrimaryMedicineImage(med.images);
 
               const discPrice = med.discountPrice ? Number(med.discountPrice) : null;
               const price = Number(med.price);
@@ -1001,11 +989,9 @@ export default function HomePage() {
                   <div className="mt-5 mb-3 relative z-0">
                     <Link href={`/medicines/detail?id=${med.id}`} className="block h-44 flex items-center justify-center overflow-hidden p-2">
                       <img
-                        src={imagesArr[0]}
+                        src={primaryImage}
                         alt={med.name}
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250';
-                        }}
+                        onError={handleMedicineImageError}
                         className="object-contain w-full h-full mix-blend-multiply transition-transform duration-500 group-hover:scale-105"
                       />
                     </Link>
@@ -1680,10 +1666,9 @@ export default function HomePage() {
 
                 <div className="bg-white rounded-3xl p-8 flex items-center justify-center aspect-square shadow-sm border border-slate-100 mt-6">
                   <img
-                    src={(() => {
-                      try { return JSON.parse(quickViewMed.images)[0]; } catch (e) { return 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=250'; }
-                    })()}
+                    src={getPrimaryMedicineImage(quickViewMed.images)}
                     alt={quickViewMed.name}
+                    onError={handleMedicineImageError}
                     className="object-contain max-h-full"
                   />
                 </div>
