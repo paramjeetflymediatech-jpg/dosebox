@@ -252,11 +252,11 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
         doc.text(formattedBuyerAddress, 408, 50, { width: 160 });
         doc.text(`PHONE. : ${order.user?.phone || 'N/A'}`, 408, 88);
         let buyerExtraY = 100;
-        if (order.user?.dlNo) {
+        if (settings.show_customer_dl_no !== 'false' && order.user?.dlNo) {
           doc.text(`D.L.No. : ${order.user.dlNo}`, 408, buyerExtraY);
           buyerExtraY += 12;
         }
-        if (order.user?.gstin) {
+        if (settings.show_customer_gstin !== 'false' && order.user?.gstin) {
           doc.text(`GSTIN : ${order.user.gstin}`, 408, buyerExtraY);
         }
 

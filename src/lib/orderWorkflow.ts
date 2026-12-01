@@ -355,3 +355,131 @@ export function getOrderActivityChecklist(order: any): ActivityItem[] {
     };
   });
 }
+
+export const CUSTOMER_ORDER_STEPS = [
+  'Order Confirmed',
+  'Order In Progress',
+  'Dispatched',
+  'Delivered',
+] as const;
+
+export type CustomerOrderStep = (typeof CUSTOMER_ORDER_STEPS)[number];
+export type CustomerOrderStatus = CustomerOrderStep | 'Cancelled';
+
+const IN_PROGRESS_INTERNAL_STEPS = new Set<string>([
+  'Prescription Review',
+  'Stock Replenishment',
+  'Packaging Pending',
+  'Packed',
+  'Dispatch Pending',
+]);
+
+/**
+ * Maps internal 9-step workflow statuses to high-level customer-facing statuses.
+ * Customers never see internal pharmacy operations like Prescription Review,
+ * Stock Replenishment, Packaging Pending, Packed, or Dispatch Pending.
+ */
+export function mapOrderStatusForCustomer(rawStatus?: string | null): CustomerOrderStatus {
+  const rawLower = String(rawStatus || '').trim().toLowerCase();
+  if (rawLower === 'order in progress' || rawLower === 'in progress') {
+    return 'Order In Progress';
+  }
+  if (rawLower === 'shipping initiated') {
+    return 'Order In Progress';
+  }
+
+  const normalized = normalizeOrderStatus(rawStatus);
+  if (normalized === 'Cancelled') return 'Cancelled';
+  if (normalized === 'Delivered') return 'Delivered';
+  if (normalized === 'Dispatched') return 'Dispatched';
+  if (IN_PROGRESS_INTERNAL_STEPS.has(normalized)) return 'Order In Progress';
+  return 'Order Confirmed';
+}
+
+function getCustomerMilestoneDescription(
+  status: CustomerOrderStatus,
+  order?: { courierName?: string | null; trackingId?: string | null }
+): string {
+  switch (status) {
+    case 'Order Confirmed':
+      return 'Your order has been confirmed and received by our pharmacy team.';
+    case 'Order In Progress':
+      return 'Your order is currently being processed and prepared for dispatch.';
+    case 'Dispatched':
+      return order?.courierName
+        ? `Your order has been dispatched via ${order.courierName}${order?.trackingId ? ` (AWB: ${order.trackingId})` : ''}.`
+        : order?.trackingId
+          ? `Your order has been dispatched (AWB: ${order.trackingId}).`
+          : 'Your order has been dispatched and is on the way.';
+    case 'Delivered':
+      return 'Your order has been delivered successfully.';
+    case 'Cancelled':
+      return 'Your order has been cancelled.';
+  }
+}
+
+/**
+ * Produces a clean, deduplicated customer-facing timeline without internal
+ * remarks, departments, or internal workflow statuses.
+ */
+export function sanitizeTimelineForCustomer(
+  rawTimeline: string | TimelineEntry[] | null | undefined,
+  order?: {
+    status?: string | null;
+    createdAt?: string | Date | null;
+    courierName?: string | null;
+    trackingId?: string | null;
+  }
+): Array<{ status: CustomerOrderStatus; time: string; desc: string }> {
+  const entries = parseTrackingTimeline(rawTimeline);
+  const milestoneMap = new Map<CustomerOrderStatus, { status: CustomerOrderStatus; time: string; desc: string }>();
+
+  const fallbackTime = order?.createdAt
+    ? new Date(order.createdAt).toISOString()
+    : new Date().toISOString();
+
+  for (const entry of entries) {
+    const mapped = mapOrderStatusForCustomer(entry.status);
+    if (!milestoneMap.has(mapped)) {
+      milestoneMap.set(mapped, {
+        status: mapped,
+        time: entry.time || fallbackTime,
+        desc: getCustomerMilestoneDescription(mapped, order),
+      });
+    }
+  }
+
+  const currentMapped = mapOrderStatusForCustomer(order?.status);
+  if (!milestoneMap.has('Order Confirmed')) {
+    milestoneMap.set('Order Confirmed', {
+      status: 'Order Confirmed',
+      time: fallbackTime,
+      desc: getCustomerMilestoneDescription('Order Confirmed', order),
+    });
+  }
+
+  if (!milestoneMap.has(currentMapped)) {
+    milestoneMap.set(currentMapped, {
+      status: currentMapped,
+      time: fallbackTime,
+      desc: getCustomerMilestoneDescription(currentMapped, order),
+    });
+  }
+
+  const orderedKeys: CustomerOrderStatus[] = [
+    ...CUSTOMER_ORDER_STEPS,
+    'Cancelled',
+  ];
+
+  const currentStepIdx = CUSTOMER_ORDER_STEPS.indexOf(currentMapped as CustomerOrderStep);
+
+  return orderedKeys
+    .filter((key) => {
+      if (!milestoneMap.has(key)) return false;
+      if (key === 'Cancelled') return currentMapped === 'Cancelled';
+      if (currentMapped === 'Cancelled') return key === 'Order Confirmed';
+      const idx = CUSTOMER_ORDER_STEPS.indexOf(key as CustomerOrderStep);
+      return idx <= currentStepIdx;
+    })
+    .map((key) => milestoneMap.get(key)!);
+}

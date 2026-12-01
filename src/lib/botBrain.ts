@@ -1,5 +1,6 @@
 import { Op } from 'sequelize';
 import { Medicine, Order, OrderItem, Prescription, User } from '../models';
+import { mapOrderStatusForCustomer } from './orderWorkflow';
 
 export type DetectedLanguage = 'en' | 'hi' | 'hinglish' | 'other';
 export type DetectedIntent = 'greeting' | 'smalltalk' | 'order' | 'medicine' | 'prescription' | 'general';
@@ -190,15 +191,16 @@ export async function processAdaptiveBotQuery(input: BotBrainInput): Promise<Bot
     }
 
     if (order) {
+      const customerStatus = mapOrderStatusForCustomer(order.status);
       const itemsList = order.items?.map((i: any) => `${i.medicine?.name || 'Item'} (x${i.quantity})`).join(', ') || '';
       const orderContext = `
 Order ID: #OD-${order.id}
-Status: ${order.status}
+Status: ${customerStatus}
 Total Amount: ₹${order.finalAmount || order.totalAmount}
 Payment: ${order.paymentMethod} (${order.paymentStatus})
 Items: ${itemsList}
 Courier: ${order.courierName || 'Being assigned'}
-Tracking AWB: ${order.trackingId || 'Generated once packed'}
+Tracking AWB: ${order.trackingId || 'Generated once dispatched'}
 Created Date: ${new Date(order.createdAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}
 `;
 
@@ -209,7 +211,7 @@ ${orderContext}
 
 Guidelines:
 - Language: ${language === 'hinglish' || language === 'hi' ? 'Reply in friendly, conversational HINGLISH (Hindi written in English alphabets).' : 'Reply in friendly English.'}
-- Keep it natural, reassuring, clear, and concise. Explain the current status of order #OD-${order.id}.
+- Keep it natural, reassuring, clear, and concise. Explain the current status (${customerStatus}) of order #OD-${order.id}. Never mention internal steps like prescription review, stock replenishment, or packaging queues.
 - Inform them they can track live status at https://dosebox.in/account/orders.`;
 
       const aiReply = await callGeminiAI(aiPrompt);
@@ -226,8 +228,8 @@ Guidelines:
 
       // Fallback response for order
       const fallbackReply = (language === 'hinglish' || language === 'hi')
-        ? `Aapke order *#OD-${order.id}* ka current status *${order.status}* hai. Total bill ₹${order.finalAmount || order.totalAmount} hai (${order.paymentStatus}). Aap isse apne DoseBox account mein track kar sakte hain!`
-        : `Your order *#OD-${order.id}* is currently *${order.status}*. Total amount is ₹${order.finalAmount || order.totalAmount} (${order.paymentStatus}). You can track live updates in your DoseBox account.`;
+        ? `Aapke order *#OD-${order.id}* ka current status *${customerStatus}* hai. Total bill ₹${order.finalAmount || order.totalAmount} hai (${order.paymentStatus}). Aap isse apne DoseBox account mein track kar sakte hain!`
+        : `Your order *#OD-${order.id}* is currently *${customerStatus}*. Total amount is ₹${order.finalAmount || order.totalAmount} (${order.paymentStatus}). You can track live updates in your DoseBox account.`;
 
       return {
         reply: fallbackReply,

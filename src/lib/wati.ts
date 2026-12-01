@@ -308,46 +308,29 @@ export async function sendWatiOrderStatusUpdate({
   switch (status) {
     case 'Order Pending':
     case 'Pending':
-      emoji = '⏳';
-      statusDetail = 'Your order has been received and is pending confirmation.';
-      break;
     case 'Order Confirmed':
     case 'Confirmed':
       emoji = '✅';
-      statusDetail = 'Your order is confirmed and moving to pharmacist review.';
+      statusDetail = 'Your order has been confirmed and received by our pharmacy team.';
       break;
+    case 'Order In Progress':
     case 'Prescription Review':
-      emoji = '📋';
-      statusDetail = 'Your order is currently under pharmacist prescription verification.';
-      break;
     case 'Stock Replenishment':
-      emoji = '🔄';
-      statusDetail = 'Restocking is underway for an item in your order. We will pack it as soon as it arrives.';
-      break;
     case 'Packaging Pending':
-      emoji = '📦';
-      statusDetail = 'Your order is approved and queued for temperature-controlled packaging.';
-      break;
     case 'Packed':
-      emoji = '📦';
-      statusDetail = 'Your medicines are securely packed and awaiting dispatch.';
-      break;
     case 'Dispatch Pending':
-      emoji = '🏷️';
-      statusDetail = 'Your parcel is labeled and queued for courier handover.';
+      emoji = '📦';
+      statusDetail = 'Your order is currently *In Progress* and being prepared by our pharmacy team for dispatch.';
       break;
     case 'Shipped':
     case 'Dispatched':
-      emoji = '🚚';
-      statusDetail = `Your package has been dispatched${courierName ? ` via *${courierName}*` : ''}${trackingId ? ` (Tracking AWB: *${trackingId}*)` : ''}.`;
-      break;
     case 'Out For Delivery':
-      emoji = '🛵';
-      statusDetail = 'Your delivery executive is out for delivery today. Please keep your phone reachable!';
+      emoji = '🚚';
+      statusDetail = `Your order has been *Dispatched*${courierName ? ` via *${courierName}*` : ''}${trackingId ? ` (Tracking AWB: *${trackingId}*)` : ''}.`;
       break;
     case 'Delivered':
       emoji = '🎉';
-      statusDetail = 'Your order has been successfully delivered! Thank you for trusting DoseBox for your healthcare needs.';
+      statusDetail = 'Your order has been successfully *Delivered*! Thank you for choosing DoseBox for your healthcare needs.';
       break;
     case 'Cancelled':
       emoji = '❌';

@@ -49,6 +49,7 @@ export default function ProfilePage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [updatingProfile, setUpdatingProfile] = useState(false);
   const [loadingData, setLoadingData] = useState(true);
+  const [fieldVisibility, setFieldVisibility] = useState({ showDlNo: true, showGstin: true });
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
 
@@ -78,6 +79,13 @@ export default function ProfilePage() {
       const profileRes = await api.get('/account/profile');
       if (profileRes.data?.success) {
         const p = profileRes.data.data;
+        const vis = profileRes.data.visibility;
+        if (vis) {
+          setFieldVisibility({
+            showDlNo: vis.showDlNo !== false,
+            showGstin: vis.showGstin !== false,
+          });
+        }
         const loaded = {
           name: p.name || user?.name || '',
           phone: p.phone || user?.phone || '',
@@ -177,8 +185,8 @@ export default function ProfilePage() {
       }
     }
 
-    // 6. Drug License No.
-    if (profileData.dlNo.trim()) {
+    // 6. Drug License No. (only when enabled by Super Admin)
+    if (fieldVisibility.showDlNo && profileData.dlNo.trim()) {
       const dl = profileData.dlNo.trim();
       if (dl.length < 4 || dl.length > 50) {
         newErrors.dlNo = 'Drug License No. must be 4–50 characters';
@@ -187,8 +195,8 @@ export default function ProfilePage() {
       }
     }
 
-    // 7. GSTIN
-    if (profileData.gstin.trim()) {
+    // 7. GSTIN (only when enabled by Super Admin)
+    if (fieldVisibility.showGstin && profileData.gstin.trim()) {
       const gstin = profileData.gstin.trim().toUpperCase();
       const gstinRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
       if (!gstinRegex.test(gstin)) {
@@ -234,10 +242,12 @@ export default function ProfilePage() {
   const handleProfileUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     const fullHeight = heightValue.trim() ? `${heightValue.trim()} ${heightUnit}` : '';
-    const payload = {
+    const payload: any = {
       ...profileData,
       height: fullHeight
     };
+    if (!fieldVisibility.showDlNo) delete payload.dlNo;
+    if (!fieldVisibility.showGstin) delete payload.gstin;
     if (!validateForm()) return;
 
     setUpdatingProfile(true);
@@ -605,49 +615,53 @@ export default function ProfilePage() {
             </div>
 
             {/* Drug License No. */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-2">Drug License No. (D.L. No.)</label>
-              <input
-                type="text"
-                disabled={!isEditing}
-                value={profileData.dlNo}
-                onChange={e => {
-                  setProfileData({ ...profileData, dlNo: e.target.value.slice(0, 50) });
-                  clearError('dlNo');
-                }}
-                placeholder="e.g. 20B/21B-DL12345"
-                className={inputClass('dlNo')}
-                maxLength={50}
-              />
-              {isEditing && errors.dlNo && (
-                <p className="text-xs text-red-500 mt-1.5 flex items-center gap-1 font-medium">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {errors.dlNo}
-                </p>
-              )}
-            </div>
+            {fieldVisibility.showDlNo && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-2">Drug License No. (D.L. No.)</label>
+                <input
+                  type="text"
+                  disabled={!isEditing}
+                  value={profileData.dlNo}
+                  onChange={e => {
+                    setProfileData({ ...profileData, dlNo: e.target.value.slice(0, 50) });
+                    clearError('dlNo');
+                  }}
+                  placeholder="e.g. 20B/21B-DL12345"
+                  className={inputClass('dlNo')}
+                  maxLength={50}
+                />
+                {isEditing && errors.dlNo && (
+                  <p className="text-xs text-red-500 mt-1.5 flex items-center gap-1 font-medium">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {errors.dlNo}
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* GSTIN */}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-2">GSTIN</label>
-              <input
-                type="text"
-                disabled={!isEditing}
-                value={profileData.gstin}
-                onChange={e => {
-                  const cleaned = e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 15);
-                  setProfileData({ ...profileData, gstin: cleaned });
-                  clearError('gstin');
-                }}
-                placeholder="e.g. 07AAAAA0000A1Z5"
-                className={inputClass('gstin', 'uppercase font-mono')}
-                maxLength={15}
-              />
-              {isEditing && errors.gstin && (
-                <p className="text-xs text-red-500 mt-1.5 flex items-center gap-1 font-medium">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {errors.gstin}
-                </p>
-              )}
-            </div>
+            {fieldVisibility.showGstin && (
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-2">GSTIN</label>
+                <input
+                  type="text"
+                  disabled={!isEditing}
+                  value={profileData.gstin}
+                  onChange={e => {
+                    const cleaned = e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 15);
+                    setProfileData({ ...profileData, gstin: cleaned });
+                    clearError('gstin');
+                  }}
+                  placeholder="e.g. 07AAAAA0000A1Z5"
+                  className={inputClass('gstin', 'uppercase font-mono')}
+                  maxLength={15}
+                />
+                {isEditing && errors.gstin && (
+                  <p className="text-xs text-red-500 mt-1.5 flex items-center gap-1 font-medium">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {errors.gstin}
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Home Address */}
             <div className="sm:col-span-2">

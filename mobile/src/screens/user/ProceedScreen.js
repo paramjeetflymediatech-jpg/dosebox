@@ -41,12 +41,33 @@ const C = {
   blueLight: '#EFF6FF'
 };
 
+const mapCustomerOrderStatus = (rawStatus) => {
+  const s = String(rawStatus || '').trim().toLowerCase();
+  if (s === 'cancelled') return 'Cancelled';
+  if (s === 'delivered') return 'Delivered';
+  if (s === 'dispatched' || s === 'shipped' || s === 'out for delivery') return 'Dispatched';
+  if (
+    s === 'order in progress' ||
+    s === 'in progress' ||
+    s === 'prescription review' ||
+    s === 'stock replenishment' ||
+    s === 'packaging pending' ||
+    s === 'packaging' ||
+    s === 'packed' ||
+    s === 'dispatch pending' ||
+    s === 'dispatch'
+  ) {
+    return 'Order In Progress';
+  }
+  return 'Order Confirmed';
+};
+
 const getStatusColor = (status) => {
   if (!status) return { bg: C.warningLight, text: C.warning };
   const s = status.toLowerCase();
   if (s === 'cancelled') return { bg: C.dangerLight, text: C.danger };
   if (s === 'delivered') return { bg: C.successLight, text: C.success };
-  if (s === 'shipped' || s === 'out for delivery' || s === 'processing' || s === 'confirmed') return { bg: C.blueLight, text: C.blue };
+  if (s === 'dispatched' || s === 'shipped' || s === 'out for delivery' || s === 'order confirmed' || s === 'confirmed') return { bg: C.blueLight, text: C.blue };
   return { bg: C.warningLight, text: C.warning };
 };
 
@@ -158,8 +179,7 @@ export default function ProceedScreen({ navigation }) {
   };
 
   const renderItem = ({ item }) => {
-    let displayStatus = item.status || 'Pending';
-    if (displayStatus.toLowerCase() === 'prescription review') displayStatus = 'Pending';
+    const displayStatus = mapCustomerOrderStatus(item.status);
     
     const cfg = getStatusColor(displayStatus);
 
@@ -292,7 +312,7 @@ export default function ProceedScreen({ navigation }) {
 
         <View style={[styles.cardFooter, { justifyContent: 'space-between' }]}>
           <View style={{ flexDirection: 'row', gap: rs(8) }}>
-            {['Pending', 'Confirmed', 'Packed', 'Prescription Review'].includes(displayStatus) && (
+            {['Order Confirmed', 'Order In Progress'].includes(displayStatus) && (
               <TouchableOpacity 
                 style={{ backgroundColor: C.dangerLight, paddingHorizontal: rs(12), paddingVertical: rv(6), borderRadius: 20, borderWidth: 1, borderColor: C.danger }}
                 onPress={() => navigation.navigate('OrderTracking', { order: item, autoOpenCancel: true })}

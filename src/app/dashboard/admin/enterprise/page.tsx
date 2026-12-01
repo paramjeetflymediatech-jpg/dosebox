@@ -20,6 +20,8 @@ interface EnterpriseSettings {
   enterprise_city: string;
   enterprise_state: string;
   enterprise_pincode: string;
+  show_customer_dl_no: string;
+  show_customer_gstin: string;
 }
 
 const DEFAULT_SETTINGS: EnterpriseSettings = {
@@ -34,6 +36,8 @@ const DEFAULT_SETTINGS: EnterpriseSettings = {
   enterprise_city: 'New Delhi',
   enterprise_state: 'Delhi',
   enterprise_pincode: '110066',
+  show_customer_dl_no: 'true',
+  show_customer_gstin: 'true',
 };
 
 export default function EnterpriseProfilePage() {
@@ -54,7 +58,11 @@ export default function EnterpriseProfilePage() {
         const newSettings = { ...DEFAULT_SETTINGS };
         data.forEach((s: any) => {
           if (Object.keys(DEFAULT_SETTINGS).includes(s.key)) {
-            (newSettings as any)[s.key] = s.value || '';
+            if (s.key === 'show_customer_dl_no' || s.key === 'show_customer_gstin') {
+              (newSettings as any)[s.key] = s.value === 'false' ? 'false' : 'true';
+            } else {
+              (newSettings as any)[s.key] = s.value || '';
+            }
           }
         });
         setSettings(newSettings);
@@ -320,7 +328,46 @@ export default function EnterpriseProfilePage() {
               </div>
             </div>
             
-            <div className="mt-8 bg-slate-50 rounded-xl p-4 border border-slate-100">
+            <div className="mt-6 pt-6 border-t border-slate-100 space-y-4">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Customer Information Visibility (Super Admin)</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Control whether Drug Licence and GSTIN fields are visible in the customer profile and buyer invoice details.
+                </p>
+              </div>
+
+              <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:bg-slate-50 transition-colors">
+                <div>
+                  <span className="text-sm font-bold text-slate-800 block">Show Drug Licence (D.L. No.) to Customers</span>
+                  <span className="text-xs text-slate-500">Toggle Drug Licence field in customer information &amp; tax invoice</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.show_customer_dl_no !== 'false'}
+                  onChange={(e) =>
+                    setSettings(prev => ({ ...prev, show_customer_dl_no: e.target.checked ? 'true' : 'false' }))
+                  }
+                  className="w-5 h-5 accent-brand-600 rounded cursor-pointer shrink-0"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-4 p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:bg-slate-50 transition-colors">
+                <div>
+                  <span className="text-sm font-bold text-slate-800 block">Show GSTIN Details to Customers</span>
+                  <span className="text-xs text-slate-500">Toggle GSTIN field in customer information &amp; tax invoice</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.show_customer_gstin !== 'false'}
+                  onChange={(e) =>
+                    setSettings(prev => ({ ...prev, show_customer_gstin: e.target.checked ? 'true' : 'false' }))
+                  }
+                  className="w-5 h-5 accent-brand-600 rounded cursor-pointer shrink-0"
+                />
+              </label>
+            </div>
+
+            <div className="mt-6 bg-slate-50 rounded-xl p-4 border border-slate-100">
               <p className="text-xs text-slate-500 leading-relaxed text-center">
                 This information may be displayed on invoices, the public website footer, and official communications to ensure regulatory compliance.
               </p>

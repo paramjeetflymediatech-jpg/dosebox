@@ -6,6 +6,7 @@ import { Medicine, Order, OrderItem, Prescription } from '../../../models';
 import { authenticateJWT } from '../../../middleware/auth';
 import { getLogisticsProvider } from '../../../lib/logistics';
 import { processAdaptiveBotQuery } from '../../../lib/botBrain';
+import { mapOrderStatusForCustomer, sanitizeTimelineForCustomer } from '../../../lib/orderWorkflow';
 
 type Language = 'en' | 'hi' | 'hinglish';
 type Intent = 'greeting' | 'thanks' | 'goodbye' | 'about' | 'howToOrder' | 'deliveryInfo' | 'prescriptionInfo' | 'paymentInfo' | 'returns' | 'contact' | 'order' | 'prescriptionStatus' | 'medicineSearch' | 'unrelated';
@@ -185,10 +186,11 @@ function detailIntent(message: string): 'placed' | 'items' | 'price' | 'discount
   return 'details';
 }
 
-function orderHeader(order: any, language: Language): string {
+function orderHeader(order: any, language: Language, customerStatus?: string): string {
   const statusLabel = language === 'hi' ? 'स्टेटस' : language === 'hinglish' ? 'status' : 'status';
   const placedLabel = language === 'hi' ? 'ऑर्डर की तारीख' : language === 'hinglish' ? 'Order date' : 'Placed';
-  return `OD-${order.id} · ${statusLabel}: ${order.status} · ${placedLabel}: ${orderDate(order.createdAt, language)}`;
+  const displayStatus = customerStatus || mapOrderStatusForCustomer(order.status);
+  return `OD-${order.id} · ${statusLabel}: ${displayStatus} · ${placedLabel}: ${orderDate(order.createdAt, language)}`;
 }
 
 async function answerOrder(
@@ -221,8 +223,10 @@ async function answerOrder(
     order.status = 'Order Confirmed';
   }
 
-  const timeline = readTimeline(order.trackingTimeline);
-  const timelineText = timeline.map(event => `${event.status || ''} ${event.desc || ''}`.toLowerCase()).join(' | ');
+  const customerStatus = mapOrderStatusForCustomer(order.status);
+  const rawTimeline = readTimeline(order.trackingTimeline);
+  const timeline = sanitizeTimelineForCustomer(order.trackingTimeline, order);
+  const timelineText = rawTimeline.map(event => `${event.status || ''} ${event.desc || ''}`.toLowerCase()).join(' | ');
   const hasColdChainItem = (order.items || []).some((item: any) => item.medicine?.isColdChain);
   const packed = /\b(packed|medicine packed|cold chain packed)\b/.test(timelineText) || ['Packed', 'Dispatch Pending', 'Dispatched', 'Shipped', 'Out For Delivery', 'Delivered'].includes(order.status);
   const coldPacked = /cold.?chain packed|cold.?chain packaging complete|temperature.?controlled packaging complete/i.test(timelineText);
@@ -241,53 +245,53 @@ async function answerOrder(
       break;
     case 'items': {
       const items = (order.items || []).map((item: any) => `• ${item.medicine?.name || `Medicine #${item.medicineId}`} — ${item.quantity} ${language === 'hi' ? 'यूनिट' : 'unit(s)'}`).join('\n');
-      response = `${orderHeader(order, language)}\n${items || (language === 'hi' ? 'इस ऑर्डर में आइटम की जानकारी उपलब्ध नहीं है।' : 'No item details are available for this order.')}`;
+      response = `${orderHeader(order, language, customerStatus)}\n${items || (language === 'hi' ? 'इस ऑर्डर में आइटम की जानकारी उपलब्ध नहीं है।' : 'No item details are available for this order.')}`;
       break;
     }
     case 'price': {
       const lines = (order.items || []).map((item: any) => `• ${item.medicine?.name || `Medicine #${item.medicineId}`}: ${amount(item.price)} × ${item.quantity} = ${amount(Number(item.price) * Number(item.quantity))}`).join('\n');
       response = language === 'hi'
-        ? `${orderHeader(order, language)}\nऑर्डर में दर्ज प्रति-यूनिट कीमत:\n${lines}\nकुल बिल: ${amount(order.finalAmount)}।`
+        ? `${orderHeader(order, language, customerStatus)}\nऑर्डर में दर्ज प्रति-यूनिट कीमत:\n${lines}\nकुल बिल: ${amount(order.finalAmount)}।`
         : language === 'hinglish'
-          ? `${orderHeader(order, language)}\nOrder mein recorded per-unit price:\n${lines}\nFinal bill: ${amount(order.finalAmount)}.`
-          : `${orderHeader(order, language)}\nRecorded price per unit:\n${lines}\nFinal order total: ${amount(order.finalAmount)}.`;
+          ? `${orderHeader(order, language, customerStatus)}\nOrder mein recorded per-unit price:\n${lines}\nFinal bill: ${amount(order.finalAmount)}.`
+          : `${orderHeader(order, language, customerStatus)}\nRecorded price per unit:\n${lines}\nFinal order total: ${amount(order.finalAmount)}.`;
       break;
     }
     case 'discount':
       response = language === 'hi'
-        ? `${orderHeader(order, language)}\nऑर्डर के समय दर्ज दवाइयों का कुल MRP-सबटोटल ${amount(order.totalAmount)} था। कुल छूट ${amount(order.discountAmount)} दर्ज है; इसमें दवा की छूट, कूपन और इस्तेमाल किए गए Dosebox टोकन शामिल हो सकते हैं। प्रति दवा का पुराना MRP अलग से सेव नहीं है।`
+        ? `${orderHeader(order, language, customerStatus)}\nऑर्डर के समय दर्ज दवाइयों का कुल MRP-सबटोटल ${amount(order.totalAmount)} था। कुल छूट ${amount(order.discountAmount)} दर्ज है; इसमें दवा की छूट, कूपन और इस्तेमाल किए गए Dosebox टोकन शामिल हो सकते हैं। प्रति दवा का पुराना MRP अलग से सेव नहीं है।`
         : language === 'hinglish'
-          ? `${orderHeader(order, language)}\nOrder ke waqt recorded medicines ka total MRP subtotal ${amount(order.totalAmount)} tha. Total discount ${amount(order.discountAmount)} record hai; ismein medicine discount, coupon aur use kiye Dosebox tokens ho sakte hain. Har medicine ka historical MRP alag se save nahi hai.`
-          : `${orderHeader(order, language)}\nThe order records a medicine MRP subtotal of ${amount(order.totalAmount)} at checkout and total discounts of ${amount(order.discountAmount)}. The total discount may include medicine discounts, a coupon, and Dosebox tokens used. Historical MRP is not stored separately for each item.`;
+          ? `${orderHeader(order, language, customerStatus)}\nOrder ke waqt recorded medicines ka total MRP subtotal ${amount(order.totalAmount)} tha. Total discount ${amount(order.discountAmount)} record hai; ismein medicine discount, coupon aur use kiye Dosebox tokens ho sakte hain. Har medicine ka historical MRP alag se save nahi hai.`
+          : `${orderHeader(order, language, customerStatus)}\nThe order records a medicine MRP subtotal of ${amount(order.totalAmount)} at checkout and total discounts of ${amount(order.discountAmount)}. The total discount may include medicine discounts, a coupon, and Dosebox tokens used. Historical MRP is not stored separately for each item.`;
       break;
     case 'confirmed': {
-      const confirmed = ['Confirmed', 'Pharmacy Confirmed', 'Packed', 'Shipped', 'Dispatched', 'Out For Delivery', 'Delivered'].includes(order.status) || /pharmacy confirmed/.test(timelineText);
+      const confirmed = ['Confirmed', 'Order Confirmed', 'Pharmacy Confirmed', 'Prescription Review', 'Stock Replenishment', 'Packaging Pending', 'Packed', 'Dispatch Pending', 'Shipped', 'Dispatched', 'Out For Delivery', 'Delivered'].includes(order.status) || /pharmacy confirmed/.test(timelineText);
       response = language === 'hi'
-        ? `ऑर्डर OD-${order.id} का मौजूदा स्टेटस ${order.status} है। ${confirmed ? 'फार्मेसी की पुष्टि दर्ज है।' : 'फार्मेसी की पुष्टि अभी दर्ज नहीं है।'}`
+        ? `ऑर्डर OD-${order.id} का मौजूदा स्टेटस ${customerStatus} है। ${confirmed ? 'ऑर्डर की पुष्टि दर्ज है।' : 'ऑर्डर की पुष्टि अभी दर्ज नहीं है।'}`
         : language === 'hinglish'
-          ? `Order OD-${order.id} ka current status ${order.status} hai. ${confirmed ? 'Pharmacy confirmation record hai.' : 'Pharmacy confirmation abhi record nahi hui hai.'}`
-          : `Order OD-${order.id} is currently ${order.status}. ${confirmed ? 'Pharmacy confirmation is recorded.' : 'Pharmacy confirmation has not been recorded yet.'}`;
+          ? `Order OD-${order.id} ka current status ${customerStatus} hai. ${confirmed ? 'Order confirmation record hai.' : 'Order confirmation abhi record nahi hui hai.'}`
+          : `Order OD-${order.id} is currently ${customerStatus}. ${confirmed ? 'Order confirmation is recorded.' : 'Order confirmation has not been recorded yet.'}`;
       break;
     }
     case 'whyConfirmed':
       response = language === 'hi'
-        ? `ऑर्डर OD-${order.id} अभी ${order.status} दिख रहा है। ${order.status.toLowerCase().includes('confirm') ? 'इसका मतलब फार्मेसी की पुष्टि दर्ज है; पैकिंग या डिस्पैच का अगला अपडेट अभी दर्ज नहीं हुआ है।' : `आगे का अपडेट आने तक इसका मौजूदा स्टेटस ${order.status} है।`} सिस्टम में इससे अधिक विस्तृत कारण उपलब्ध नहीं है।`
+        ? `ऑर्डर OD-${order.id} अभी ${customerStatus} दिख रहा है। ${customerStatus === 'Order Confirmed' ? 'इसका मतलब ऑर्डर की पुष्टि दर्ज है; डिस्पैच का अगला अपडेट अभी दर्ज नहीं हुआ है।' : `आगे का अपडेट आने तक इसका मौजूदा स्टेटस ${customerStatus} है।`} सिस्टम में इससे अधिक विस्तृत कारण उपलब्ध नहीं है।`
         : language === 'hinglish'
-          ? `Order OD-${order.id} abhi ${order.status} dikh raha hai. ${order.status.toLowerCase().includes('confirm') ? 'Iska matlab pharmacy confirmation record hai; packing ya dispatch ka next update abhi record nahi hua.' : `Next update aane tak current status ${order.status} hai.`} System mein isse zyada detailed reason available nahi hai.`
-          : `Order OD-${order.id} is currently ${order.status}. ${order.status.toLowerCase().includes('confirm') ? 'That means pharmacy confirmation is recorded; the next packing or dispatch update has not been recorded yet.' : `It remains at this status until the next fulfillment update is recorded.`} The system does not contain a more detailed reason.`;
+          ? `Order OD-${order.id} abhi ${customerStatus} dikh raha hai. ${customerStatus === 'Order Confirmed' ? 'Iska matlab order confirmation record hai; dispatch ka next update abhi record nahi hua.' : `Next update aane tak current status ${customerStatus} hai.`} System mein isse zyada detailed reason available nahi hai.`
+          : `Order OD-${order.id} is currently ${customerStatus}. ${customerStatus === 'Order Confirmed' ? 'That means order confirmation is recorded; the next dispatch update has not been recorded yet.' : `It remains at this status until the next update is recorded.`} The system does not contain a more detailed reason.`;
       break;
     case 'packed':
       response = packed
-        ? (language === 'hi' ? `हाँ, ऑर्डर OD-${order.id} पैक दिख रहा है। मौजूदा स्टेटस: ${order.status}।` : language === 'hinglish' ? `Haan, order OD-${order.id} packed dikh raha hai. Current status: ${order.status}.` : `Yes. Order OD-${order.id} is marked as packed. Current status: ${order.status}.`)
-        : copy[language].noPack.replace('{status}', order.status);
+        ? (language === 'hi' ? `हाँ, ऑर्डर OD-${order.id} तैयार हो रहा है। मौजूदा स्टेटस: ${customerStatus}।` : language === 'hinglish' ? `Haan, order OD-${order.id} dispatch ke liye taiyar ho raha hai. Current status: ${customerStatus}.` : `Your order OD-${order.id} is progressing smoothly. Current status: ${customerStatus}.`)
+        : copy[language].noPack.replace('{status}', customerStatus);
       break;
     case 'coldChain':
       if (!hasColdChainItem) {
         response = language === 'hi' ? `इस ऑर्डर में कोई दवा अभी कोल्ड-चेन हैंडलिंग के लिए चिह्नित नहीं है।` : language === 'hinglish' ? `Is order mein koi medicine abhi cold-chain handling ke liye flagged nahi hai.` : `No medicine in this order is currently flagged for cold-chain handling.`;
       } else {
         response = coldPacked
-          ? (language === 'hi' ? `हाँ, ऑर्डर OD-${order.id} के अपडेट में कोल्ड-चेन पैकिंग दर्ज है।` : language === 'hinglish' ? `Haan, order OD-${order.id} ke updates mein cold-chain packing record hai.` : `Yes. A cold-chain packing update is recorded for order OD-${order.id}.`)
-          : copy[language].noColdChain.replace('{status}', order.status);
+          ? (language === 'hi' ? `हाँ, ऑर्डर OD-${order.id} के अपडेट में कोल्ड-चेन हैंडलिंग दर्ज है।` : language === 'hinglish' ? `Haan, order OD-${order.id} ke updates mein cold-chain handling record hai.` : `Yes. Temperature-controlled handling is recorded for order OD-${order.id}.`)
+          : copy[language].noColdChain.replace('{status}', customerStatus);
       }
       break;
     case 'handover':
@@ -297,14 +301,14 @@ async function answerOrder(
         if (intent === 'handover') {
           response = handedOverFromTimeline
             ? (language === 'hi' ? `ऑर्डर OD-${order.id} के अपडेट में कूरियर को सौंपना दर्ज है, लेकिन ट्रैकिंग ID अभी उपलब्ध नहीं है।` : language === 'hinglish' ? `Order OD-${order.id} ke updates mein courier handover record hai, lekin tracking ID abhi available nahi hai.` : `Courier handover is recorded for order OD-${order.id}, but a tracking ID is not available yet.`)
-            : copy[language].noCourierHandover.replace('{status}', order.status);
+            : copy[language].noCourierHandover.replace('{status}', customerStatus);
         } else {
           const unavailable = intent === 'eta' ? copy[language].noEta : copy[language].noTracking;
           response = language === 'hi'
-            ? `${unavailable} मौजूदा ऑर्डर स्टेटस: ${order.status}।`
+            ? `${unavailable} मौजूदा ऑर्डर स्टेटस: ${customerStatus}।`
             : language === 'hinglish'
-              ? `${unavailable} Current order status: ${order.status}.`
-              : `${unavailable} Current order status: ${order.status}.`;
+              ? `${unavailable} Current order status: ${customerStatus}.`
+              : `${unavailable} Current order status: ${customerStatus}.`;
         }
         break;
       }
@@ -319,12 +323,13 @@ async function answerOrder(
       const courier = tracking?.courier || order.courierName;
       const checkpoints = tracking?.checkpoints || [];
       const handedOver = handedOverFromTimeline || checkpoints.some((entry: any) => /picked up|picked by courier|handed over/i.test(`${entry.status || ''} ${entry.desc || ''}`));
+      const displayTrackingStatus = mapOrderStatusForCustomer(tracking?.status || order.status);
       if (intent === 'handover') {
         response = language === 'hi'
-          ? `ऑर्डर OD-${order.id}: ${handedOver ? 'कूरियर को सौंपना दर्ज है।' : copy[language].noCourierHandover.replace('{status}', order.status)}${courier ? ` कूरियर: ${courier}.` : ''} ट्रैकिंग ID: ${order.trackingId}.`
+          ? `ऑर्डर OD-${order.id}: ${handedOver ? 'कूरियर को सौंपना दर्ज है।' : copy[language].noCourierHandover.replace('{status}', customerStatus)}${courier ? ` कूरियर: ${courier}.` : ''} ट्रैकिंग ID: ${order.trackingId}.`
           : language === 'hinglish'
-            ? `Order OD-${order.id}: ${handedOver ? 'courier handover record hai.' : copy[language].noCourierHandover.replace('{status}', order.status)}${courier ? ` Courier: ${courier}.` : ''} Tracking ID: ${order.trackingId}.`
-            : `Order OD-${order.id}: ${handedOver ? 'Courier handover is recorded.' : copy[language].noCourierHandover.replace('{status}', order.status)}${courier ? ` Courier: ${courier}.` : ''} Tracking ID: ${order.trackingId}.`;
+            ? `Order OD-${order.id}: ${handedOver ? 'courier handover record hai.' : copy[language].noCourierHandover.replace('{status}', customerStatus)}${courier ? ` Courier: ${courier}.` : ''} Tracking ID: ${order.trackingId}.`
+            : `Order OD-${order.id}: ${handedOver ? 'Courier handover is recorded.' : copy[language].noCourierHandover.replace('{status}', customerStatus)}${courier ? ` Courier: ${courier}.` : ''} Tracking ID: ${order.trackingId}.`;
       } else if (intent === 'eta') {
         const eta = tracking?.estimatedDeliveryDate;
         if (!eta) response = copy[language].noEta;
@@ -334,10 +339,10 @@ async function answerOrder(
         }
       } else {
         response = language === 'hi'
-          ? `ऑर्डर OD-${order.id} · स्टेटस: ${tracking?.status || order.status}${courier ? ` · कूरियर: ${courier}` : ''} · ट्रैकिंग ID: ${order.trackingId}${tracking?.estimatedDeliveryDate ? ` · अनुमानित डिलीवरी: ${orderDate(tracking.estimatedDeliveryDate, language)}` : ''}`
+          ? `ऑर्डर OD-${order.id} · स्टेटस: ${displayTrackingStatus}${courier ? ` · कूरियर: ${courier}` : ''} · ट्रैकिंग ID: ${order.trackingId}${tracking?.estimatedDeliveryDate ? ` · अनुमानित डिलीवरी: ${orderDate(tracking.estimatedDeliveryDate, language)}` : ''}`
           : language === 'hinglish'
-            ? `Order OD-${order.id} · Status: ${tracking?.status || order.status}${courier ? ` · Courier: ${courier}` : ''} · Tracking ID: ${order.trackingId}${tracking?.estimatedDeliveryDate ? ` · Estimated delivery: ${orderDate(tracking.estimatedDeliveryDate, language)}` : ''}`
-            : `Order OD-${order.id} · Status: ${tracking?.status || order.status}${courier ? ` · Courier: ${courier}` : ''} · Tracking ID: ${order.trackingId}${tracking?.estimatedDeliveryDate ? ` · Estimated delivery: ${orderDate(tracking.estimatedDeliveryDate, language)}` : ''}`;
+            ? `Order OD-${order.id} · Status: ${displayTrackingStatus}${courier ? ` · Courier: ${courier}` : ''} · Tracking ID: ${order.trackingId}${tracking?.estimatedDeliveryDate ? ` · Estimated delivery: ${orderDate(tracking.estimatedDeliveryDate, language)}` : ''}`
+            : `Order OD-${order.id} · Status: ${displayTrackingStatus}${courier ? ` · Courier: ${courier}` : ''} · Tracking ID: ${order.trackingId}${tracking?.estimatedDeliveryDate ? ` · Estimated delivery: ${orderDate(tracking.estimatedDeliveryDate, language)}` : ''}`;
       }
       break;
     }

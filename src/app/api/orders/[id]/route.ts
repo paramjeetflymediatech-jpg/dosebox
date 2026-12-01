@@ -10,6 +10,7 @@ import {
   normalizeOrderStatus,
   validateStatusTransition,
   parseTrackingTimeline,
+  mapOrderStatusForCustomer,
   STEP_METADATA,
   OrderWorkflowStep,
 } from '../../../../lib/orderWorkflow';
@@ -211,45 +212,33 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
           }
         }
 
-        // Send normal status update email
-        sendOrderStatusEmail(user, order, targetStatus).catch(console.error);
+        // Send normal status update email using customer-facing milestone
+        const prevCustomerStatus = mapOrderStatusForCustomer(previousNormalizedStatus);
+        const customerTargetStatus = mapOrderStatusForCustomer(targetStatus);
+        if (!statusChanged || prevCustomerStatus !== customerTargetStatus) {
+          sendOrderStatusEmail(user, order, customerTargetStatus).catch(console.error);
+        }
       }
 
       await order.save();
 
-      if (statusChanged || cleanTrackingMsg || paymentStatus) {
-        let title = 'Order Update';
-        let msg = `Your order #OD-${order.id} has an update: ${targetStatus}`;
+      const prevCustomerStatus = mapOrderStatusForCustomer(previousNormalizedStatus);
+      const customerTargetStatus = mapOrderStatusForCustomer(targetStatus);
+      const customerMilestoneChanged = statusChanged && prevCustomerStatus !== customerTargetStatus;
 
-        if (statusChanged) {
-          switch (targetStatus) {
-            case 'Order Pending':
-              title = 'Order Pending ⏳';
-              msg = `Your order #OD-${order.id} is pending verification.`;
-              break;
+      if (customerMilestoneChanged || cleanTrackingMsg || paymentStatus) {
+        let title = 'Order Update';
+        let msg = `Your order #OD-${order.id} has an update: ${customerTargetStatus}`;
+
+        if (customerMilestoneChanged) {
+          switch (customerTargetStatus) {
             case 'Order Confirmed':
               title = 'Order Confirmed! ✅';
               msg = `Your order #OD-${order.id} has been confirmed.`;
               break;
-            case 'Prescription Review':
-              title = 'Prescription Review 📋';
-              msg = `Your order #OD-${order.id} is currently under pharmacist review.`;
-              break;
-            case 'Stock Replenishment':
-              title = 'Stock Replenishment 🔄';
-              msg = `Restocking is in progress for an item in your order #OD-${order.id}.`;
-              break;
-            case 'Packaging Pending':
-              title = 'Packaging Pending 📦';
-              msg = `Your order #OD-${order.id} is queued for pharmacy packaging.`;
-              break;
-            case 'Packed':
-              title = 'Order Packed! 📦';
-              msg = `Your order #OD-${order.id} is packed and ready for dispatch.`;
-              break;
-            case 'Dispatch Pending':
-              title = 'Dispatch Pending 🏷️';
-              msg = `Your order #OD-${order.id} is awaiting courier pickup.`;
+            case 'Order In Progress':
+              title = 'Order In Progress 📦';
+              msg = `Your order #OD-${order.id} is in progress and being prepared for dispatch.`;
               break;
             case 'Dispatched':
               title = 'Order Dispatched! 🚚';
@@ -265,7 +254,7 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
               break;
             default:
               title = 'Order Status Updated';
-              msg = `Your order #OD-${order.id} status is now: ${targetStatus}`;
+              msg = `Your order #OD-${order.id} status is now: ${customerTargetStatus}`;
           }
         } else if (cleanTrackingMsg) {
           title = 'Order Tracking Update 📍';
@@ -289,18 +278,18 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
           msg,
           {
             orderId: String(order.id),
-            status: String(targetStatus),
+            status: String(customerTargetStatus),
             type: 'order_status_update'
           }
         ).catch(e => console.error('[Order Update Push] Failed to notify user:', e));
 
         // Send WhatsApp status notification via WATI
-        if (statusChanged && user.phone) {
+        if (customerMilestoneChanged && user.phone) {
           sendWatiOrderStatusUpdate({
             phone: user.phone,
             customerName: user.name || 'Customer',
             orderId: order.id,
-            status: targetStatus,
+            status: customerTargetStatus,
             courierName: order.courierName,
             trackingId: order.trackingId
           }).catch(e => console.error('[WATI Status Update] Failed to notify customer:', e));

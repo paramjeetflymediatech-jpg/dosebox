@@ -11,6 +11,7 @@ import api from '../../../lib/api';
 import { toast } from 'react-hot-toast';
 import { formatCurrency } from '@/lib/utils';
 import { calculatePapBenefit } from '@/lib/papHelper';
+import { mapOrderStatusForCustomer, sanitizeTimelineForCustomer } from '@/lib/orderWorkflow';
 
 interface OrderItem {
   id: number;
@@ -245,10 +246,8 @@ export default function CustomerDashboardPage() {
             ) : (
               orders.map((order) => {
                 const isExpanded = expandedOrderId === order.id;
-                let timeline = [];
-                try {
-                  timeline = JSON.parse(order.trackingTimeline || '[]');
-                } catch (e) { }
+                const customerStatus = mapOrderStatusForCustomer(order.status);
+                const timeline = sanitizeTimelineForCustomer(order.trackingTimeline, order);
 
                 return (
                   <div key={order.id} className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm transition-all">
@@ -258,11 +257,11 @@ export default function CustomerDashboardPage() {
                       <div>
                         <div className="flex items-center gap-3">
                           <span className="font-extrabold text-slate-900 text-sm">Order #OD-{order.id}</span>
-                          <span className={`text-xxs font-bold px-2.5 py-0.5 rounded-full ${order.status === 'Delivered' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' :
-                              order.status === 'Cancelled' ? 'bg-rose-50 text-rose-600 border border-rose-100' :
+                          <span className={`text-xxs font-bold px-2.5 py-0.5 rounded-full ${customerStatus === 'Delivered' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' :
+                              customerStatus === 'Cancelled' ? 'bg-rose-50 text-rose-600 border border-rose-100' :
                                 'bg-amber-50 text-amber-600 border border-amber-100'
                             }`}>
-                            {order.status}
+                            {customerStatus}
                           </span>
                           {(() => {
                             const totalFree = (order.items || []).reduce((acc: number, item: any) => {

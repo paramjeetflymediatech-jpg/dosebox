@@ -44,47 +44,65 @@ const C = {
   blueLight: '#EFF6FF'
 };
 
+const mapCustomerOrderStatus = (rawStatus) => {
+  const s = String(rawStatus || '').trim().toLowerCase();
+  if (s === 'cancelled') return 'Cancelled';
+  if (s === 'delivered') return 'Delivered';
+  if (s === 'dispatched' || s === 'shipped' || s === 'out for delivery') return 'Dispatched';
+  if (
+    s === 'order in progress' ||
+    s === 'in progress' ||
+    s === 'prescription review' ||
+    s === 'stock replenishment' ||
+    s === 'packaging pending' ||
+    s === 'packaging' ||
+    s === 'packed' ||
+    s === 'dispatch pending' ||
+    s === 'dispatch'
+  ) {
+    return 'Order In Progress';
+  }
+  return 'Order Confirmed';
+};
+
 const getRichTimeline = (order, timeline) => {
   const steps = [
-    'Order Pending',
     'Order Confirmed',
-    'Prescription Review',
-    'Packaging Pending',
-    'Packed',
-    'Dispatch Pending',
+    'Order In Progress',
     'Dispatched',
     'Delivered'
   ];
 
-  const effectiveStatus = (order.paymentStatus === 'Paid' && ['Payment Pending', 'Pending', 'Order Pending'].includes(order.status)) ? 'Order Confirmed' : order.status;
-  let maxCompletedIndex = 0;
-  if (effectiveStatus === 'Confirmed' || effectiveStatus === 'Order Confirmed') maxCompletedIndex = Math.max(maxCompletedIndex, 1);
-  if (effectiveStatus === 'Prescription Review' || effectiveStatus === 'Stock Replenishment') maxCompletedIndex = Math.max(maxCompletedIndex, 2);
-  if (effectiveStatus === 'Packaging Pending' || effectiveStatus === 'Packaging') maxCompletedIndex = Math.max(maxCompletedIndex, 3);
-  if (effectiveStatus === 'Packed') maxCompletedIndex = Math.max(maxCompletedIndex, 4);
-  if (effectiveStatus === 'Dispatch Pending' || effectiveStatus === 'Dispatch') maxCompletedIndex = Math.max(maxCompletedIndex, 5);
-  if (effectiveStatus === 'Shipped' || effectiveStatus === 'Out For Delivery' || effectiveStatus === 'Dispatched') maxCompletedIndex = Math.max(maxCompletedIndex, 6);
-  if (effectiveStatus === 'Delivered') maxCompletedIndex = 7;
+  const mappedStatus = mapCustomerOrderStatus(order.status);
+  const maxCompletedIndex = mappedStatus === 'Cancelled' ? 0 : Math.max(0, steps.indexOf(mappedStatus));
 
-  const timelineDescList = timeline.map(t => (t.desc + ' ' + t.status).toLowerCase());
-  if (timelineDescList.some(d => d.includes('cold chain packed') || d.includes('packed'))) maxCompletedIndex = Math.max(maxCompletedIndex, 4);
-  if (timelineDescList.some(d => d.includes('picked by courier') || d.includes('dispatched'))) maxCompletedIndex = Math.max(maxCompletedIndex, 6);
+  const milestoneDesc = (step) => {
+    if (step === 'Order Confirmed') return 'Your order has been confirmed and received by our pharmacy team.';
+    if (step === 'Order In Progress') return 'Your order is currently being processed and prepared for dispatch.';
+    if (step === 'Dispatched') {
+      return order?.courierName
+        ? `Dispatched via ${order.courierName}${order?.trackingId ? ` (AWB: ${order.trackingId})` : ''}.`
+        : 'Your order has been dispatched and is on the way.';
+    }
+    return 'Your order has been delivered successfully.';
+  };
 
   return steps.map((step, index) => {
-    const explicitEvent = timeline.find(t =>
-      (t.desc && t.desc.toLowerCase().includes(step.toLowerCase())) ||
-      (t.status && t.status.toLowerCase().includes(step.toLowerCase()))
+    const explicitEvent = (Array.isArray(timeline) ? timeline : []).find(
+      (t) => mapCustomerOrderStatus(t.status) === step
     );
 
-    let isCompleted = index <= maxCompletedIndex || !!explicitEvent;
-    if (order.status === 'Cancelled') isCompleted = false;
+    const isCompleted = mappedStatus === 'Cancelled' ? index === 0 : index <= maxCompletedIndex;
     let time = explicitEvent ? explicitEvent.time : null;
-    let desc = explicitEvent ? explicitEvent.desc : '';
-
     if (index === 0 && !time) time = order.createdAt;
-    if (desc === step) desc = '';
 
-    return { step, isCompleted, time, desc, isActive: index === maxCompletedIndex && order.status !== 'Cancelled' };
+    return {
+      step,
+      isCompleted,
+      time,
+      desc: isCompleted ? milestoneDesc(step) : '',
+      isActive: index === maxCompletedIndex && mappedStatus !== 'Cancelled',
+    };
   });
 };
 
@@ -273,8 +291,9 @@ export default function OrderTrackingScreen({ route, navigation }) {
     }
   };
 
-  const showCancelButton = ['Pending', 'Order Pending', 'Confirmed', 'Order Confirmed', 'Prescription Review', 'Stock Replenishment', 'Packaging Pending', 'Packed'].includes(order.status);
-  const showClaimButton = order.status === 'Cancelled' && order.refundStatus === 'Pending User Choice';
+  const displayStatus = mapCustomerOrderStatus(order?.status);
+  const showCancelButton = ['Order Confirmed', 'Order In Progress'].includes(displayStatus);
+  const showClaimButton = displayStatus === 'Cancelled' && order.refundStatus === 'Pending User Choice';
   const isCOD = order.paymentMethod === 'COD' || order.paymentMethod === 'Cash on Delivery';
   const hideTokensForCOD = !isClaimMode && isCOD && tokenRefundCount >= 2;
 
@@ -286,12 +305,10 @@ export default function OrderTrackingScreen({ route, navigation }) {
   const getStatusColor = (status) => {
     if (status === 'Cancelled') return { bg: C.dangerLight, text: C.danger };
     if (status === 'Delivered') return { bg: C.successLight, text: C.success };
-    if (status === 'Shipped' || status === 'Out For Delivery' || status === 'Dispatched' || status === 'Dispatch Pending') return { bg: C.blueLight, text: C.blue };
-    if (status === 'Payment Pending') return { bg: C.dangerLight, text: C.danger };
+    if (status === 'Dispatched') return { bg: C.blueLight, text: C.blue };
     return { bg: C.warningLight, text: C.warning };
   };
 
-  const displayStatus = (order?.paymentStatus === 'Paid' && ['Payment Pending', 'Pending', 'Order Pending'].includes(order?.status)) ? 'Order Confirmed' : (order?.status || 'Order Pending');
   const statusColors = getStatusColor(displayStatus);
   const totalFreeUnits = (order?.items || []).reduce((acc, prod) => {
     const b = calculatePapBenefit(prod.quantity, prod.medicine?.papOffer);

@@ -8,6 +8,7 @@ import { toast } from 'react-hot-toast';
 import { formatCurrency } from '@/lib/utils';
 import { useCart } from '../../../context/CartContext';
 import { calculatePapBenefit } from '@/lib/papHelper';
+import { CUSTOMER_ORDER_STEPS, mapOrderStatusForCustomer, sanitizeTimelineForCustomer } from '@/lib/orderWorkflow';
 
 interface OrderItem {
   id: number;
@@ -43,45 +44,28 @@ interface Order {
 }
 
 const getRichTimeline = (order: Order, timeline: any[]) => {
-  const steps = [
-    'Order Pending',
-    'Order Confirmed',
-    'Prescription Review',
-    'Packaging Pending',
-    'Packed',
-    'Dispatch Pending',
-    'Dispatched',
-    'Delivered'
-  ];
+  const steps = [...CUSTOMER_ORDER_STEPS];
+  const customerStatus = mapOrderStatusForCustomer(order.status);
+  const cleanTimeline = sanitizeTimelineForCustomer(timeline, order);
 
-  let maxCompletedIndex = 0;
-  if (order.status === 'Confirmed' || order.status === 'Order Confirmed') maxCompletedIndex = Math.max(maxCompletedIndex, 1);
-  if (order.status === 'Prescription Review' || order.status === 'Stock Replenishment') maxCompletedIndex = Math.max(maxCompletedIndex, 2);
-  if (order.status === 'Packaging Pending' || order.status === 'Packaging') maxCompletedIndex = Math.max(maxCompletedIndex, 3);
-  if (order.status === 'Packed') maxCompletedIndex = Math.max(maxCompletedIndex, 4);
-  if (order.status === 'Dispatch Pending' || order.status === 'Dispatch') maxCompletedIndex = Math.max(maxCompletedIndex, 5);
-  if (order.status === 'Shipped' || order.status === 'Out For Delivery' || order.status === 'Dispatched') maxCompletedIndex = Math.max(maxCompletedIndex, 6);
-  if (order.status === 'Delivered') maxCompletedIndex = 7;
-
-  const timelineDescList = timeline.map(t => (t.desc + ' ' + t.status).toLowerCase());
-  if (timelineDescList.some(d => d.includes('cold chain packed') || d.includes('packed'))) maxCompletedIndex = Math.max(maxCompletedIndex, 4);
-  if (timelineDescList.some(d => d.includes('picked by courier') || d.includes('dispatched'))) maxCompletedIndex = Math.max(maxCompletedIndex, 6);
+  const stepIndex = CUSTOMER_ORDER_STEPS.indexOf(customerStatus as any);
+  const maxCompletedIndex = customerStatus === 'Cancelled' ? 0 : Math.max(0, stepIndex);
 
   return steps.map((step, index) => {
-    const explicitEvent = timeline.find(t =>
-      (t.desc && t.desc.toLowerCase().includes(step.toLowerCase())) ||
-      (t.status && t.status.toLowerCase().includes(step.toLowerCase()))
-    );
-
-    let isCompleted = index <= maxCompletedIndex || !!explicitEvent;
-    if (order.status === 'Cancelled') isCompleted = false;
+    const explicitEvent = cleanTimeline.find(t => t.status === step);
+    const isCompleted = customerStatus === 'Cancelled' ? index === 0 : index <= maxCompletedIndex;
     let time = explicitEvent ? explicitEvent.time : null;
-    let desc = explicitEvent ? explicitEvent.desc : '';
+    const desc = explicitEvent ? explicitEvent.desc : '';
 
     if (index === 0 && !time) time = order.createdAt;
-    if (desc === step) desc = '';
 
-    return { step, isCompleted, time, desc, isActive: index === maxCompletedIndex && order.status !== 'Cancelled' };
+    return {
+      step,
+      isCompleted,
+      time,
+      desc,
+      isActive: index === maxCompletedIndex && customerStatus !== 'Cancelled',
+    };
   });
 };
 
@@ -275,6 +259,7 @@ export default function OrdersPage() {
         <div className="space-y-4">
           {orders.slice((orderPage - 1) * ordersPerPage, orderPage * ordersPerPage).map((order) => {
             const isExpanded = expandedOrderId === order.id;
+            const customerStatus = mapOrderStatusForCustomer(order.status);
             let timeline = [];
             try { timeline = JSON.parse(order.trackingTimeline || '[]'); } catch (e) { }
 
@@ -284,8 +269,8 @@ export default function OrdersPage() {
                   <div>
                     <div className="flex items-center gap-2.5 flex-wrap">
                       <span className="font-extrabold text-slate-900 text-sm">Order #OD-{order.id}</span>
-                      <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${order.status === 'Delivered' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : order.status === 'Cancelled' ? 'bg-rose-50 text-rose-600 border border-rose-100' : 'bg-amber-50 text-amber-600 border border-amber-100'}`}>
-                        {order.status}
+                      <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${customerStatus === 'Delivered' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : customerStatus === 'Cancelled' ? 'bg-rose-50 text-rose-600 border border-rose-100' : 'bg-amber-50 text-amber-600 border border-amber-100'}`}>
+                        {customerStatus}
                       </span>
                       {(() => {
                         const totalFree = (order.items || []).reduce((acc: number, item: any) => {
@@ -352,7 +337,7 @@ export default function OrdersPage() {
                           <span>Order Again</span>
                         </button>
                       )}
-                      {['Pending', 'Order Pending', 'Confirmed', 'Order Confirmed', 'Prescription Review', 'Stock Replenishment', 'Packaging Pending', 'Packed'].includes(order.status) && (
+                      {['Order Confirmed', 'Order In Progress'].includes(customerStatus) && (
                         <button onClick={() => openCancelModal(order, false)} className="px-3 py-2 bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 rounded-lg transition-all text-xs font-bold whitespace-nowrap">
                           Cancel Order
                         </button>

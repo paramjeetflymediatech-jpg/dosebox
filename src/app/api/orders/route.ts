@@ -5,6 +5,7 @@ import { Order, OrderItem, Medicine, Coupon, Address, User, Notification, Prescr
 import { sendPushToUser, sendPushToAdmins } from '../../../lib/push';
 import { sendWatiOrderAlertToAdmin, sendWatiOrderConfirmationToCustomer } from '../../../lib/wati';
 import { ensureOrderWorkflowColumns } from '../../../lib/orderWorkflowSchema';
+import { mapOrderStatusForCustomer, sanitizeTimelineForCustomer } from '../../../lib/orderWorkflow';
 import { getAllowedOrderStatusesToView, isStaffRole } from '../../../lib/rbac';
 import { Op } from 'sequelize';
 
@@ -399,9 +400,25 @@ export async function GET(req: NextRequest) {
         }
       }
 
+      const customerOrders = orders.map((ord) => {
+        const plain = ord.toJSON() as any;
+        plain.status = mapOrderStatusForCustomer(plain.status);
+        plain.trackingTimeline = JSON.stringify(
+          sanitizeTimelineForCustomer(plain.trackingTimeline, {
+            status: ord.status,
+            createdAt: plain.createdAt,
+            courierName: ord.courierName,
+            trackingId: ord.trackingId,
+          })
+        );
+        delete plain.remarks;
+        delete plain.stockReplenishmentRequired;
+        return plain;
+      });
+
       return NextResponse.json({
         success: true,
-        data: orders,
+        data: customerOrders,
         pagination: {
           totalItems: count,
           totalPages: Math.ceil(count / limit),

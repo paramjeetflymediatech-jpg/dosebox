@@ -1,8 +1,26 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateJWT } from '../../../../middleware/auth';
-import { User } from '../../../../models';
+import { User, Setting } from '../../../../models';
 import bcrypt from 'bcryptjs';
+
+async function getCustomerFieldVisibility(): Promise<{ showDlNo: boolean; showGstin: boolean }> {
+  try {
+    const rows = await Setting.findAll({
+      where: { key: ['show_customer_dl_no', 'show_customer_gstin'] },
+    });
+    const map: Record<string, string> = {};
+    for (const r of rows) {
+      map[(r as any).key] = String((r as any).value ?? '');
+    }
+    return {
+      showDlNo: map.show_customer_dl_no !== 'false',
+      showGstin: map.show_customer_gstin !== 'false',
+    };
+  } catch {
+    return { showDlNo: true, showGstin: true };
+  }
+}
 
 let columnsChecked = false;
 async function ensureColumns() {
@@ -30,15 +48,22 @@ export async function GET(req: NextRequest) {
     if (userAuth instanceof NextResponse) return userAuth;
 
     await ensureColumns();
-    const user = await User.findByPk(userAuth.id, {
-      attributes: ['id', 'name', 'email', 'phone', 'avatar', 'doseboxTokens', 'tokenRefundCount', 'age', 'gender', 'bloodGroup', 'height', 'weight', 'address', 'dlNo', 'gstin']
-    });
+    const [user, visibility] = await Promise.all([
+      User.findByPk(userAuth.id, {
+        attributes: ['id', 'name', 'email', 'phone', 'avatar', 'doseboxTokens', 'tokenRefundCount', 'age', 'gender', 'bloodGroup', 'height', 'weight', 'address', 'dlNo', 'gstin']
+      }),
+      getCustomerFieldVisibility(),
+    ]);
 
     if (!user) {
       return NextResponse.json({ success: false, message: 'User not found' }, { status: 404 });
     }
 
-    return NextResponse.json({ success: true, data: user }, { status: 200 });
+    const plain = user.toJSON() as any;
+    if (!visibility.showDlNo) delete plain.dlNo;
+    if (!visibility.showGstin) delete plain.gstin;
+
+    return NextResponse.json({ success: true, data: plain, visibility }, { status: 200 });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: 'Failed to fetch profile', error: error.message }, { status: 500 });
   }
@@ -53,7 +78,10 @@ export async function PUT(req: NextRequest) {
     const { name, phone, currentPassword, newPassword, age, gender, bloodGroup, height, weight, address, avatar, dlNo, gstin } = body;
 
     await ensureColumns();
-    const user = await User.findByPk(userAuth.id);
+    const [user, visibility] = await Promise.all([
+      User.findByPk(userAuth.id),
+      getCustomerFieldVisibility(),
+    ]);
     if (!user) {
       return NextResponse.json({ success: false, message: 'User not found' }, { status: 404 });
     }
@@ -168,8 +196,8 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    // 10. Drug License No. validation
-    if (dlNo !== undefined) {
+    // 10. Drug License No. validation (only when enabled by Super Admin)
+    if (visibility.showDlNo && dlNo !== undefined) {
       if (dlNo === '' || dlNo === null) {
         updates.dlNo = null;
       } else {
@@ -184,8 +212,8 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    // 11. GSTIN validation
-    if (gstin !== undefined) {
+    // 11. GSTIN validation (only when enabled by Super Admin)
+    if (visibility.showGstin && gstin !== undefined) {
       if (gstin === '' || gstin === null) {
         updates.gstin = null;
       } else {
@@ -230,6 +258,7 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ 
       success: true, 
       message: 'Profile updated successfully',
+      visibility,
       data: {
         id: user.id,
         name: user.name,
@@ -243,8 +272,8 @@ export async function PUT(req: NextRequest) {
         height: user.height,
         weight: user.weight,
         address: user.address,
-        dlNo: user.dlNo,
-        gstin: user.gstin,
+        ...(visibility.showDlNo ? { dlNo: user.dlNo } : {}),
+        ...(visibility.showGstin ? { gstin: user.gstin } : {}),
       }
     }, { status: 200 });
 
