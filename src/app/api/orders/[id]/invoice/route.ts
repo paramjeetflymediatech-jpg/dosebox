@@ -7,6 +7,8 @@ import { Order, OrderItem, Medicine, User, Setting, Address } from '../../../../
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import { calculatePapBenefit } from '../../../../../lib/papHelper';
+import { getAllowedOrderStatusesToView, hasPermission, isStaffRole } from '../../../../../lib/rbac';
+import { normalizeOrderStatus } from '../../../../../lib/orderWorkflow';
 
 function numberToWords(num: number): string {
   if (num === 0) return 'Zero';
@@ -61,9 +63,19 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
       return NextResponse.json({ success: false, message: 'Order not found' }, { status: 404 });
     }
 
-    // Only enforce owner/Admin check if not accessed via public share link
-    const isStaff = ['Admin', 'SuperAdmin', 'Pharmacist', 'Leadership', 'Medico', 'Doctor'].some(r => r.toLowerCase() === userAuth?.roleName?.trim().toLowerCase());
-    if (!isShared && Number(order.userId) !== Number(userAuth.id) && !isStaff) {
+    // Owner or authorized staff check (Super Admin, Main Admin, Dispatch Team, Packaging Team, etc.)
+    const isOwner = userAuth && Number(order.userId) === Number(userAuth.id);
+    let staffAuthorized = false;
+    if (!isShared && !isOwner && userAuth && isStaffRole(userAuth.roleName)) {
+      const allowedStatuses = getAllowedOrderStatusesToView(userAuth.roleName, userAuth.permissions);
+      const normStatus = normalizeOrderStatus(order.status);
+      staffAuthorized =
+        allowedStatuses === null ||
+        allowedStatuses.includes(normStatus) ||
+        hasPermission(userAuth.roleName, userAuth.permissions, 'operations.manage');
+    }
+
+    if (!isShared && !isOwner && !staffAuthorized) {
       return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 403 });
     }
 
@@ -128,9 +140,17 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
         doc.on('data', chunk => chunks.push(chunk));
         doc.on('end', () => {
           const pdfBuffer = Buffer.concat(chunks);
+          const isInline =
+            req.nextUrl.searchParams.get('inline') === '1' ||
+            req.nextUrl.searchParams.get('mode') === 'print' ||
+            isShared;
+          const dispositionType = isInline ? 'inline' : 'attachment';
           const response = new NextResponse(pdfBuffer);
           response.headers.set('Content-Type', 'application/pdf');
-          response.headers.set('Content-Disposition', `attachment; filename=Invoice_OD-${order.id}.pdf`);
+          response.headers.set(
+            'Content-Disposition',
+            `${dispositionType}; filename=Invoice_OD-${order.id}.pdf`
+          );
           resolve(response);
         });
 

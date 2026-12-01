@@ -21,12 +21,19 @@ import {
   MessageSquarePlus,
   CheckCircle2,
   MinusCircle,
+  Printer,
+  Download,
 } from 'lucide-react';
 import api from '../../../../lib/api';
 import { formatCurrency } from '@/lib/utils';
 import Pagination from '../../../../components/admin/Pagination';
 import ExportButtons from '@/components/admin/ExportButtons';
 import { ExportFormat, exportRows, mapOrdersToExportRows } from '@/lib/exportUtils';
+import {
+  isInvoiceReadyForPrint,
+  downloadOrderInvoicePdf,
+  printOrderInvoicePdf,
+} from '@/lib/invoiceActions';
 import { calculatePapBenefit } from '@/lib/papHelper';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -589,6 +596,11 @@ export default function AdminOrdersPage() {
                               <span>{advancingOrderId === order.id ? 'Updating...' : `Next: ${nextStep}`}</span>
                             </button>
                           )}
+                          {isInvoiceReadyForPrint(normStatus) && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 ml-1">
+                              <Printer className="w-3 h-3" /> Invoice Ready
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="p-4">
@@ -611,6 +623,27 @@ export default function AdminOrdersPage() {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center justify-center gap-2">
+                          {(isInvoiceReadyForPrint(normStatus) || hasPermission('orders.view_all')) && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => printOrderInvoicePdf(order.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors text-xs font-bold shadow-xs"
+                                title={`Print Invoice for #OD-${order.id}`}
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                                <span className="hidden xl:inline">Print</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => downloadOrderInvoicePdf(order.id)}
+                                className="p-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors"
+                                title={`Download Invoice PDF (#OD-${order.id})`}
+                              >
+                                <Download className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
                           <button onClick={() => openViewModal(order)} className="p-2 bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200 transition-colors" title="View Workflow Activities & Remarks">
                             <Eye className="w-4 h-4" />
                           </button>
@@ -649,9 +682,29 @@ export default function AdminOrdersPage() {
                   #OD-{viewOrder.id} • Current Status: <strong className="text-brand-700">{normalizeOrderStatus(viewOrder.status)}</strong>
                 </p>
               </div>
-              <button onClick={() => setViewOrder(null)} className="text-slate-400 hover:text-slate-600 transition-colors p-1 bg-white rounded-full shadow-sm">
-                <XCircle className="w-8 h-8" />
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                {(isInvoiceReadyForPrint(viewOrder.status) || hasPermission('orders.view_all')) && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => printOrderInvoicePdf(viewOrder.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors"
+                    >
+                      <Printer className="w-4 h-4" /> Print Invoice
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadOrderInvoicePdf(viewOrder.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-emerald-200 hover:bg-emerald-50 text-emerald-700 text-xs font-bold shadow-xs transition-colors"
+                    >
+                      <Download className="w-4 h-4" /> Download PDF
+                    </button>
+                  </>
+                )}
+                <button onClick={() => setViewOrder(null)} className="text-slate-400 hover:text-slate-600 transition-colors p-1 bg-white rounded-full shadow-sm">
+                  <XCircle className="w-8 h-8" />
+                </button>
+              </div>
             </div>
 
             <div className="p-6 overflow-y-auto space-y-8 flex-1">

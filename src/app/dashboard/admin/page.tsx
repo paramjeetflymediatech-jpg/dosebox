@@ -3,13 +3,19 @@
 import { formatCurrency } from '@/lib/utils';
 import React, { useState, useEffect } from 'react';
 import { 
-  DollarSign, ShoppingBag, Users, AlertTriangle, Download, Activity, FileText, Pill, Wand2
+  DollarSign, ShoppingBag, Users, AlertTriangle, Download, Activity, FileText, Pill, Wand2, Printer
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import api from '../../../lib/api';
 import Link from 'next/link';
 import ExportButtons from '@/components/admin/ExportButtons';
 import { ExportFormat, downloadServerReport } from '@/lib/exportUtils';
+import {
+  isInvoiceReadyForPrint,
+  downloadOrderInvoicePdf,
+  printOrderInvoicePdf,
+} from '@/lib/invoiceActions';
+import { normalizeOrderStatus } from '@/lib/orderWorkflow';
 import toast from 'react-hot-toast';
 
 // Dynamically render charts to prevent SSR hydration errors
@@ -170,6 +176,86 @@ function DepartmentTeamDashboard({
           </div>
         ))}
       </div>
+
+      {(() => {
+        const printableOrders = orders.filter((o) => isInvoiceReadyForPrint(o.status));
+        if (printableOrders.length === 0) return null;
+        return (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/50">
+              <div>
+                <h2 className="font-extrabold text-slate-900 flex items-center gap-2">
+                  <Printer className="w-5 h-5 text-emerald-600" />
+                  Packed &amp; Ready-for-Dispatch Invoices ({printableOrders.length})
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Print or download the order-linked invoice directly to attach to each packed parcel.
+                </p>
+              </div>
+              <Link
+                href="/dashboard/admin/orders"
+                className="text-xs font-bold text-brand-600 hover:text-brand-700"
+              >
+                Manage All in Orders Queue →
+              </Link>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[750px]">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-100 text-xs uppercase tracking-wider text-slate-500 font-bold">
+                    <th className="p-4">Order ID</th>
+                    <th className="p-4">Customer &amp; Destination</th>
+                    <th className="p-4">Status</th>
+                    <th className="p-4">Amount</th>
+                    <th className="p-4 text-right">Invoice Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {printableOrders.slice(0, 25).map((ord) => (
+                    <tr key={ord.id} className="hover:bg-slate-50/60">
+                      <td className="p-4 font-extrabold text-slate-900">#OD-{ord.id}</td>
+                      <td className="p-4">
+                        <p className="font-bold text-slate-800">{ord.user?.name || 'Guest'}</p>
+                        <p className="text-xs text-slate-500">
+                          {ord.shippingAddress
+                            ? `${ord.shippingAddress.city || ''}${ord.shippingAddress.zipCode ? ` - ${ord.shippingAddress.zipCode}` : ''}`
+                            : ord.user?.phone || ''}
+                        </p>
+                      </td>
+                      <td className="p-4">
+                        <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          {normalizeOrderStatus(ord.status)}
+                        </span>
+                      </td>
+                      <td className="p-4 font-bold text-slate-900">
+                        ₹{formatCurrency(Number(ord.finalAmount || 0))}
+                      </td>
+                      <td className="p-4 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => printOrderInvoicePdf(ord.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs"
+                          >
+                            <Printer className="w-3.5 h-3.5" /> Print Invoice
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => downloadOrderInvoicePdf(ord.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-xs"
+                          >
+                            <Download className="w-3.5 h-3.5 text-brand-600" /> Download PDF
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
