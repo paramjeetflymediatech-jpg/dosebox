@@ -202,7 +202,9 @@ export default function AdminPrescriptionsScreen({ navigation }) {
         searchQuery={searchQuery}
         onSearchChange={(text) => { setSearchQuery(text); setCurrentPage(1); }}
         filterOptions={[
-          { id: 'All', label: 'All Statuses' },
+          { id: 'All', label: 'All Prescriptions' },
+          { id: 'Review Pending', label: '⏳ Review Pending' },
+          { id: 'Review Completed', label: '✅ Review Completed' },
           { id: 'Pending', label: 'Pending' },
           { id: 'Approved', label: 'Approved' },
           { id: 'Rejected', label: 'Rejected' },

@@ -13,8 +13,10 @@ export interface ShipmentPayload {
   weightInKg: number;
   paymentMethod: 'Prepaid' | 'COD';
   codAmount?: number;
+  subTotal?: number;
+  customerEmail?: string;
   deliveryAddress: AddressPayload;
-  items: Array<{ name: string; quantity: number; price: number }>;
+  items: Array<{ name: string; sku?: string; quantity: number; price: number }>;
 }
 
 export interface TrackingCheckpoint {
@@ -36,6 +38,7 @@ export interface CreateShipmentResponse {
   success: boolean;
   trackingId?: string;
   shipmentId?: string;
+  courierName?: string;
   labelUrl?: string;
   message?: string;
 }

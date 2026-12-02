@@ -1,16 +1,15 @@
 import { LogisticsProvider } from './types';
-import { EkartProvider } from './ekart';
+import { ShiprocketProvider } from './shiprocket';
 
 export * from './types';
+export { ShiprocketProvider } from './shiprocket';
 
 export function getLogisticsProvider(): LogisticsProvider {
-  const providerName = process.env.LOGISTICS_PROVIDER || 'ekart';
-  
+  const providerName = process.env.LOGISTICS_PROVIDER || 'shiprocket';
+
   switch (providerName.toLowerCase()) {
-    case 'ekart':
+    case 'shiprocket':
     default:
-      return new EkartProvider();
-    // Add more providers here in the future:
-    // case 'delhivery': return new DelhiveryProvider();
+      return new ShiprocketProvider();
   }
 }

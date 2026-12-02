@@ -72,6 +72,7 @@ export default function MedicoOrdersScreen({ navigation }) {
       status: curStatus,
       currentOrder: item || null,
       paymentStatus: item ? (item.paymentStatus !== undefined ? String(item.paymentStatus) : '') : '',
+      courierName: item ? (item.courierName !== undefined ? String(item.courierName) : '') : '',
       trackingId: item ? (item.trackingId !== undefined ? String(item.trackingId) : '') : '',
       remarks: item ? (item.remarks !== undefined ? String(item.remarks) : '') : '',
     });
@@ -93,6 +94,7 @@ export default function MedicoOrdersScreen({ navigation }) {
         await api.put('/orders/' + currentId, {
           status: formData.status,
           paymentStatus: formData.paymentStatus,
+          courierName: formData.courierName,
           trackingId: formData.trackingId,
           remarks: formData.remarks,
           department: STEP_METADATA[targetNorm]?.department || 'Pharmacy / Rx Review',
@@ -297,12 +299,24 @@ export default function MedicoOrdersScreen({ navigation }) {
                 </View>
               </View>
               <View style={styles.fieldBox}>
-                <Text style={styles.fieldLabel}>Tracking ID</Text>
+                <Text style={styles.fieldLabel}>Courier Name</Text>
+                <TextInput
+                  style={[styles.input, null]}
+                  value={String(formData.courierName || '')}
+                  onChangeText={txt => setFormData({...formData, courierName: txt})}
+                  placeholder="e.g. Shiprocket / Delhivery"
+                  placeholderTextColor="#94A3B8"
+                  multiline={false}
+                  numberOfLines={1}
+                />
+              </View>
+              <View style={styles.fieldBox}>
+                <Text style={styles.fieldLabel}>Tracking / AWB ID</Text>
                 <TextInput
                   style={[styles.input, null]}
                   value={String(formData.trackingId || '')}
                   onChangeText={txt => setFormData({...formData, trackingId: txt})}
-                  placeholder="Enter tracking ID"
+                  placeholder="Enter Shiprocket AWB / tracking ID"
                   placeholderTextColor="#94A3B8"
                   multiline={false}
                   numberOfLines={1}

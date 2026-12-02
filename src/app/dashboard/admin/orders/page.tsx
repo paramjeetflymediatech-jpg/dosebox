@@ -1531,7 +1531,7 @@ export default function AdminOrdersPage() {
                         type="text"
                         value={courierName}
                         onChange={(e) => setCourierName(e.target.value)}
-                        placeholder="e.g. Ekart / BlueDart"
+                        placeholder="e.g. Shiprocket / Delhivery"
                         className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:border-brand-500"
                       />
                     </div>

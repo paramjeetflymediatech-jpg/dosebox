@@ -292,6 +292,11 @@ export default function AdminOrdersScreen({ navigation }) {
           <Text style={[styles.cardSubtitle, { marginTop: 4, color: '#334155' }]}>
             <Text style={{fontWeight: '700', color: '#0F172A'}}>Payment:</Text> {item.paymentMethod || 'N/A'} ({item.paymentStatus || 'Unpaid'})
           </Text>
+          {(item.courierName || item.trackingId) ? (
+            <Text style={[styles.cardSubtitle, { marginTop: 4, color: '#1D4ED8', fontWeight: '600' }]}>
+              <Text style={{fontWeight: '700', color: '#0F172A'}}>Courier / AWB:</Text> {item.courierName || 'Shiprocket'}{item.trackingId ? ` (${item.trackingId})` : ''}
+            </Text>
+          ) : null}
           <Text style={[styles.cardSubtitle, { marginTop: 6, color: '#0284C7', fontWeight: '700', fontSize: 16 }]}>
             {"Total: ₹" + (item.finalAmount || item.totalAmount || 0)}
           </Text>
@@ -649,12 +654,24 @@ export default function AdminOrdersScreen({ navigation }) {
                 )}
               </View>
               <View style={styles.fieldBox}>
-                <Text style={styles.fieldLabel}>Tracking Number</Text>
+                <Text style={styles.fieldLabel}>Courier Name</Text>
+                <TextInput
+                  style={[styles.input, null]}
+                  value={String(formData.courierName || '')}
+                  onChangeText={txt => setFormData({...formData, courierName: txt})}
+                  placeholder="e.g. Shiprocket / Delhivery"
+                  placeholderTextColor="#94A3B8"
+                  multiline={false}
+                  numberOfLines={1}
+                />
+              </View>
+              <View style={styles.fieldBox}>
+                <Text style={styles.fieldLabel}>Tracking / AWB Number</Text>
                 <TextInput
                   style={[styles.input, null]}
                   value={String(formData.trackingId || '')}
                   onChangeText={txt => setFormData({...formData, trackingId: txt})}
-                  placeholder="Enter tracking number"
+                  placeholder="Enter Shiprocket AWB / tracking number"
                   placeholderTextColor="#94A3B8"
                   multiline={false}
                   numberOfLines={1}

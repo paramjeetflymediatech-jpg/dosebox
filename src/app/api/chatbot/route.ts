@@ -313,7 +313,7 @@ async function answerOrder(
         break;
       }
       let tracking: any = null;
-      if (process.env.EKART_MOCK_MODE !== 'true') {
+      if (process.env.SHIPROCKET_MOCK_MODE !== 'true' && process.env.LOGISTICS_MOCK_MODE !== 'true') {
         try {
           tracking = await getLogisticsProvider().trackShipment(order.trackingId);
         } catch (error) {

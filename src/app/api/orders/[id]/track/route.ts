@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateJWT } from '../../../../../middleware/auth';
 import { Order } from '../../../../../models';
 import { getLogisticsProvider } from '../../../../../lib/logistics';
+import { isStaffRole } from '../../../../../lib/rbac';
 
 export async function GET(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   try {
@@ -16,8 +17,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
     }
 
     // Verify ownership or staff access
-    const isStaff = ['Admin', 'SuperAdmin', 'Pharmacist', 'Leadership', 'Medico', 'Doctor'].some(r => r.toLowerCase() === userAuth.roleName?.trim().toLowerCase());
-    if (Number(order.userId) !== Number(userAuth.id) && !isStaff) {
+    if (Number(order.userId) !== Number(userAuth.id) && !isStaffRole(userAuth.roleName)) {
       return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 403 });
     }
 

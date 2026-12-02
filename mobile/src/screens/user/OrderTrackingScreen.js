@@ -154,15 +154,20 @@ export default function OrderTrackingScreen({ route, navigation }) {
       clearInterval(interval);
       subscription.remove();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order?.id, order?.status, order?.paymentStatus]);
 
   const fetchOrderData = async () => {
     if (!order?.id) return;
+    let latestOrder = order;
     await Promise.all([
       api.get('/orders').then(res => {
         if (res.data?.success) {
           const updated = res.data.data.find(o => o.id === order.id);
-          if (updated) setOrder(updated);
+          if (updated) {
+            latestOrder = updated;
+            setOrder(updated);
+          }
         }
       }).catch(() => { }),
       api.get('/account/profile').then(res => {
@@ -170,7 +175,7 @@ export default function OrderTrackingScreen({ route, navigation }) {
       }).catch(() => { })
     ]);
 
-    if (order.trackingId && order.status !== 'Cancelled') {
+    if (latestOrder?.trackingId && latestOrder.status !== 'Cancelled') {
       setLoadingTracking(true);
       await api.get(`/orders/${order.id}/track`).then(res => {
         if (res.data?.success && res.data.data) setLiveTracking(res.data.data);
@@ -474,11 +479,32 @@ export default function OrderTrackingScreen({ route, navigation }) {
             </View>
           )}
 
+          {order.trackingId || order.courierName ? (
+            <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: radius.md, padding: spacing.sm, marginBottom: rv(12) }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="airplane-outline" size={16} color={C.blue} />
+                <Text style={{ fontSize: rm(13), fontWeight: '800', color: '#1E3A8A' }}>
+                  Courier: {liveTracking?.courier || order.courierName || 'Shiprocket'}
+                </Text>
+              </View>
+              {order.trackingId ? (
+                <Text style={{ fontSize: rm(12), fontWeight: '700', color: '#1D4ED8', marginTop: 4 }}>
+                  AWB / Tracking ID: {order.trackingId}
+                </Text>
+              ) : null}
+              {liveTracking?.estimatedDeliveryDate ? (
+                <Text style={{ fontSize: rm(11), color: '#475569', marginTop: 2 }}>
+                  Est. Delivery: {new Date(liveTracking.estimatedDeliveryDate).toLocaleDateString()}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+
           {liveTracking && liveTracking.checkpoints && liveTracking.checkpoints.length > 0 && (
             <View style={styles.liveTrackingBox}>
               <View style={styles.liveTrackingHeader}>
                 <Ionicons name="location" size={16} color={C.blue} />
-                <Text style={styles.liveTrackingTitle}>Live Tracking ({liveTracking.courier})</Text>
+                <Text style={styles.liveTrackingTitle}>Live Tracking ({liveTracking.courier || 'Shiprocket'})</Text>
               </View>
               <Text style={styles.liveTrackingAWB}>AWB: {liveTracking.trackingId}</Text>
 
@@ -504,7 +530,7 @@ export default function OrderTrackingScreen({ route, navigation }) {
             </View>
           )}
 
-          {!liveTracking && (
+          {(!liveTracking || !liveTracking.checkpoints || liveTracking.checkpoints.length === 0) && (
             <View style={{ marginTop: rv(12) }}>
               {order.status === 'Cancelled' ? (
                 <View>

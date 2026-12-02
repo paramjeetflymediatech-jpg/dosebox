@@ -207,6 +207,7 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
 
             const items = (order as any).items?.map((i: any) => ({
               name: i.medicine?.name || 'Medical Supplies',
+              sku: i.medicineId ? `MED-${i.medicineId}` : undefined,
               quantity: i.quantity,
               price: i.price
             })) || [];
@@ -216,6 +217,8 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
               weightInKg: 0.5,
               paymentMethod: order.paymentMethod === 'COD' ? 'COD' : 'Prepaid',
               codAmount: order.paymentMethod === 'COD' ? Number(order.finalAmount) : 0,
+              subTotal: Number(order.finalAmount),
+              customerEmail: user.email,
               deliveryAddress: {
                 name: user.name,
                 phone: user.phone || '',
@@ -228,19 +231,23 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
               items
             });
 
-            if (shipmentRes.success && shipmentRes.trackingId) {
-              order.trackingId = shipmentRes.trackingId;
-              order.shipmentId = shipmentRes.shipmentId;
-              order.courierName = process.env.LOGISTICS_PROVIDER || 'Ekart Logistics';
+            if (shipmentRes.success) {
+              if (shipmentRes.shipmentId) {
+                order.shipmentId = shipmentRes.shipmentId;
+              }
+              if (shipmentRes.trackingId) {
+                order.trackingId = shipmentRes.trackingId;
+                order.courierName = shipmentRes.courierName || 'Shiprocket';
 
-              const timeline = parseTrackingTimeline(order.trackingTimeline);
-              timeline.push({
-                status: 'Shipping Initiated',
-                time: new Date().toISOString(),
-                desc: `Courier: ${order.courierName} | AWB: ${order.trackingId}`,
-                department: 'Dispatch / Logistics',
-              });
-              order.trackingTimeline = JSON.stringify(timeline);
+                const timeline = parseTrackingTimeline(order.trackingTimeline);
+                timeline.push({
+                  status: 'Shipping Initiated',
+                  time: new Date().toISOString(),
+                  desc: `Courier: ${order.courierName} | AWB: ${order.trackingId}`,
+                  department: 'Dispatch / Logistics',
+                });
+                order.trackingTimeline = JSON.stringify(timeline);
+              }
             }
           } catch (logisticsErr) {
             console.error('Failed to create logistics shipment:', logisticsErr);

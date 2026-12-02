@@ -28,7 +28,6 @@ function authorizeLogisticsPartner(req: NextRequest): Promise<{ ok: true; actor:
     const configuredSecrets = [
       process.env.LOGISTICS_WEBHOOK_SECRET,
       process.env.SHIPROCKET_WEBHOOK_TOKEN,
-      process.env.EKART_API_KEY,
     ].filter((v): v is string => Boolean(v && v.trim() && v.trim() !== 'test_api_key'));
 
     if (configuredSecrets.length > 0 && (configuredSecrets.includes(apiKeyHeader.trim()) || configuredSecrets.includes(bearer))) {
@@ -69,13 +68,14 @@ function authorizeLogisticsPartner(req: NextRequest): Promise<{ ok: true; actor:
 }
 
 /**
- * GET: Healthcheck & integration contract for delivery partner webhooks (Shiprocket / Ekart / Courier).
+ * GET: Healthcheck & integration contract for Shiprocket / delivery partner webhooks.
  */
 export async function GET() {
   return NextResponse.json({
     success: true,
-    service: 'DoseBox Delivery Partner Webhook & COD Settlement API',
-    authHeaders: ['x-logistics-api-key: <LOGISTICS_WEBHOOK_SECRET>', 'Authorization: Bearer <token>'],
+    provider: 'Shiprocket',
+    service: 'DoseBox Shiprocket & Delivery Partner Webhook / COD Settlement API',
+    authHeaders: ['x-logistics-api-key: <SHIPROCKET_WEBHOOK_TOKEN or LOGISTICS_WEBHOOK_SECRET>', 'x-api-key: <SHIPROCKET_WEBHOOK_TOKEN>', 'Authorization: Bearer <token>'],
     supportedEvents: ['In Transit', 'Out for Delivery', 'Delivered', 'RTO', 'Exception'],
     codAuditRule: 'For COD orders, event="Delivered" strictly requires codCollected=true (or paymentCollected=true / paymentStatus="Paid"). Unpaid COD deliveries are blocked with HTTP 400 AUDIT_PAYMENT_REQUIRED.',
     prepaidRule: 'Online/UPI/NEFT/Card orders are marked Paid automatically via payment gateway verification and confirmed Paid before delivery.',

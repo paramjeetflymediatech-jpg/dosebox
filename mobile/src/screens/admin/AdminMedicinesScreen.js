@@ -28,7 +28,7 @@ export default function AdminMedicinesScreen({ navigation, route }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState(route?.params?.initialFilter || 'All');
   const [sortOrder, setSortOrder] = useState('date_desc');
-  const [handledRestockId, setHandledRestockId] = useState(null);
+  const handledRestockIdRef = useRef(null);
 
   let filteredData = data.filter(item => {
     if (!item || typeof item !== 'object') return false;
@@ -118,10 +118,10 @@ export default function AdminMedicinesScreen({ navigation, route }) {
       setCurrentPage(1);
     }
     const targetId = route?.params?.restockMedicineId;
-    if (targetId && data.length > 0 && Number(handledRestockId) !== Number(targetId)) {
+    if (targetId && data.length > 0 && Number(handledRestockIdRef.current) !== Number(targetId)) {
       const target = data.find((m) => Number(m.id) === Number(targetId));
       if (target) {
-        setHandledRestockId(targetId);
+        handledRestockIdRef.current = targetId;
         handleOpenModal(target);
       }
     }
