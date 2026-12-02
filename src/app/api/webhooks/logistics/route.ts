@@ -20,22 +20,27 @@ function authorizeLogisticsPartner(req: NextRequest): Promise<{ ok: true; actor:
       req.headers.get('x-logistics-api-key') ||
       req.headers.get('x-api-key') ||
       req.headers.get('x-webhook-secret') ||
+      req.headers.get('token') ||
       '';
 
-    const authHeader = req.headers.get('authorization') || '';
-    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const authHeader = (req.headers.get('authorization') || '').trim();
+    const bearer = authHeader.toLowerCase().startsWith('bearer ')
+      ? authHeader.slice(7).trim()
+      : authHeader;
 
     const configuredSecrets = [
       process.env.LOGISTICS_WEBHOOK_SECRET,
       process.env.SHIPROCKET_WEBHOOK_TOKEN,
     ].filter((v): v is string => Boolean(v && v.trim() && v.trim() !== 'test_api_key'));
 
-    if (configuredSecrets.length > 0 && (configuredSecrets.includes(apiKeyHeader.trim()) || configuredSecrets.includes(bearer))) {
+    const candidateTokens = [apiKeyHeader.trim(), authHeader, bearer].filter(Boolean);
+
+    if (configuredSecrets.length > 0 && candidateTokens.some((tok) => configuredSecrets.includes(tok))) {
       return { ok: true, actor: 'Delivery Partner Webhook' };
     }
 
     // Also allow authenticated Dispatch / Admin staff JWT calls
-    if (bearer) {
+    if (authHeader.toLowerCase().startsWith('bearer ') && bearer) {
       const userAuth = await authenticateJWT(req);
       if (!(userAuth instanceof NextResponse)) {
         if (
@@ -59,7 +64,7 @@ function authorizeLogisticsPartner(req: NextRequest): Promise<{ ok: true; actor:
       response: NextResponse.json(
         {
           success: false,
-          message: 'Unauthorized logistics webhook request. Provide valid x-logistics-api-key or Dispatch Bearer token.',
+          message: 'Unauthorized logistics webhook request. Provide valid x-api-key / Authorization token or Dispatch Bearer token.',
         },
         { status: 401 }
       ),
@@ -93,12 +98,33 @@ export async function POST(req: NextRequest) {
     if (!auth.ok) return auth.response;
 
     const body = await req.json().catch(() => ({}));
+
+    // Handle Shiprocket "Test Webhook" pings cleanly with HTTP 200
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      Object.keys(body).length === 0 ||
+      body.test === true ||
+      String(body.event ?? body.current_status ?? '').trim().toLowerCase() === 'test'
+    ) {
+      return NextResponse.json(
+        {
+          success: true,
+          test: true,
+          message: 'Shiprocket webhook endpoint verified successfully.',
+        },
+        { status: 200 }
+      );
+    }
+
     const rawOrderId = body.orderId ?? body.order_id;
     const rawTrackingId = body.trackingId ?? body.tracking_id ?? body.awb ?? body.awb_code;
     const eventStatus = String(body.status ?? body.event ?? body.current_status ?? '').trim();
     const codCollected =
       body.codCollected === true ||
+      body.cod_collected === true ||
       body.paymentCollected === true ||
+      body.payment_collected === true ||
       String(body.paymentStatus || '').trim().toLowerCase() === 'paid';
     const courierName = body.courierName ?? body.courier_name ?? body.courier;
     const transactionRef = body.transactionRef ?? body.paymentRef ?? body.utr;
@@ -132,7 +158,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (!order) {
-      return NextResponse.json({ success: false, message: 'Matching order not found.' }, { status: 404 });
+      // Return HTTP 200 so Shiprocket sample/test webhook payloads do not fail verification
+      return NextResponse.json(
+        { success: true, ignored: true, message: 'Webhook received; no matching DoseBox order found.' },
+        { status: 200 }
+      );
     }
 
     const currentNorm = normalizeOrderStatus(order.status);
