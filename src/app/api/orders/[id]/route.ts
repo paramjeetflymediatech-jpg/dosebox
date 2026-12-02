@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateJWT, authorizePermission } from '../../../../middleware/auth';
-import { Order, Notification, User, Address, OrderItem, Medicine } from '../../../../models';
+import { Order, Notification, User, Address, OrderItem, Medicine, Prescription } from '../../../../models';
 import { sendOrderStatusEmail } from '../../../../lib/email';
 import { getLogisticsProvider } from '../../../../lib/logistics';
 import { sendPushToUser } from '../../../../lib/push';
@@ -9,6 +9,8 @@ import { sendWatiOrderStatusUpdate } from '../../../../lib/wati';
 import {
   normalizeOrderStatus,
   validateStatusTransition,
+  validateDeliveryPaymentAuditControl,
+  isOrderPrescriptionAlreadyVerified,
   parseTrackingTimeline,
   mapOrderStatusForCustomer,
   STEP_METADATA,
@@ -45,7 +47,8 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
 
     const order = await Order.findByPk(params.id, {
       include: [
-        { model: OrderItem, as: 'items', include: [{ model: Medicine, as: 'medicine' }] }
+        { model: OrderItem, as: 'items', include: [{ model: Medicine, as: 'medicine' }] },
+        { model: Prescription, as: 'prescription' },
       ]
     });
     if (!order) {
@@ -63,6 +66,15 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     let statusChanged = false;
     const previousNormalizedStatus = normalizeOrderStatus(order.status);
     let targetStatus = previousNormalizedStatus;
+
+    // Audit control point: cannot mark Delivered (especially COD) unless Paid
+    const auditControl = validateDeliveryPaymentAuditControl(order, status, paymentStatus);
+    if (!auditControl.allowed) {
+      return NextResponse.json(
+        { success: false, message: auditControl.message, code: 'AUDIT_PAYMENT_REQUIRED' },
+        { status: 400 }
+      );
+    }
 
     // Enforce strict step-by-step workflow transitions
     if (status) {
@@ -102,7 +114,14 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
     }
 
     if (paymentStatus && paymentStatus !== order.paymentStatus) {
-      const payAuth = authorizePermission(userAuth, 'orders.step.confirm', 'orders.view_all');
+      const isCodDeliveryMarkPaid =
+        String(order.paymentMethod || '').toUpperCase() === 'COD' &&
+        paymentStatus === 'Paid' &&
+        (targetStatus === 'Delivered' || previousNormalizedStatus === 'Dispatched');
+
+      const payAuth = isCodDeliveryMarkPaid
+        ? authorizePermission(userAuth, 'orders.step.confirm', 'orders.view_all', 'orders.step.dispatch')
+        : authorizePermission(userAuth, 'orders.step.confirm', 'orders.view_all');
       if (payAuth) return payAuth;
       order.paymentStatus = paymentStatus;
       updated = true;
@@ -137,6 +156,22 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
         cleanRemark ||
         stepMeta?.description ||
         (targetStatus === 'Cancelled' ? cancelReason || 'Order cancelled by admin.' : `Status updated to ${targetStatus}`);
+
+      if (
+        previousNormalizedStatus === 'Order Confirmed' &&
+        (targetStatus === 'Stock Replenishment' || targetStatus === 'Packaging Pending') &&
+        isOrderPrescriptionAlreadyVerified(order)
+      ) {
+        timeline.push({
+          status: 'Prescription Review',
+          time: new Date().toISOString(),
+          desc: (order as any).prescriptionId
+            ? `Prescription #${(order as any).prescriptionId} was already approved — Rx Review step completed automatically.`
+            : 'OTC Order (No Prescription Required) — Rx Review skipped automatically.',
+          department: 'Pharmacy / Rx Review',
+          updatedBy: 'System Automation',
+        });
+      }
 
       timeline.push({
         status: targetStatus,

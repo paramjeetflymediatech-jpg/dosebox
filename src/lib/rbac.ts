@@ -123,6 +123,7 @@ export type CanonicalRoleName =
   | 'Super Administrator'
   | 'Main Administrator'
   | 'Prescription Review Team'
+  | 'Stockist'
   | 'Packaging Team'
   | 'Dispatch Team'
   | 'Customer';
@@ -171,11 +172,21 @@ export const CANONICAL_STAFF_ROLES: Array<{
     portalSlug: 'prescription-review',
   },
   {
-    name: 'Packaging Team',
-    description: 'Manages stock replenishment readiness and packs orders from Packaging Pending to Packed.',
+    name: 'Stockist',
+    description: 'Manages medicine inventory, stock replenishment orders, supplier restock exports, and moving replenished orders to Packaging Pending.',
     defaultPermissions: [
       'dashboard.view',
       'orders.step.stock',
+      'orders.remarks',
+      'catalog.manage',
+    ],
+    portalSlug: 'stockist',
+  },
+  {
+    name: 'Packaging Team',
+    description: 'Packs verified and stocked orders from Packaging Pending to Packed and hands over to Dispatch.',
+    defaultPermissions: [
+      'dashboard.view',
       'orders.step.pack',
       'orders.remarks',
     ],
@@ -236,9 +247,19 @@ export const DEPARTMENT_PORTALS: DepartmentPortalConfig[] = [
     defaultRedirect: '/dashboard/admin/orders',
   },
   {
+    slug: 'stockist',
+    title: 'Stockist & Inventory Team',
+    subtitle: 'Stock outage replenishment, supplier procurement sheets & inventory restocking',
+    roleName: 'Stockist',
+    acceptedRoles: ['Stockist', 'Stock Team', 'Inventory', 'Inventory Team', 'Super Administrator', 'SuperAdmin'],
+    accentColor: 'from-rose-600 to-amber-700',
+    badgeText: 'Inventory & Stockist',
+    defaultRedirect: '/dashboard/admin/orders',
+  },
+  {
     slug: 'packaging',
     title: 'Packaging Team',
-    subtitle: 'Stock replenishment checks, cold-chain & parcel packing',
+    subtitle: 'Cold-chain & parcel packing after stock verification',
     roleName: 'Packaging Team',
     acceptedRoles: ['Packaging Team', 'Super Administrator', 'SuperAdmin'],
     accentColor: 'from-amber-600 to-orange-700',
@@ -267,7 +288,12 @@ export function getPortalBySlug(slug?: string | null): DepartmentPortalConfig | 
  */
 export function getDefaultRouteForRole(roleName?: string | null): string {
   const norm = normalizeRoleName(roleName);
-  if (norm === 'Prescription Review Team' || norm === 'Packaging Team' || norm === 'Dispatch Team') {
+  if (
+    norm === 'Prescription Review Team' ||
+    norm === 'Stockist' ||
+    norm === 'Packaging Team' ||
+    norm === 'Dispatch Team'
+  ) {
     return '/dashboard/admin/orders';
   }
   return '/dashboard/admin';
@@ -292,6 +318,15 @@ export function normalizeRoleName(roleName?: string | null): CanonicalRoleName {
     lower === 'doctor'
   ) {
     return 'Prescription Review Team';
+  }
+  if (
+    lower === 'stockist' ||
+    lower === 'stock team' ||
+    lower === 'stock' ||
+    lower === 'inventory' ||
+    lower === 'inventory team'
+  ) {
+    return 'Stockist';
   }
   if (lower === 'packaging team' || lower === 'packaging') {
     return 'Packaging Team';
@@ -392,6 +427,7 @@ export function getAllowedOrderStatusesToView(
     statuses.add('Stock Replenishment');
   }
   if (effective.includes('orders.step.stock')) {
+    statuses.add('Prescription Review');
     statuses.add('Stock Replenishment');
     statuses.add('Packaging Pending');
   }
@@ -399,6 +435,7 @@ export function getAllowedOrderStatusesToView(
     statuses.add('Stock Replenishment');
     statuses.add('Packaging Pending');
     statuses.add('Packed');
+    statuses.add('Dispatch Pending');
   }
   if (effective.includes('orders.step.dispatch')) {
     statuses.add('Packed');
@@ -444,10 +481,10 @@ export function canPerformOrderTransition(
       : { allowed: false, reason: 'Only Admin / Order Verification can confirm pending orders.' };
   }
 
-  if (from === 'Order Confirmed' && to === 'Prescription Review') {
+  if (from === 'Order Confirmed' && (to === 'Prescription Review' || to === 'Stock Replenishment' || to === 'Packaging Pending')) {
     return effective.includes('orders.step.confirm') || effective.includes('orders.step.rx_review')
       ? { allowed: true }
-      : { allowed: false, reason: 'Only Order Verification or Prescription Review Team can move orders into Prescription Review.' };
+      : { allowed: false, reason: 'Only Order Verification or Prescription Review Team can advance confirmed orders.' };
   }
 
   if (from === 'Prescription Review' && (to === 'Stock Replenishment' || to === 'Packaging Pending')) {
@@ -457,9 +494,9 @@ export function canPerformOrderTransition(
   }
 
   if (from === 'Stock Replenishment' && to === 'Packaging Pending') {
-    return effective.includes('orders.step.stock') || effective.includes('orders.step.pack')
+    return effective.includes('orders.step.stock')
       ? { allowed: true }
-      : { allowed: false, reason: 'Only Inventory / Packaging Team can complete Stock Replenishment.' };
+      : { allowed: false, reason: 'Only the Stockist / Inventory Team can complete Stock Replenishment.' };
   }
 
   if (from === 'Packaging Pending' && to === 'Packed') {
@@ -509,7 +546,8 @@ export const EMPLOYEE_DEPARTMENTS = [
   'System Administration',
   'Operations Management',
   'Prescription Review',
-  'Packaging & Inventory',
+  'Inventory & Stockist',
+  'Packaging',
   'Dispatch & Logistics',
   'Custom Department',
 ] as const;
@@ -529,14 +567,16 @@ export function getDepartmentForRole(
   if (norm === 'Super Administrator') return 'System Administration';
   if (norm === 'Main Administrator') return 'Operations Management';
   if (norm === 'Prescription Review Team') return 'Prescription Review';
-  if (norm === 'Packaging Team') return 'Packaging & Inventory';
+  if (norm === 'Stockist') return 'Inventory & Stockist';
+  if (norm === 'Packaging Team') return 'Packaging';
   if (norm === 'Dispatch Team') return 'Dispatch & Logistics';
 
   const effective = permissions || resolveRolePermissions(roleName);
   if (effective.includes('settings.manage') || effective.includes('roles.manage')) return 'System Administration';
   if (effective.includes('orders.view_all') || effective.includes('operations.manage')) return 'Operations Management';
   if (effective.includes('orders.step.rx_review') || effective.includes('prescriptions.manage')) return 'Prescription Review';
-  if (effective.includes('orders.step.pack') || effective.includes('orders.step.stock')) return 'Packaging & Inventory';
+  if (effective.includes('orders.step.stock') && !effective.includes('orders.step.pack')) return 'Inventory & Stockist';
+  if (effective.includes('orders.step.pack')) return 'Packaging';
   if (effective.includes('orders.step.dispatch')) return 'Dispatch & Logistics';
   return 'Custom Department';
 }

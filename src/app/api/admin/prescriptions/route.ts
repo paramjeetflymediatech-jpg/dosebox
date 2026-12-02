@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateJWT, authorizePermission } from '../../../../middleware/auth';
-import { Prescription, ExtractedMedicine, MatchedProduct, Medicine, User } from '../../../../models';
+import { Prescription, ExtractedMedicine, MatchedProduct, Medicine, User, Order } from '../../../../models';
 
 export async function GET(req: NextRequest) {
   try {
@@ -23,6 +23,7 @@ export async function GET(req: NextRequest) {
       where: filter,
       include: [
         { model: User, as: 'user', attributes: ['id', 'name', 'email', 'phone'] },
+        { model: Order, as: 'orders', attributes: ['id', 'status'], required: false },
         {
           model: ExtractedMedicine,
           as: 'extractedMedicines',

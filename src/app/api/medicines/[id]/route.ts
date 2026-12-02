@@ -1,10 +1,11 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
-import { Medicine, Category, Brand, Inventory, Review, User, MedicineSection, DraftCartItem, MatchedProduct } from '../../../../models';
+import { Medicine, Category, Brand, Inventory, Review, User, MedicineSection, DraftCartItem, MatchedProduct, Order, OrderItem } from '../../../../models';
 import sequelize from '../../../../config/database';
 import redisClient from '../../../../config/redis';
 import { detectCategoryId, ensureCategoryActiveForMedicine } from '@/lib/autoCategorize';
 import { buildMedicineSyncUpdate, ensureMedicineTextColumns } from '@/lib/medicineSections';
+import { normalizeOrderStatus, parseTrackingTimeline } from '@/lib/orderWorkflow';
 
 async function clearMedicinesCache() {
   if (redisClient.isOpen) {
@@ -58,6 +59,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ success: false, message: 'Medicine not found' }, { status: 404 });
     }
 
+    const prevStock = Number(medicine.stock ?? 0);
+
     // Auto-detect categoryId if not provided or missing
     if (!body.categoryId && !medicine.categoryId) {
       body.categoryId = detectCategoryId(
@@ -68,6 +71,42 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     await medicine.update(body);
+
+    const newStockVal = Number(medicine.stock ?? 0);
+    // When Stockist refills an out-of-stock medicine, append an inventory audit note on pending Stock Replenishment orders
+    if (prevStock <= 0 && newStockVal > 0) {
+      try {
+        const affectedItems = await OrderItem.findAll({
+          where: { medicineId: medicine.id },
+          attributes: ['orderId'],
+        });
+        const orderIds = Array.from(new Set(affectedItems.map((i: any) => i.orderId)));
+        if (orderIds.length > 0) {
+          const openOrders = await Order.findAll({
+            where: { id: orderIds },
+            include: [{ model: OrderItem, as: 'items', include: [{ model: Medicine, as: 'medicine', attributes: ['id', 'name', 'stock'] }] }],
+          });
+          for (const ord of openOrders as any[]) {
+            const norm = normalizeOrderStatus(ord.status);
+            if (norm !== 'Stock Replenishment' && !ord.stockReplenishmentRequired) continue;
+            const stillOut = (ord.items || []).some((it: any) => Number(it?.medicine?.stock ?? 0) <= 0);
+            const timeline = parseTrackingTimeline(ord.trackingTimeline);
+            timeline.push({
+              status: norm,
+              time: new Date().toISOString(),
+              desc: stillOut
+                ? `Stock refilled for ${medicine.name} (New Stock: ${newStockVal}). Some items in order still need restocking.`
+                : `Stock refilled for ${medicine.name} (New Stock: ${newStockVal}). All items now in stock — ready to move to Packaging Pending!`,
+              department: 'Inventory / Stock',
+              updatedBy: 'Stockist Update',
+            });
+            await ord.update({ trackingTimeline: JSON.stringify(timeline) });
+          }
+        }
+      } catch (stockSyncErr) {
+        console.warn('[Stock Refill Timeline Sync Warning]:', stockSyncErr);
+      }
+    }
 
     // If medicine is activated, automatically ensure its category is also active!
     if (medicine.isActive || body.isActive || body.contentStatus === 'Approved') {

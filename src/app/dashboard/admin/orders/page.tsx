@@ -62,6 +62,7 @@ export default function AdminOrdersPage() {
   const { user, effectivePermissions, hasPermission, canonicalRole } = useAuth();
   const allowedViewStatuses = getAllowedOrderStatusesToView(user?.role, effectivePermissions);
   const canEditPayment = hasPermission('orders.step.confirm') || hasPermission('orders.view_all');
+  const canCollectCodOnDelivery = hasPermission('orders.step.dispatch');
   const canAddRemarks = hasPermission('orders.remarks');
 
   const [orders, setOrders] = useState<any[]>([]);
@@ -196,13 +197,29 @@ export default function AdminOrdersPage() {
     const nextStep = getNextWorkflowStep(order);
     if (!nextStep) return;
 
+    const payload: any = {
+      status: nextStep,
+      department: STEP_METADATA[nextStep].department,
+    };
+
+    // Audit control point: block advancing to Delivered if Unpaid unless COD cash/UPI collection is confirmed
+    if (nextStep === 'Delivered' && order.paymentStatus !== 'Paid') {
+      const isCod = String(order.paymentMethod || '').toUpperCase() === 'COD';
+      if (!isCod) {
+        alert(`Audit Control Block: Online/Prepaid order #OD-${order.id} is "${order.paymentStatus}". Payment must be "Paid" before marking Delivered.`);
+        return;
+      }
+      const confirmed = window.confirm(
+        `Audit Control Check (COD Order #OD-${order.id}):\n\nThis COD order is currently UNPAID. Confirm that ₹${formatCurrency(Number(order.finalAmount || 0))} has been collected to mark both PAID and DELIVERED?`
+      );
+      if (!confirmed) return;
+      payload.paymentStatus = 'Paid';
+      payload.remarks = 'COD payment collected and verified at delivery';
+    }
+
     setAdvancingOrderId(order.id);
     try {
-      const stepMeta = STEP_METADATA[nextStep];
-      const res = await api.put(`/orders/${order.id}`, {
-        status: nextStep,
-        department: stepMeta.department,
-      });
+      const res = await api.put(`/orders/${order.id}`, payload);
       if (res.data?.success) {
         await fetchOrders(true);
       }
@@ -1473,7 +1490,7 @@ export default function AdminOrdersPage() {
                     <label className="block text-xs font-bold text-slate-700 mb-2">Payment Status</label>
                     <select
                       value={updatePayment}
-                      disabled={!canEditPayment}
+                      disabled={!(canEditPayment || (canCollectCodOnDelivery && String(selectedOrder.paymentMethod || '').toUpperCase() === 'COD' && (updateStatus === 'Delivered' || currentNorm === 'Dispatched')))}
                       onChange={(e) => setUpdatePayment(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-200 transition-all outline-none text-sm font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
                     >
@@ -1483,6 +1500,15 @@ export default function AdminOrdersPage() {
                     </select>
                   </div>
                 </div>
+
+                {updateStatus === 'Delivered' && updatePayment !== 'Paid' && (
+                  <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs font-semibold">
+                    <strong>Audit Control Block:</strong> An order cannot be marked <strong>Delivered</strong> while payment status is <strong>{updatePayment}</strong>.
+                    {String(selectedOrder.paymentMethod || '').toUpperCase() === 'COD'
+                      ? ' Change Payment Status to "Paid" above after confirming COD cash/UPI collection.'
+                      : ' Verify prepaid/online payment is Paid before delivery.'}
+                  </div>
+                )}
 
                 {updateStatus === 'Cancelled' && (
                   <div className="animate-in fade-in slide-in-from-top-2 duration-200">

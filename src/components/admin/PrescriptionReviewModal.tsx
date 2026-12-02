@@ -180,20 +180,23 @@ export default function PrescriptionReviewModal({ rx, onClose, onSuccess }: { rx
 
   const safeFileUrl = getSafeFileUrl(rx?.fileUrl);
 
-  // Initialize items from AI matches
+  // Initialize notes and optional AI matches when opening a prescription
   useEffect(() => {
+    setNotes(rx?.pharmacistNotes || '');
     if (rx?.extractedMedicines) {
       const initialItems = rx.extractedMedicines.map((med: any) => {
-        let product = med.matchedProduct?.product;
+        const product = med.matchedProduct?.product;
         return {
-          id: Math.random().toString(), // temp ID for UI
+          id: Math.random().toString(),
           extractedName: med.medicineName,
-          requestedQuantity: parseInt(med.quantity) || 1,
+          requestedQuantity: parseInt(med.quantity, 10) || 1,
           product: product || null,
-          matchType: product ? (med.matchedProduct.matchType === 'Exact' ? 'exact' : 'alternative') : 'none'
+          matchType: product ? (med.matchedProduct.matchType === 'Exact' ? 'exact' : 'alternative') : 'none',
         };
       });
       setItems(initialItems);
+    } else {
+      setItems([]);
     }
   }, [rx]);
 
@@ -218,17 +221,11 @@ export default function PrescriptionReviewModal({ rx, onClose, onSuccess }: { rx
     setItems([...items, { id: Math.random().toString(), extractedName: 'Manual Entry', requestedQuantity: 1, product: null, matchType: 'none' }]);
   };
 
-  const handleApprove = async () => {
-    // Validate stock
-    const outOfStock = items.find(item => item.product && item.requestedQuantity > item.product.stock);
-    if (outOfStock) {
-      toast.error(`Cannot approve: ${outOfStock.product.name} has insufficient stock.`);
-      return;
-    }
-    
-    // Ensure all items have a product
-    if (items.some(item => !item.product)) {
-      toast.error('All items must be mapped to a product before approval, or remove them.');
+  const handleApprove = async (withDraftCart = true) => {
+    const mappedItems = withDraftCart ? items.filter((item) => item.product) : [];
+
+    if (withDraftCart && items.length > 0 && items.some((item) => !item.product)) {
+      toast.error('Remove unmapped items or click "Approve Rx Only (Skip Draft Cart)".');
       return;
     }
 
@@ -236,24 +233,24 @@ export default function PrescriptionReviewModal({ rx, onClose, onSuccess }: { rx
     try {
       const res = await api.post('/admin/prescriptions/approve', {
         prescriptionId: rx.id,
-        userId: rx.userId,
+        userId: rx.userId || rx.user?.id,
         notes,
-        items: items.map(i => ({
+        items: mappedItems.map((i) => ({
           medicineId: i.product.id,
           quantity: i.requestedQuantity,
           price: i.product.discountPrice || i.product.price,
-          type: i.matchType
-        }))
+          type: i.matchType,
+        })),
       });
       const data = res.data;
       if (data.success) {
-        toast.success('Prescription approved & Draft Cart created!');
+        toast.success(data.message || 'Prescription approved (Review Completed)!');
         onSuccess();
       } else {
-        toast.error(data.message);
+        toast.error(data.message || 'Approval failed');
       }
-    } catch (error) {
-      toast.error('Failed to approve prescription');
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Failed to approve prescription');
     } finally {
       setProcessing(false);
     }
@@ -312,12 +309,24 @@ export default function PrescriptionReviewModal({ rx, onClose, onSuccess }: { rx
             </div>
           </div>
 
-          {/* Right: Cart Builder */}
+          {/* Right: Optional Draft Cart Builder */}
           <div className="w-full lg:w-1/2 p-6 flex flex-col bg-white">
+            <div className="mb-4 rounded-xl border border-teal-200 bg-teal-50/70 p-3 text-xs text-teal-900">
+              <p className="font-bold">Direct Verification Supported</p>
+              <p className="mt-0.5 text-teal-800">
+                Customers who already built their cart or placed an order do not need a Draft Cart. You can approve this prescription directly, or optionally map medicines below if they only uploaded an Rx image.
+              </p>
+              {Array.isArray(rx?.orders) && rx.orders.length > 0 && (
+                <p className="mt-1.5 font-bold text-teal-950">
+                  Linked Order(s): {rx.orders.map((o: any) => `#OD-${o.id} (${o.status})`).join(', ')}
+                </p>
+              )}
+            </div>
+
             <div className="flex justify-between items-center mb-4">
-              <h4 className="font-semibold text-slate-700">Build Draft Cart</h4>
+              <h4 className="font-semibold text-slate-700">Optional: Suggest Draft Cart Items</h4>
               <button onClick={handleAddItem} className="text-sm text-brand-600 font-semibold flex items-center gap-1 hover:text-brand-700">
-                <Plus className="w-4 h-4" /> Add Item
+                <Plus className="w-4 h-4" /> Add Optional Item
               </button>
             </div>
 
@@ -333,28 +342,38 @@ export default function PrescriptionReviewModal({ rx, onClose, onSuccess }: { rx
                 />
               ))}
               {items.length === 0 && (
-                <div className="text-center py-10 text-slate-500 text-sm">
-                  No items in the draft cart.
+                <div className="text-center py-8 text-slate-500 text-sm border border-dashed border-slate-200 rounded-xl bg-slate-50/60">
+                  No Draft Cart items needed — ready to approve prescription verification directly.
                 </div>
               )}
             </div>
 
-            <div className="pt-4 border-t border-slate-100 mt-4 flex gap-3">
+            <div className="pt-4 border-t border-slate-100 mt-4 flex flex-wrap gap-2.5">
               <button 
                 onClick={handleReject}
                 disabled={processing}
-                className="flex-1 py-3 bg-red-50 text-red-600 font-semibold rounded-xl hover:bg-red-100 transition-colors"
+                className="flex-1 min-w-[130px] py-3 px-3 bg-red-50 text-red-600 font-semibold rounded-xl hover:bg-red-100 transition-colors text-sm"
               >
-                Reject Prescription
+                Reject Rx
               </button>
               <button 
-                onClick={handleApprove}
-                disabled={processing || items.length === 0}
-                className="flex-[2] py-3 bg-emerald-600 text-white font-semibold rounded-xl hover:bg-emerald-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                onClick={() => handleApprove(false)}
+                disabled={processing}
+                className="flex-[1.5] min-w-[170px] py-3 px-3 bg-teal-600 text-white font-semibold rounded-xl hover:bg-teal-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2 text-sm"
               >
-                {processing ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}
-                Approve & Generate Cart
+                {processing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                Approve Rx (Review Completed)
               </button>
+              {items.some((i) => i.product) && (
+                <button 
+                  onClick={() => handleApprove(true)}
+                  disabled={processing}
+                  className="flex-[1.5] min-w-[170px] py-3 px-3 bg-emerald-600 text-white font-semibold rounded-xl hover:bg-emerald-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2 text-sm"
+                >
+                  {processing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                  Approve &amp; Send Draft Cart
+                </button>
+              )}
             </div>
           </div>
         </div>

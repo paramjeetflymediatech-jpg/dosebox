@@ -191,6 +191,7 @@ export async function POST(req: NextRequest) {
     });
 
     let hasOutOfStockItem = false;
+    const outOfStockNotices: string[] = [];
     for (const entry of checkedItems) {
       await OrderItem.create({
         orderId: order.id,
@@ -207,6 +208,7 @@ export async function POST(req: NextRequest) {
       // OUT OF STOCK NOTIFICATION & AUTOMATIC REPLENISHMENT FLAG LOGIC
       if (newStock <= 0) {
         hasOutOfStockItem = true;
+        outOfStockNotices.push(`${entry.medicine.name} (Stock: ${newStock})`);
         if (entry.medicine.supplierId) {
           const supplier = await Supplier.findByPk(entry.medicine.supplierId);
           if (supplier) {
@@ -233,11 +235,29 @@ export async function POST(req: NextRequest) {
             message: `${entry.medicine.name} is out of stock but has no linked supplier.`
           });
         }
+      } else if (newStock <= 10) {
+        // Low stock / nearing outage alert
+        await Notification.create({
+          userId: 1,
+          title: 'Stock Nearing Outage',
+          message: `${entry.medicine.name} dropped to ${newStock} unit(s) after Order #OD-${order.id}. Restock soon.`
+        }).catch(() => {});
       }
     }
 
     if (hasOutOfStockItem) {
-      await order.update({ stockReplenishmentRequired: true });
+      trackingTimeline.push({
+        status: 'Order Pending',
+        time: new Date().toISOString(),
+        desc: `Stock outage detected for: ${outOfStockNotices.join(', ')}. Step 4 (Stock Replenishment) will trigger automatically after Prescription Review.`,
+        department: 'Inventory / Stock',
+        remark: `Auto-flagged for Stock Replenishment (${outOfStockNotices.join(', ')})`,
+        updatedBy: 'System Automation',
+      });
+      await order.update({
+        stockReplenishmentRequired: true,
+        trackingTimeline: JSON.stringify(trackingTimeline),
+      });
     }
 
     if (pointsUsed > 0 && userRecord) {

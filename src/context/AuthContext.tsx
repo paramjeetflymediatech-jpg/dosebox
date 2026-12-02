@@ -41,6 +41,7 @@ interface AuthContextType {
   isMedico: boolean;
   isCustomer: boolean;
   isPharmacist: boolean;
+  isStockist: boolean;
   isPackagingTeam: boolean;
   isDispatchTeam: boolean;
   isStaff: boolean;
@@ -167,6 +168,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isLeadership = user?.role === 'Leadership';
   const isMedico = canonicalRole === 'Prescription Review Team';
   const isPharmacist = canonicalRole === 'Prescription Review Team';
+  const isStockist = canonicalRole === 'Stockist';
   const isPackagingTeam = canonicalRole === 'Packaging Team';
   const isDispatchTeam = canonicalRole === 'Dispatch Team';
   const isStaff = Boolean(user && isStaffRole(user.role));
@@ -195,6 +197,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isMedico,
         isCustomer,
         isPharmacist,
+        isStockist,
         isPackagingTeam,
         isDispatchTeam,
         isStaff,

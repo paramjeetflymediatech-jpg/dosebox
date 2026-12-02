@@ -16,6 +16,7 @@ export default function AdminPrescriptionsPage() {
   const [selectedRx, setSelectedRx] = useState<any>(null);
   const [notes, setNotes] = useState('');
   const [processing, setProcessing] = useState(false);
+  const [reviewFilter, setReviewFilter] = useState<'all' | 'pending' | 'completed'>('all');
   
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
@@ -60,18 +61,27 @@ export default function AdminPrescriptionsPage() {
     }
   };
 
+  const isReviewCompleted = (status: string) => ['Approved', 'Rejected'].includes(status);
+
   const getStatusColor = (status: string) => {
     switch(status) {
       case 'Approved': return 'bg-emerald-100 text-emerald-700';
       case 'Rejected': return 'bg-red-100 text-red-700';
       case 'Processing': return 'bg-blue-100 text-blue-700';
+      case 'Manual Review':
       case 'Pending': return 'bg-amber-100 text-amber-700';
       default: return 'bg-slate-100 text-slate-700';
     }
   };
 
-  const totalPages = Math.ceil(prescriptions.length / itemsPerPage);
-  const currentItems = prescriptions.slice(
+  const filteredPrescriptions = prescriptions.filter((rx) => {
+    if (reviewFilter === 'pending') return !isReviewCompleted(rx.status);
+    if (reviewFilter === 'completed') return isReviewCompleted(rx.status);
+    return true;
+  });
+
+  const totalPages = Math.ceil(filteredPrescriptions.length / itemsPerPage);
+  const currentItems = filteredPrescriptions.slice(
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
   );
@@ -108,6 +118,27 @@ export default function AdminPrescriptionsPage() {
         />
       </div>
 
+      <div className="flex flex-wrap gap-2 mb-4">
+        {[
+          { key: 'all', label: `All (${prescriptions.length})` },
+          { key: 'pending', label: `Review Pending (${prescriptions.filter(r => !isReviewCompleted(r.status)).length})` },
+          { key: 'completed', label: `Review Completed (${prescriptions.filter(r => isReviewCompleted(r.status)).length})` },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => { setReviewFilter(tab.key as any); setCurrentPage(1); }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+              reviewFilter === tab.key
+                ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
@@ -140,8 +171,13 @@ export default function AdminPrescriptionsPage() {
                   </td>
                   <td className="px-6 py-4">
                     <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getStatusColor(rx.status)}`}>
-                      {rx.status}
+                      {isReviewCompleted(rx.status) ? `Review Completed (${rx.status})` : `Review Pending (${rx.status || 'Pending'})`}
                     </span>
+                    {Array.isArray(rx.orders) && rx.orders.length > 0 && (
+                      <div className="text-[11px] text-slate-500 mt-1">
+                        Orders: {rx.orders.map((o: any) => `#OD-${o.id}`).join(', ')}
+                      </div>
+                    )}
                   </td>
                   <td className="px-6 py-4 text-right">
                     <button 

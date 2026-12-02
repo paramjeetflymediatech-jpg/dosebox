@@ -166,6 +166,7 @@ export default function AdminRolesPage() {
     if (norm === 'Super Administrator') return <ShieldCheck className="w-5 h-5" />;
     if (norm === 'Main Administrator') return <Shield className="w-5 h-5" />;
     if (norm === 'Prescription Review Team') return <FileCheck className="w-5 h-5" />;
+    if (norm === 'Stockist') return <Package className="w-5 h-5" />;
     if (norm === 'Packaging Team') return <Package className="w-5 h-5" />;
     if (norm === 'Dispatch Team') return <Truck className="w-5 h-5" />;
     if (name.toLowerCase().includes('customer')) return <UserCircle className="w-5 h-5" />;
@@ -177,6 +178,7 @@ export default function AdminRolesPage() {
     if (norm === 'Super Administrator') return 'bg-purple-100 text-purple-700 border-purple-200';
     if (norm === 'Main Administrator') return 'bg-rose-100 text-rose-700 border-rose-200';
     if (norm === 'Prescription Review Team') return 'bg-teal-100 text-teal-700 border-teal-200';
+    if (norm === 'Stockist') return 'bg-orange-100 text-orange-700 border-orange-200';
     if (norm === 'Packaging Team') return 'bg-amber-100 text-amber-700 border-amber-200';
     if (norm === 'Dispatch Team') return 'bg-blue-100 text-blue-700 border-blue-200';
     return 'bg-slate-100 text-slate-700 border-slate-200';

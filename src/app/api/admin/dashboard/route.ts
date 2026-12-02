@@ -8,6 +8,7 @@ import { ORDER_WORKFLOW_STEPS, OrderWorkflowStep, STEP_METADATA, normalizeOrderS
 import { ensureOrderWorkflowColumns } from '../../../../lib/orderWorkflowSchema';
 import { computeOrderTimingMetrics, formatDuration } from '../../../../lib/orderTimelineMetrics';
 import { computeVisitorAnalytics } from '../../../../lib/visitorAnalytics';
+import { fetchStockReplenishmentReport } from '../../../../lib/server/stockReportQueries';
 
 export async function GET(req: NextRequest) {
   try {
@@ -443,6 +444,18 @@ export async function GET(req: NextRequest) {
       console.warn('[Dashboard Visitor Summary Warning]:', visErr);
     }
 
+    let inventoryAlertItems: any[] = [];
+    let inventoryAlertSummary: any = null;
+    try {
+      const stockRep = await fetchStockReplenishmentReport();
+      inventoryAlertItems = stockRep.actionableItems;
+      inventoryAlertSummary = stockRep.summary;
+    } catch (stockErr) {
+      console.warn('[Dashboard Stock Alert Warning]:', stockErr);
+    }
+
+    const effectiveInventoryAlerts = Math.max(inventoryAlerts, inventoryAlertItems.length);
+
     return NextResponse.json({
       success: true,
       data: {
@@ -454,8 +467,10 @@ export async function GET(req: NextRequest) {
           activeUsers,
           totalTokens,
           prescriptionRequests,
-          inventoryAlerts
+          inventoryAlerts: effectiveInventoryAlerts
         },
+        inventoryAlertItems: inventoryAlertItems.slice(0, 30),
+        inventoryAlertSummary,
         charts: { revenueChart, customerGrowthChart, orderHealthChart },
         topSellingMedicines, topCategories, medicoStats,
         operationalMetrics,

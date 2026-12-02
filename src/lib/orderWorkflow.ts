@@ -171,16 +171,66 @@ export function doesOrderNeedStockReplenishment(order: any): boolean {
 }
 
 /**
+ * Checks if an order does NOT require manual Prescription Review because either:
+ * 1) its attached prescription is already Approved / Verified, or
+ * 2) all ordered medicines are OTC (prescriptionRequired = false).
+ */
+export function isOrderPrescriptionAlreadyVerified(order: any): boolean {
+  if (!order) return false;
+  const rxStatus = String(order?.prescription?.status || '').trim().toLowerCase();
+  if (rxStatus === 'approved' || rxStatus === 'verified') {
+    return true;
+  }
+  const items = Array.isArray(order?.items) ? order.items : [];
+  if (items.length > 0 && items.every((item: any) => item?.medicine && !item.medicine.prescriptionRequired)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Audit control point: prevents marking any order (especially COD) as Delivered unless Paid.
+ */
+export function validateDeliveryPaymentAuditControl(
+  order: any,
+  requestedStatus?: string | null,
+  incomingPaymentStatus?: string | null
+): { allowed: boolean; message?: string } {
+  if (!requestedStatus) return { allowed: true };
+  const target = normalizeOrderStatus(requestedStatus);
+  if (target !== 'Delivered') return { allowed: true };
+
+  const effectivePayment = String(incomingPaymentStatus || order?.paymentStatus || 'Unpaid').trim();
+  if (effectivePayment !== 'Paid') {
+    const isCod = String(order?.paymentMethod || '').toUpperCase() === 'COD';
+    return {
+      allowed: false,
+      message: isCod
+        ? `Audit Control Block: COD Order #OD-${order?.id} cannot be marked Delivered while payment status is "${effectivePayment}". Collect COD payment and confirm paymentStatus = "Paid" (codCollected: true) first.`
+        : `Audit Control Block: Prepaid/Online Order #OD-${order?.id} cannot be marked Delivered while payment status is "${effectivePayment}". Payment verification must be "Paid" first.`,
+    };
+  }
+
+  return { allowed: true };
+}
+
+/**
  * Returns the strictly allowed next status(es) from the current order state.
  * Admins cannot jump randomly across steps.
  */
 export function getNextAllowedStatuses(order: any): OrderStatusType[] {
   const current = normalizeOrderStatus(order?.status);
+  const rxVerified = isOrderPrescriptionAlreadyVerified(order);
 
   switch (current) {
     case 'Order Pending':
       return ['Order Confirmed', 'Cancelled'];
     case 'Order Confirmed':
+      if (rxVerified) {
+        return doesOrderNeedStockReplenishment(order)
+          ? ['Stock Replenishment', 'Cancelled']
+          : ['Packaging Pending', 'Cancelled'];
+      }
       return ['Prescription Review', 'Cancelled'];
     case 'Prescription Review':
       return doesOrderNeedStockReplenishment(order)
@@ -296,6 +346,10 @@ export function getOrderActivityChecklist(order: any): ActivityItem[] {
     }
   }
 
+  const rxAlreadyVerified = isOrderPrescriptionAlreadyVerified(order);
+  const rxItems = Array.isArray(order?.items) ? order.items : [];
+  const isPureOtc = rxItems.length > 0 && rxItems.every((i: any) => i?.medicine && !i.medicine.prescriptionRequired);
+
   return ORDER_WORKFLOW_STEPS.map((step, index) => {
     const meta = STEP_METADATA[step];
     const matchingEntries = timeline.filter(
@@ -316,6 +370,14 @@ export function getOrderActivityChecklist(order: any): ActivityItem[] {
     if (step === 'Stock Replenishment' && !stockTriggered) {
       state = 'not_required';
       stateLabel = 'Not Required';
+      isCurrent = false;
+    } else if (step === 'Prescription Review' && isPureOtc) {
+      state = 'not_required';
+      stateLabel = 'Not Required';
+      isCurrent = false;
+    } else if (step === 'Prescription Review' && rxAlreadyVerified && !isCancelled) {
+      state = 'completed';
+      stateLabel = 'Completed';
       isCurrent = false;
     } else if (isCancelled) {
       if (index < maxReachedWhenCancelled) {

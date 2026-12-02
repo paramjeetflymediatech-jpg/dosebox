@@ -44,6 +44,9 @@ export default function AdminReportsPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [availableDepartments, setAvailableDepartments] = useState<Array<{ key: string; label: string; statuses: string[] }>>([]);
   const [availableStatuses, setAvailableStatuses] = useState<string[]>([]);
+  const [stockRestockItems, setStockRestockItems] = useState<any[]>([]);
+  const [stockSummary, setStockSummary] = useState<any>(null);
+  const [stockScope, setStockScope] = useState<'restock' | 'nearing_outage' | 'out_of_stock' | 'all'>('restock');
 
   const buildQueryString = useCallback(
     (overrides?: { department?: string; status?: string; format?: ExportFormat }) => {
@@ -66,13 +69,20 @@ export default function AdminReportsPage() {
     setLoading(true);
     try {
       const qs = buildQueryString();
-      const res = await api.get(`/admin/reports${qs ? `?${qs}` : ''}`);
+      const [res, stockRes] = await Promise.all([
+        api.get(`/admin/reports${qs ? `?${qs}` : ''}`),
+        api.get(`/admin/stocks/export?preview=1&scope=${stockScope}`).catch(() => null),
+      ]);
       if (res.data?.success) {
         const d = res.data.data;
         setSummary(d.summary);
         setOrders(d.orders || []);
         setAvailableDepartments(d.availableDepartments || []);
         setAvailableStatuses(d.availableStatuses || []);
+      }
+      if (stockRes?.data?.success) {
+        setStockSummary(stockRes.data.data?.summary || null);
+        setStockRestockItems(stockRes.data.data?.items || []);
       }
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Failed to load operational reports');
@@ -84,6 +94,18 @@ export default function AdminReportsPage() {
   useEffect(() => {
     loadReports();
   }, [loadReports]);
+
+  useEffect(() => {
+    api
+      .get(`/admin/stocks/export?preview=1&scope=${stockScope}`)
+      .then((stockRes) => {
+        if (stockRes?.data?.success) {
+          setStockSummary(stockRes.data.data?.summary || null);
+          setStockRestockItems(stockRes.data.data?.items || []);
+        }
+      })
+      .catch(() => {});
+  }, [stockScope]);
 
   const handleExport = async (
     format: ExportFormat,
@@ -321,6 +343,150 @@ export default function AdminReportsPage() {
           </div>
         </div>
       </div>
+
+      {/* Stockist Actionable Replenishment & Nearing Outage Stock Reports */}
+      {stockSummary && (
+        <div className="bg-white rounded-2xl border border-orange-200 shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-orange-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-orange-50/60">
+            <div>
+              <h2 className="font-extrabold text-orange-950 text-base sm:text-lg flex items-center gap-2">
+                Stocks Report &amp; Nearing Outage Monitor
+              </h2>
+              <p className="text-xs text-orange-800 mt-0.5">
+                Out of Stock: <b>{stockSummary.outOfStockCount}</b> • Nearing Outage: <b>{stockSummary.nearingOutageCount ?? stockSummary.lowStockCount}</b> • Order-Blocking: <b>{stockSummary.blockedOrderItemsCount}</b> • Suggested Order Qty: <b>{stockSummary.totalRecommendedUnits}</b>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const d = new Date().toISOString().split('T')[0];
+                    await downloadServerReport('/admin/stocks/export?format=xlsx&scope=nearing_outage', `dosebox_stocks_nearing_outage_${d}.xlsx`);
+                    toast.success('Downloaded Nearing Outage Excel');
+                  } catch (err: any) {
+                    toast.error(err?.response?.data?.message || 'Export failed');
+                  }
+                }}
+                className="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
+              >
+                Nearing Outage (.xlsx)
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const d = new Date().toISOString().split('T')[0];
+                    await downloadServerReport('/admin/stocks/export?format=xlsx&scope=all', `dosebox_full_stocks_report_${d}.xlsx`);
+                    toast.success('Downloaded Full Stocks Report Excel');
+                  } catch (err: any) {
+                    toast.error(err?.response?.data?.message || 'Export failed');
+                  }
+                }}
+                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold"
+              >
+                All Stocks Report (.xlsx)
+              </button>
+              <ExportButtons
+                compact
+                onExport={async (fmt) => {
+                  try {
+                    const dateStamp = new Date().toISOString().split('T')[0];
+                    await downloadServerReport(
+                      `/admin/stocks/export?format=${fmt}&scope=${stockScope}`,
+                      `dosebox_stocks_${stockScope}_${dateStamp}.${fmt}`
+                    );
+                    toast.success(`Downloaded ${fmt.toUpperCase()} Stock Report`);
+                  } catch (err: any) {
+                    toast.error(err?.response?.data?.message || 'Stock export failed');
+                  }
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="px-5 pt-4 pb-2 flex flex-wrap gap-2 border-b border-slate-100 bg-white">
+            {[
+              { key: 'restock', label: `All Restock Alerts (${(stockSummary.outOfStockCount || 0) + (stockSummary.nearingOutageCount || 0)})` },
+              { key: 'nearing_outage', label: `Nearing Outage (${stockSummary.nearingOutageCount ?? stockSummary.lowStockCount ?? 0})` },
+              { key: 'out_of_stock', label: `Out of Stock (${stockSummary.outOfStockCount || 0})` },
+              { key: 'all', label: `Complete Stocks Report (${stockSummary.totalMedicines || 0})` },
+            ].map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setStockScope(t.key as any)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                  stockScope === t.key
+                    ? 'bg-orange-600 text-white border-orange-600'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[850px]">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-100 text-xs uppercase tracking-wider text-slate-500 font-bold">
+                  <th className="p-3.5">Medicine / Salt</th>
+                  <th className="p-3.5">Status</th>
+                  <th className="p-3.5">Current Stock</th>
+                  <th className="p-3.5">Min Threshold</th>
+                  <th className="p-3.5">Order Demand</th>
+                  <th className="p-3.5 text-orange-700">Qty to Stock Up</th>
+                  <th className="p-3.5">Supplier</th>
+                  <th className="p-3.5">Blocked / Open Orders</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
+                {stockRestockItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="p-6 text-center text-emerald-700 font-semibold">
+                      All active medicines are currently above minimum stock thresholds.
+                    </td>
+                  </tr>
+                ) : (
+                  stockRestockItems.slice(0, 15).map((item) => (
+                    <tr key={item.medicineId} className="hover:bg-orange-50/30">
+                      <td className="p-3.5">
+                        <p className="font-bold text-slate-900">{item.name}</p>
+                        <p className="text-xs text-slate-500">{item.genericName}</p>
+                      </td>
+                      <td className="p-3.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                            item.stockStatus === 'CRITICAL - ORDER BLOCKED'
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : item.stockStatus === 'OUT OF STOCK'
+                              ? 'bg-red-50 text-red-700 border-red-200'
+                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}
+                        >
+                          {item.stockStatus}
+                        </span>
+                      </td>
+                      <td className="p-3.5 font-bold text-slate-800">{item.currentStock}</td>
+                      <td className="p-3.5 text-slate-600">{item.minThreshold}</td>
+                      <td className="p-3.5 font-semibold text-slate-800">{item.pendingOrderUnits}</td>
+                      <td className="p-3.5 font-black text-orange-700">+{item.recommendedOrderQty}</td>
+                      <td className="p-3.5 text-xs text-slate-600">
+                        <p className="font-semibold text-slate-800">{item.supplierName}</p>
+                        {item.supplierPhone && <p>{item.supplierPhone}</p>}
+                      </td>
+                      <td className="p-3.5 text-xs text-slate-600 max-w-[200px] truncate" title={(item.linkedOrderIds || []).join(', ')}>
+                        {item.linkedOrderIds?.length > 0 ? item.linkedOrderIds.join(', ') : '—'}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Preview Table */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">

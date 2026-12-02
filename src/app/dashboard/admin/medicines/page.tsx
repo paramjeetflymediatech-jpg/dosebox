@@ -110,7 +110,7 @@ export default function AdminMedicinesPage() {
   const [quickImageUrl, setQuickImageUrl] = useState('');
 
   // Filtering & Sorting States
-  const [statusFilter, setStatusFilter] = useState<'all' | 'Approved' | 'Draft' | 'Under Review' | 'Active' | 'Inactive'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'Approved' | 'Draft' | 'Under Review' | 'Active' | 'Inactive' | 'LowStock'>('all');
   const [imageFilter, setImageFilter] = useState<'all' | 'with_image' | 'no_image'>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [categories, setCategories] = useState<{ id: number; name: string; slug: string }[]>([]);
@@ -119,6 +119,13 @@ export default function AdminMedicinesPage() {
   const itemsPerPage = 10;
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const sf = new URLSearchParams(window.location.search).get('stockFilter');
+      if (sf === 'low_or_out' || sf === 'out_of_stock') {
+        setStatusFilter('LowStock');
+        setSortBy('stockAsc');
+      }
+    }
     loadMedicines();
     loadCategories();
   }, []);
@@ -578,6 +585,7 @@ export default function AdminMedicinesPage() {
     inactive: medicines.filter(m => m.isActive === false).length,
     withImages: medicines.filter(m => !!getMedicineImageUrl(m.images)).length,
     withoutImages: medicines.filter(m => !getMedicineImageUrl(m.images)).length,
+    lowStock: medicines.filter(m => Number(m.stock ?? 0) <= 10).length,
   };
 
   const filteredMedicines = medicines
@@ -598,6 +606,7 @@ export default function AdminMedicinesPage() {
       if (statusFilter === 'Under Review' && m.contentStatus !== 'Under Review') return false;
       if (statusFilter === 'Active' && m.isActive === false) return false;
       if (statusFilter === 'Inactive' && m.isActive !== false) return false;
+      if (statusFilter === 'LowStock' && Number(m.stock ?? 0) > 10) return false;
 
       // 3. Image Status Filter
       if (imageFilter === 'with_image' && !getMedicineImageUrl(m.images)) return false;
@@ -686,6 +695,35 @@ export default function AdminMedicinesPage() {
             onExport={handleExportCatalog}
           />
 
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const token = localStorage.getItem('token');
+                const res = await fetch('/api/admin/stocks/export?format=xlsx&scope=restock', {
+                  headers: token ? { Authorization: `Bearer ${token}` } : {},
+                });
+                if (!res.ok) throw new Error('Download failed');
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `dosebox_what_to_stock_up_${new Date().toISOString().split('T')[0]}.xlsx`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+              } catch {
+                Swal.fire('Export Failed', 'Could not download Stock Replenishment sheet.', 'error');
+              }
+            }}
+            className="bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold py-2 px-3.5 rounded-xl transition-all shadow-sm flex items-center gap-1.5 text-xs border border-amber-200"
+            title="Download Excel list of out-of-stock & low-stock medicines to restock"
+          >
+            <Download className="w-3.5 h-3.5 text-amber-700" />
+            Stock-Up Sheet (.xlsx)
+          </button>
+
           <Link
             href="/dashboard/admin/medicines/new"
             className="bg-brand-600 hover:bg-brand-700 text-white font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center gap-2 text-xs sm:text-sm"
@@ -696,7 +734,7 @@ export default function AdminMedicinesPage() {
       </div>
 
       {/* Quick Status Filter Tabs */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
         <button
           onClick={() => { setStatusFilter('all'); setCurrentPage(1); }}
           className={`p-3.5 rounded-2xl border text-left transition-all ${
@@ -763,6 +801,20 @@ export default function AdminMedicinesPage() {
             <EyeOff className="w-3.5 h-3.5" /> Hidden (Inactive)
           </div>
           <div className="text-xl font-extrabold mt-0.5">{counts.inactive}</div>
+        </button>
+
+        <button
+          onClick={() => { setStatusFilter('LowStock'); setSortBy('stockAsc'); setCurrentPage(1); }}
+          className={`p-3.5 rounded-2xl border text-left transition-all ${
+            statusFilter === 'LowStock'
+              ? 'bg-orange-600 border-orange-600 text-white shadow-md'
+              : 'bg-white border-orange-200 text-orange-800 hover:border-orange-300'
+          }`}
+        >
+          <div className="text-xs uppercase tracking-wider font-semibold opacity-80 flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-orange-400"></span> Out / Nearing Outage
+          </div>
+          <div className="text-xl font-extrabold mt-0.5">{counts.lowStock}</div>
         </button>
       </div>
 

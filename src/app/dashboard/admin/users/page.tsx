@@ -382,6 +382,7 @@ export default function AdminUsersPage() {
     if (norm === 'Super Administrator') return 'bg-purple-50 text-purple-700 border border-purple-200';
     if (norm === 'Main Administrator') return 'bg-rose-50 text-rose-700 border border-rose-200';
     if (norm === 'Prescription Review Team') return 'bg-teal-50 text-teal-700 border border-teal-200';
+    if (norm === 'Stockist') return 'bg-orange-50 text-orange-700 border border-orange-200';
     if (norm === 'Packaging Team') return 'bg-amber-50 text-amber-700 border border-amber-200';
     if (norm === 'Dispatch Team') return 'bg-blue-50 text-blue-700 border border-blue-200';
     return 'bg-indigo-50 text-indigo-700 border border-indigo-200';
