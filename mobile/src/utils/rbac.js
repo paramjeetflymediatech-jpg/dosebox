@@ -18,6 +18,99 @@ export const ALL_PERMISSIONS = [
   'settings.manage',
 ];
 
+export const PERMISSION_DEFINITIONS = [
+  {
+    key: 'dashboard.view',
+    label: 'View Dashboard Overview',
+    description: 'Access the portal overview and department metrics.',
+    category: 'Department Modules',
+  },
+  {
+    key: 'orders.view_all',
+    label: 'View Complete Order Workflow',
+    description: 'View all orders across every stage (instead of only department-assigned orders).',
+    category: 'Order Workflow',
+  },
+  {
+    key: 'orders.step.confirm',
+    label: 'Confirm Pending Orders',
+    description: 'Move orders from Order Pending to Order Confirmed and Prescription Review.',
+    category: 'Order Workflow',
+  },
+  {
+    key: 'orders.step.rx_review',
+    label: 'Prescription Review Stage',
+    description: 'Review orders in Prescription Review and advance to Stock Replenishment or Packaging Pending.',
+    category: 'Order Workflow',
+  },
+  {
+    key: 'orders.step.stock',
+    label: 'Stock Replenishment Stage',
+    description: 'Complete out-of-stock replenishment and move orders to Packaging Pending.',
+    category: 'Order Workflow',
+  },
+  {
+    key: 'orders.step.pack',
+    label: 'Packaging Stage',
+    description: 'Pack orders (Packaging Pending -> Packed -> Dispatch Pending).',
+    category: 'Order Workflow',
+  },
+  {
+    key: 'orders.step.dispatch',
+    label: 'Dispatch & Delivery Stage',
+    description: 'Dispatch packed orders and mark them Delivered (Dispatch Pending -> Dispatched -> Delivered).',
+    category: 'Order Workflow',
+  },
+  {
+    key: 'orders.cancel',
+    label: 'Cancel Orders',
+    description: 'Cancel active orders before dispatch with a cancellation reason.',
+    category: 'Order Workflow',
+  },
+  {
+    key: 'orders.remarks',
+    label: 'Add Order & Department Remarks',
+    description: 'Add internal notes and remarks to orders and departments.',
+    category: 'Order Workflow',
+  },
+  {
+    key: 'prescriptions.manage',
+    label: 'Prescription Verification Queue',
+    description: 'View, approve, or reject customer-uploaded prescriptions.',
+    category: 'Department Modules',
+  },
+  {
+    key: 'catalog.manage',
+    label: 'Catalog & Inventory Management',
+    description: 'Manage medicines, categories, brands, suppliers, and AI bulk generation.',
+    category: 'Department Modules',
+  },
+  {
+    key: 'operations.manage',
+    label: 'Operations, Promos & Support',
+    description: 'Manage coupons, blogs, FAQs, banners, rewards, transactions, partners, analytics, and support tickets.',
+    category: 'Department Modules',
+  },
+  {
+    key: 'users.manage',
+    label: 'User Management',
+    description: 'Create, edit, suspend, delete users, and assign department roles.',
+    category: 'System Administration',
+  },
+  {
+    key: 'roles.manage',
+    label: 'Roles & Permissions Management',
+    description: 'Create roles and configure permissions for Main Administrator and department teams.',
+    category: 'System Administration',
+  },
+  {
+    key: 'settings.manage',
+    label: 'System Settings & Enterprise Profile',
+    description: 'Configure system settings, enterprise GST/license profile, and SEO globals.',
+    category: 'System Administration',
+  },
+];
+
 export const CANONICAL_STAFF_ROLES = [
   {
     name: 'Super Administrator',

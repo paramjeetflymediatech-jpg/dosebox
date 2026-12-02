@@ -4,7 +4,7 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
 import { useCart } from '../context/CartContext';
 import { rs, rv, rm, radius } from '../utils/responsive';
-import { getFullImageUrl } from '../utils/image';
+import { getFullImageUrl, getMedicineImageSource } from '../utils/image';
 
 const C = {
   primary: '#0c888d',
@@ -92,16 +92,12 @@ export default function MedicineCard({ med, containerStyle, compact = false }) {
 
       {/* ── Product Image ── */}
       <View style={[styles.medImageWrap, compact && styles.medImageWrapCompact]}>
-        {displayImage && !imgFailed ? (
-          <Image
-            source={{ uri: displayImage }}
-            style={styles.medImage}
-            resizeMode="contain"
-            onError={() => setImgFailed(true)}
-          />
-        ) : (
-          <Ionicons name="medical" size={compact ? 22 : 32} color="#CBD5E1" />
-        )}
+        <Image
+          source={getMedicineImageSource(med.images || med.image, imgFailed)}
+          style={styles.medImage}
+          resizeMode="contain"
+          onError={() => setImgFailed(true)}
+        />
       </View>
 
       {/* ── Medicine Details ── */}

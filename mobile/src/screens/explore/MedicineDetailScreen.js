@@ -4,7 +4,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useCart } from '../../context/CartContext';
 import { rs, rv, rm, spacing, radius } from '../../utils/responsive';
-import { getFullImageUrl, getAllImageUrls } from '../../utils/image';
+import { getFullImageUrl, getAllImageUrls, getMedicineImageSource, DEFAULT_MEDICINE_IMAGE_SOURCE } from '../../utils/image';
 import MedicineCard from '../../components/MedicineCard';
 import RenderHtml from 'react-native-render-html';
 import api from '../../services/api';
@@ -42,16 +42,12 @@ function SubstituteCard({ item, navigation, addToCart }) {
         onPress={() => navigation.push('MedicineDetail', { medicine: item })}
       >
         <View style={styles.subImageWrap}>
-          {subImage && !imgError ? (
-            <Image 
-              source={{ uri: subImage }} 
-              style={styles.subImage} 
-              resizeMode="contain" 
-              onError={() => setImgError(true)}
-            />
-          ) : (
-            <Ionicons name="medical" size={32} color="#CBD5E1" />
-          )}
+          <Image 
+            source={getMedicineImageSource(item.images || item.image, imgError)} 
+            style={styles.subImage} 
+            resizeMode="contain" 
+            onError={() => setImgError(true)}
+          />
           {/* Savings Badge */}
           <View style={styles.subSavingsBadgeWrap}>
             {isCheaper ? (
@@ -415,7 +411,11 @@ export default function MedicineDetailScreen({ navigation, route }) {
             </View>
           ) : (
             <View style={[styles.imageWrap, { width }]}>
-              <Ionicons name="medical" size={100} color="#E2E8F0" />
+              <Image
+                source={DEFAULT_MEDICINE_IMAGE_SOURCE}
+                style={styles.image}
+                resizeMode="contain"
+              />
             </View>
           )}
 

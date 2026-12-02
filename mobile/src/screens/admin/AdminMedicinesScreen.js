@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import api from '../../services/api';
 import { rs, rv, rm, spacing, radius } from '../../utils/responsive';
 import Pagination from '../../components/admin/Pagination';
-import { getFullImageUrl } from '../../utils/image';
+import { getFullImageUrl, getMedicineImageSource } from '../../utils/image';
 import AdminListControls from '../../components/admin/AdminListControls';
 import { AlertService } from '../../services/AlertService';
 import { downloadAuthorizedFile } from '../../utils/orderWorkflow';
@@ -295,11 +295,7 @@ export default function AdminMedicinesScreen({ navigation, route }) {
       <View style={[styles.card, { flexDirection: 'column', alignItems: 'stretch' }]}>
         <View style={{flexDirection: 'row', alignItems: 'flex-start', marginBottom: 12}}>
           <View style={[styles.imageContainer, { width: rv(56), height: rv(56), borderRadius: 8, backgroundColor: '#F1F5F9' }]}>
-            {item.images && getFullImageUrl(item.images) ? (
-               <Image source={{uri: getFullImageUrl(item.images)}} style={[styles.itemImage, {width: '100%', height: '100%', borderRadius: 8}]} resizeMode="cover" />
-            ) : (
-               <Ionicons name="medical-outline" size={32} color="#CBD5E1" />
-            )}
+            <Image source={getMedicineImageSource(item.images)} style={[styles.itemImage, {width: '100%', height: '100%', borderRadius: 8}]} resizeMode="contain" />
           </View>
           <View style={{flex: 1, paddingLeft: rs(12)}}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>

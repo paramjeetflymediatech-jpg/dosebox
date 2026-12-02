@@ -2,7 +2,7 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import React, { useState, useEffect } from 'react';
 import { 
   View, Text, StyleSheet, TouchableOpacity, FlatList, 
-  ActivityIndicator, Modal, TextInput, Alert, RefreshControl, Image
+  ActivityIndicator, Modal, TextInput, Alert, RefreshControl, Image, ScrollView
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import api from '../../services/api';
@@ -10,18 +10,60 @@ import { rs, rv, rm, spacing, radius } from '../../utils/responsive';
 import Pagination from '../../components/admin/Pagination';
 import AdminListControls from '../../components/admin/AdminListControls';
 import { getFullImageUrl } from '../../utils/image';
+import { isStaffRole, getDepartmentForRole, PERMISSION_DEFINITIONS } from '../../utils/rbac';
+import { exportRowsToCsvMobile } from '../../utils/exportCsv';
 import { AlertService } from '../../services/AlertService';
 
 export default function AdminUsersScreen({ navigation }) {
   const [data, setData] = useState([]);
   const [roles, setRoles] = useState([]);
+  const [userTypeTab, setUserTypeTab] = useState('all'); // 'all' | 'customer' | 'employee'
+  const [departmentFilter, setDepartmentFilter] = useState('all');
+  const [registeredFrom, setRegisteredFrom] = useState('');
+  const [registeredTo, setRegisteredTo] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [sortOrder, setSortOrder] = useState('date_desc');
 
+  const getUserType = (item) => {
+    if (item.userType) return item.userType;
+    const roleName = (typeof item.role === 'string' ? item.role : item.role?.name) || (item.roleDetail && item.roleDetail.name) || 'Customer';
+    return isStaffRole(roleName) ? 'employee' : 'customer';
+  };
+
+  const getUserDepartment = (item) => {
+    if (item.department) return item.department;
+    return getDepartmentForRole(item);
+  };
+
+  const customerCount = data.filter((u) => getUserType(u) === 'customer').length;
+  const employeeCount = data.filter((u) => getUserType(u) === 'employee').length;
+  const departmentOptions = Array.from(new Set(data.map((u) => getUserDepartment(u)).filter(Boolean)));
+
   let filteredData = data.filter(item => {
     if (!item || typeof item !== 'object') return false;
     const matchesSearch = Object.values(item).some(val => val !== null && val !== undefined && String(val).toLowerCase().includes(searchQuery.toLowerCase()));
+
+    const uType = getUserType(item);
+    if (userTypeTab !== 'all' && uType !== userTypeTab) return false;
+
+    const uDept = getUserDepartment(item);
+    if (departmentFilter !== 'all' && uDept.toLowerCase() !== departmentFilter.toLowerCase()) return false;
+
+    if (registeredFrom.trim()) {
+      const fromDt = new Date(registeredFrom.trim());
+      if (!Number.isNaN(fromDt.getTime())) {
+        fromDt.setHours(0, 0, 0, 0);
+        if (new Date(item.createdAt) < fromDt) return false;
+      }
+    }
+    if (registeredTo.trim()) {
+      const toDt = new Date(registeredTo.trim());
+      if (!Number.isNaN(toDt.getTime())) {
+        toDt.setHours(23, 59, 59, 999);
+        if (new Date(item.createdAt) > toDt) return false;
+      }
+    }
     
     let matchesStatus = true;
     const itemStatus = (item.status || 'active').toLowerCase();
@@ -105,6 +147,7 @@ export default function AdminUsersScreen({ navigation }) {
       email: item ? (item.email !== undefined ? String(item.email) : '') : '',
       phone: item ? (item.phone !== undefined ? String(item.phone) : '') : '',
       password: '',
+      status: item?.status ? String(item.status) : 'active',
       roleId: defaultRoleId,
       role: item ? (item.role?.name || (typeof item.role === 'string' ? item.role : '')) : 'Customer',
     });
@@ -118,6 +161,7 @@ export default function AdminUsersScreen({ navigation }) {
         name: formData.name,
         email: formData.email,
         phone: formData.phone || undefined,
+        status: formData.status || 'active',
         roleId: formData.roleId || undefined,
         role: formData.role || undefined,
         ...(formData.password ? { password: formData.password } : {}),
@@ -156,6 +200,8 @@ export default function AdminUsersScreen({ navigation }) {
     const formattedDate = new Date(item.createdAt).toLocaleDateString();
     const roleName = (typeof item.role === 'string' ? item.role : item.role?.name) || (item.roleDetail && item.roleDetail.name) || (item.roleId === 1 || item.roleId === '1' ? 'Admin' : 'Customer');
     const displayStatus = item.status || 'Active';
+    const uType = getUserType(item);
+    const uDept = getUserDepartment(item);
     
     return (
       <View style={[styles.card, { flexDirection: 'column', alignItems: 'stretch' }]}>
@@ -172,7 +218,17 @@ export default function AdminUsersScreen({ navigation }) {
           )}
           <View style={{ marginLeft: 12, flex: 1 }}>
             <Text style={[styles.cardTitle, {marginBottom: 0}]}>{item.name || 'Untitled'} <Text style={{fontSize: 12, color: '#94A3B8'}}>#{item.id}</Text></Text>
-            <Text style={{ fontSize: 13, color: '#64748B', marginTop: 2, fontWeight: '500' }}>{roleName}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3, flexWrap: 'wrap' }}>
+              <View style={{ backgroundColor: uType === 'employee' ? '#EDE9FE' : '#E0F2FE', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 }}>
+                <Text style={{ fontSize: 10.5, fontWeight: '800', color: uType === 'employee' ? '#6D28D9' : '#0369A1' }}>
+                  {uType === 'employee' ? 'Employee' : 'Customer'}
+                </Text>
+              </View>
+              <Text style={{ fontSize: 12.5, color: '#475569', fontWeight: '600' }}>{roleName}</Text>
+            </View>
+            {uType === 'employee' && uDept ? (
+              <Text style={{ fontSize: 11, color: '#0F766E', fontWeight: '600', marginTop: 2 }}>Dept: {uDept}</Text>
+            ) : null}
           </View>
           <View style={{backgroundColor: displayStatus.toLowerCase() === 'active' ? '#DCFCE7' : '#FEE2E2', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12}}>
             <Text style={{fontSize: 12, color: displayStatus.toLowerCase() === 'active' ? '#166534' : '#991B1B', fontWeight: '700', textTransform: 'capitalize'}}>
@@ -213,8 +269,26 @@ export default function AdminUsersScreen({ navigation }) {
         <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }}>
           <Ionicons name="arrow-back" size={rs(24)} color="#0F172A" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Users</Text>
-        <View style={{ width: rm(24) }} />
+        <Text style={styles.headerTitle}>Users &amp; Employees</Text>
+        <TouchableOpacity
+          style={{ backgroundColor: '#CCFBF1', paddingHorizontal: rs(10), paddingVertical: rv(5), borderRadius: radius.sm }}
+          onPress={() => {
+            const rows = filteredData.map((u) => ({
+              ID: u.id,
+              Name: u.name || '',
+              Type: getUserType(u) === 'employee' ? 'Company Employee' : 'Customer',
+              Role: (typeof u.role === 'string' ? u.role : u.role?.name) || 'Customer',
+              Department: getUserDepartment(u) || '',
+              Email: u.email || '',
+              Phone: u.phone || '',
+              Status: u.status || 'Active',
+              'Registered Date': u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '',
+            }));
+            exportRowsToCsvMobile(rows, `dosebox_${userTypeTab}_accounts`);
+          }}
+        >
+          <Text style={{ fontSize: rm(11), fontWeight: '800', color: '#0F766E' }}>CSV</Text>
+        </TouchableOpacity>
       </View>
 
       {loading ? (
@@ -223,6 +297,64 @@ export default function AdminUsersScreen({ navigation }) {
         </View>
       ) : (
         <>
+      {/* User Type Tabs (Customers vs Employees) */}
+      <View style={{ backgroundColor: '#fff', paddingHorizontal: spacing.md, paddingTop: rv(10), borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
+        <View style={{ flexDirection: 'row', gap: rs(8), marginBottom: rv(8) }}>
+          {[
+            { id: 'all', label: `All (${data.length})` },
+            { id: 'customer', label: `Customers (${customerCount})` },
+            { id: 'employee', label: `Employees (${employeeCount})` },
+          ].map((tab) => {
+            const active = userTypeTab === tab.id;
+            return (
+              <TouchableOpacity
+                key={tab.id}
+                style={{ flex: 1, paddingVertical: rv(7), borderRadius: radius.md, alignItems: 'center', backgroundColor: active ? '#1F5C52' : '#F1F5F9' }}
+                onPress={() => { setUserTypeTab(tab.id); setCurrentPage(1); }}
+              >
+                <Text style={{ fontSize: rm(11.5), fontWeight: '800', color: active ? '#fff' : '#475569' }}>{tab.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {userTypeTab !== 'customer' && departmentOptions.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: rs(6), paddingBottom: rv(8) }}>
+            {['all', ...departmentOptions].map((dept) => {
+              const active = departmentFilter === dept;
+              return (
+                <TouchableOpacity
+                  key={dept}
+                  style={{ paddingHorizontal: rs(10), paddingVertical: rv(4), borderRadius: radius.full, backgroundColor: active ? '#EDE9FE' : '#F8FAFC', borderWidth: 1, borderColor: active ? '#7C3AED' : '#E2E8F0' }}
+                  onPress={() => { setDepartmentFilter(dept); setCurrentPage(1); }}
+                >
+                  <Text style={{ fontSize: rm(11), fontWeight: '700', color: active ? '#5B21B6' : '#64748B' }}>
+                    {dept === 'all' ? 'All Depts' : dept}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
+
+        <View style={{ flexDirection: 'row', gap: rs(6), paddingBottom: rv(8) }}>
+          <TextInput
+            style={{ flex: 1, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: radius.sm, paddingHorizontal: rs(8), paddingVertical: rv(5), fontSize: rm(11.5), color: '#0F172A' }}
+            value={registeredFrom}
+            onChangeText={(v) => { setRegisteredFrom(v); setCurrentPage(1); }}
+            placeholder="Reg From (YYYY-MM-DD)"
+            placeholderTextColor="#94A3B8"
+          />
+          <TextInput
+            style={{ flex: 1, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: radius.sm, paddingHorizontal: rs(8), paddingVertical: rv(5), fontSize: rm(11.5), color: '#0F172A' }}
+            value={registeredTo}
+            onChangeText={(v) => { setRegisteredTo(v); setCurrentPage(1); }}
+            placeholder="Reg To (YYYY-MM-DD)"
+            placeholderTextColor="#94A3B8"
+          />
+        </View>
+      </View>
+
       {/* AdminListControls for Search, Filter, Sort */}
       <AdminListControls
         searchQuery={searchQuery}
@@ -315,21 +447,70 @@ export default function AdminUsersScreen({ navigation }) {
                   numberOfLines={1}
                 />
               </View>
-              {!isEditing && (
-                <View style={styles.fieldBox}>
-                  <Text style={styles.fieldLabel}>Password *</Text>
-                  <TextInput
-                    style={[styles.input, null]}
-                    value={String(formData.password || '')}
-                    onChangeText={txt => setFormData({...formData, password: txt})}
-                    placeholder="Enter password"
-                    placeholderTextColor="#94A3B8"
-                    secureTextEntry
-                    multiline={false}
-                    numberOfLines={1}
-                  />
+              <View style={styles.fieldBox}>
+                <Text style={styles.fieldLabel}>Phone</Text>
+                <TextInput
+                  style={[styles.input, null]}
+                  value={String(formData.phone || '')}
+                  onChangeText={txt => setFormData({...formData, phone: txt})}
+                  placeholder="Enter phone number"
+                  placeholderTextColor="#94A3B8"
+                  keyboardType="phone-pad"
+                  multiline={false}
+                  numberOfLines={1}
+                />
+              </View>
+              <View style={styles.fieldBox}>
+                <Text style={styles.fieldLabel}>
+                  {isEditing ? 'New Password (leave blank to keep current)' : 'Password *'}
+                </Text>
+                <TextInput
+                  style={[styles.input, null]}
+                  value={String(formData.password || '')}
+                  onChangeText={txt => setFormData({...formData, password: txt})}
+                  placeholder={isEditing ? 'Optional new password' : 'Enter password'}
+                  placeholderTextColor="#94A3B8"
+                  secureTextEntry
+                  multiline={false}
+                  numberOfLines={1}
+                />
+              </View>
+              <View style={styles.fieldBox}>
+                <Text style={styles.fieldLabel}>Account Status</Text>
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  {['active', 'suspended'].map((st) => {
+                    const isActive = (formData.status || 'active') === st;
+                    const activeColor = st === 'suspended' ? '#B91C1C' : '#1F5C52';
+                    const activeBg = st === 'suspended' ? '#FEE2E2' : '#EAF4F2';
+                    return (
+                      <TouchableOpacity
+                        key={st}
+                        onPress={() => setFormData({ ...formData, status: st })}
+                        style={{
+                          flex: 1,
+                          paddingVertical: 10,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: isActive ? activeColor : '#E2E8F0',
+                          backgroundColor: isActive ? activeBg : '#F8FAFC',
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 13,
+                            fontWeight: isActive ? '700' : '600',
+                            color: isActive ? activeColor : '#475569',
+                            textTransform: 'capitalize',
+                          }}
+                        >
+                          {st}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
-              )}
+              </View>
               <View style={styles.fieldBox}>
                 <Text style={styles.fieldLabel}>Role / Department</Text>
                 {roles.length > 0 ? (
@@ -368,6 +549,68 @@ export default function AdminUsersScreen({ navigation }) {
                   />
                 )}
               </View>
+              {(() => {
+                const selectedRole = roles.find((r) => Number(r.id) === Number(formData.roleId));
+                const activePerms = Array.isArray(selectedRole?.permissions) ? selectedRole.permissions : [];
+                const permLabels = activePerms.map((key) => {
+                  const found = PERMISSION_DEFINITIONS.find((p) => p.key === key);
+                  return found ? found.label : key;
+                });
+                return (
+                  <View
+                    style={{
+                      backgroundColor: '#F8FAFC',
+                      borderWidth: 1,
+                      borderColor: '#E2E8F0',
+                      borderRadius: 12,
+                      padding: 12,
+                      marginBottom: rv(12),
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Ionicons name="shield-checkmark-outline" size={16} color="#1F5C52" />
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A', textTransform: 'uppercase' }}>
+                          Team Authorizations ({permLabels.length})
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setModalVisible(false);
+                          navigation.navigate('AdminRoles');
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#1F5C52' }}>
+                          Manage Team Authorizations →
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                    {permLabels.length > 0 ? (
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                        {permLabels.map((label) => (
+                          <View
+                            key={label}
+                            style={{
+                              backgroundColor: '#EAF4F2',
+                              paddingHorizontal: 8,
+                              paddingVertical: 4,
+                              borderRadius: 8,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '600', color: '#1F5C52' }}>
+                              {label}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    ) : (
+                      <Text style={{ fontSize: 12, color: '#64748B' }}>
+                        No team portal authorizations assigned to this role.
+                      </Text>
+                    )}
+                  </View>
+                );
+              })()}
                 </View>
               )}
             />

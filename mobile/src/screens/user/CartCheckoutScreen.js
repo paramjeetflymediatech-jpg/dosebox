@@ -23,7 +23,7 @@ import { useCart } from '../../context/CartContext';
 import { useLocation } from '../../context/LocationContext';
 import { rs, rv, rm, spacing, radius } from '../../utils/responsive';
 import api from '../../services/api';
-import { getFullImageUrl } from '../../utils/image';
+import { getFullImageUrl, getMedicineImageSource } from '../../utils/image';
 import PermissionsService from '../../services/PermissionsService';
 import Geolocation from '@react-native-community/geolocation';
 import MedicineCard from '../../components/MedicineCard';
@@ -919,17 +919,11 @@ export default function CartCheckoutScreen({ navigation }) {
                             onPress={() => navigation.navigate('MedicineDetail', { medicine: item })}
                             style={styles.cartCardImageWrap}
                           >
-                            {item.image ? (
-                              <Image 
-                                source={{ uri: getFullImageUrl(item.image) }} 
-                                style={styles.cartCardImage} 
-                                resizeMode="contain" 
-                              />
-                            ) : (
-                              <View style={styles.cartCardImageFallback}>
-                                <Ionicons name="medical" size={rs(24)} color="#CBD5E1" />
-                              </View>
-                            )}
+                            <Image 
+                              source={getMedicineImageSource(item.image)} 
+                              style={styles.cartCardImage} 
+                              resizeMode="contain" 
+                            />
                             {/* Discount Badge on Image */}
                             {hasDiscount && discountPct > 0 && (
                               <View style={styles.imgDiscountBadge}>

@@ -24,7 +24,10 @@ export default function UserProfileEditScreen({ navigation }) {
     bloodGroup: '',
     height: '',
     weight: '',
+    dlNo: '',
+    gstin: '',
   });
+  const [fieldVisibility, setFieldVisibility] = useState({ showDlNo: true, showGstin: true });
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
@@ -36,6 +39,13 @@ export default function UserProfileEditScreen({ navigation }) {
       const res = await api.get('/account/profile');
       if (res.data?.success) {
         const profile = res.data.data;
+        const vis = res.data.visibility;
+        if (vis) {
+          setFieldVisibility({
+            showDlNo: vis.showDlNo !== false,
+            showGstin: vis.showGstin !== false,
+          });
+        }
         setFormData({
           name: profile.name || '',
           phone: profile.phone || '',
@@ -45,6 +55,8 @@ export default function UserProfileEditScreen({ navigation }) {
           bloodGroup: profile.bloodGroup || '',
           height: profile.height ? String(profile.height) : '',
           weight: profile.weight ? String(profile.weight) : '',
+          dlNo: profile.dlNo || '',
+          gstin: profile.gstin || '',
         });
       }
     } catch (err) {
@@ -211,6 +223,22 @@ export default function UserProfileEditScreen({ navigation }) {
       newErrors.bloodGroup = 'E.g. A+, O-, B+';
     }
 
+    if (fieldVisibility.showDlNo && formData.dlNo.trim()) {
+      const dl = formData.dlNo.trim();
+      if (dl.length < 4 || dl.length > 50) {
+        newErrors.dlNo = 'Drug License No. must be 4–50 characters';
+      } else if (!/^[A-Za-z0-9/\-.\s]+$/.test(dl)) {
+        newErrors.dlNo = 'Contains invalid characters (letters, numbers, /, -, . only)';
+      }
+    }
+
+    if (fieldVisibility.showGstin && formData.gstin.trim()) {
+      const gst = formData.gstin.trim().toUpperCase();
+      if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(gst)) {
+        newErrors.gstin = 'Invalid GSTIN format (e.g. 07AAAAA0000A1Z5)';
+      }
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -227,7 +255,10 @@ export default function UserProfileEditScreen({ navigation }) {
 
     setSaving(true);
     try {
-      const res = await api.put('/account/profile', formData);
+      const payload = { ...formData };
+      if (!fieldVisibility.showDlNo) delete payload.dlNo;
+      if (!fieldVisibility.showGstin) delete payload.gstin;
+      const res = await api.put('/account/profile', payload);
       if (res.data?.success) {
         // Update local storage user info
         const userStr = await AsyncStorage.getItem('user');
@@ -459,6 +490,46 @@ export default function UserProfileEditScreen({ navigation }) {
                 </View>
                 {errors.bloodGroup && <Text style={styles.errorText}>{errors.bloodGroup}</Text>}
               </View>
+
+              {fieldVisibility.showDlNo && (
+                <View style={styles.formGroup}>
+                  <Text style={styles.label}>Drug License No. (D.L. No.)</Text>
+                  <View style={[styles.inputContainer, errors.dlNo && styles.inputError]}>
+                    <Ionicons name="document-text-outline" size={rm(20)} color={errors.dlNo ? "#EF4444" : "#94A3B8"} style={styles.inputIcon} />
+                    <TextInput
+                      style={styles.input}
+                      value={formData.dlNo}
+                      onChangeText={(text) => { setFormData({ ...formData, dlNo: text.slice(0, 50) }); setErrors({ ...errors, dlNo: null }); }}
+                      placeholder="e.g. 20B/21B-DL12345"
+                      placeholderTextColor="#94A3B8"
+                    />
+                  </View>
+                  {errors.dlNo && <Text style={styles.errorText}>{errors.dlNo}</Text>}
+                </View>
+              )}
+
+              {fieldVisibility.showGstin && (
+                <View style={styles.formGroup}>
+                  <Text style={styles.label}>GSTIN</Text>
+                  <View style={[styles.inputContainer, errors.gstin && styles.inputError]}>
+                    <Ionicons name="receipt-outline" size={rm(20)} color={errors.gstin ? "#EF4444" : "#94A3B8"} style={styles.inputIcon} />
+                    <TextInput
+                      style={styles.input}
+                      value={formData.gstin}
+                      onChangeText={(text) => {
+                        const cleaned = text.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 15);
+                        setFormData({ ...formData, gstin: cleaned });
+                        setErrors({ ...errors, gstin: null });
+                      }}
+                      placeholder="e.g. 07AAAAA0000A1Z5"
+                      placeholderTextColor="#94A3B8"
+                      autoCapitalize="characters"
+                      maxLength={15}
+                    />
+                  </View>
+                  {errors.gstin && <Text style={styles.errorText}>{errors.gstin}</Text>}
+                </View>
+              )}
             </View>
 
           </ScrollView>

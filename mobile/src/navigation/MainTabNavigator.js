@@ -10,6 +10,7 @@ import BrowseMedicinesScreen from '../screens/user/BrowseMedicinesScreen';
 import CartCheckoutScreen from '../screens/user/CartCheckoutScreen';
 import ProceedScreen from '../screens/user/ProceedScreen';
 import ProfileScreen from '../screens/user/ProfileScreen';
+import PartnerRegistrationScreen from '../screens/explore/PartnerRegistrationScreen';
 
 import api from '../services/api';
 import { rs, rv, rm, TAB_BAR_HEIGHT } from '../utils/responsive';
@@ -108,6 +109,16 @@ export default function MainTabNavigator() {
           tabBarLabel: 'Explore',
           tabBarIcon: ({ color, focused }) => (
             <TabIcon iconName={focused ? 'compass' : 'compass-outline'} color={color} focused={focused} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="PartnerTab"
+        component={PartnerRegistrationScreen}
+        options={{
+          tabBarLabel: 'Partner',
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon iconName={focused ? 'briefcase' : 'briefcase-outline'} color={color} focused={focused} />
           ),
         }}
       />

@@ -1,17 +1,39 @@
 import { API_URL } from '../config/env';
 
+export const DEFAULT_MEDICINE_IMAGE_SOURCE = require('../assets/images/default-medicine.jpg');
+
+const INVALID_IMAGE_ENTRIES = new Set([
+  '',
+  'url',
+  'null',
+  'undefined',
+  '[]',
+  '/images/capsule-placeholder.png',
+]);
+
+function isInvalidOrBrokenPlaceholder(uri) {
+  if (!uri || typeof uri !== 'string') return true;
+  const trimmed = uri.trim();
+  const lower = trimmed.toLowerCase();
+  if (INVALID_IMAGE_ENTRIES.has(lower)) return true;
+  if (lower.includes('photo-1584308666744-24d5c474f2ae') || lower.includes('photo-1584308666744-24d5e478ac6d')) {
+    return true;
+  }
+  return false;
+}
+
 export const getFullImageUrl = (imgUri) => {
   if (!imgUri) return null;
   
   let parsedUri = imgUri;
   if (Array.isArray(imgUri)) {
-    parsedUri = imgUri.length > 0 ? imgUri[0] : null;
+    parsedUri = imgUri.find((u) => typeof u === 'string' && !isInvalidOrBrokenPlaceholder(u)) || null;
   } else {
     try {
-      if (typeof imgUri === 'string' && imgUri.startsWith('[')) {
+      if (typeof imgUri === 'string' && imgUri.trim().startsWith('[')) {
         const parsed = JSON.parse(imgUri);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          parsedUri = parsed[0];
+          parsedUri = parsed.find((u) => typeof u === 'string' && !isInvalidOrBrokenPlaceholder(u)) || null;
         } else {
           parsedUri = null;
         }
@@ -20,11 +42,12 @@ export const getFullImageUrl = (imgUri) => {
   }
 
   // Filter out invalid strings that are not real paths
-  if (parsedUri === 'url' || parsedUri === '[]' || parsedUri === '') {
+  if (isInvalidOrBrokenPlaceholder(parsedUri)) {
     parsedUri = null;
   }
 
   if (!parsedUri || typeof parsedUri !== 'string') return null;
+  parsedUri = parsedUri.trim();
 
   const baseUrl = API_URL.replace(/\/api\/?$/, '');
 
@@ -47,6 +70,12 @@ export const getFullImageUrl = (imgUri) => {
   return parsedUri || null;
 };
 
+export const getMedicineImageSource = (imgUri, hasError = false) => {
+  if (hasError) return DEFAULT_MEDICINE_IMAGE_SOURCE;
+  const resolved = getFullImageUrl(imgUri);
+  return resolved ? { uri: resolved } : DEFAULT_MEDICINE_IMAGE_SOURCE;
+};
+
 export const getAllImageUrls = (imgData) => {
   if (!imgData) return [];
 
@@ -62,7 +91,7 @@ export const getAllImageUrls = (imgData) => {
           rawList = parsed;
         }
       } catch (e) {}
-    } else if (trimmed && trimmed !== 'url' && trimmed !== '[]') {
+    } else if (!isInvalidOrBrokenPlaceholder(trimmed)) {
       rawList = [trimmed];
     }
   }
@@ -70,7 +99,7 @@ export const getAllImageUrls = (imgData) => {
   const baseUrl = API_URL.replace(/\/api\/?$/, '');
 
   return rawList
-    .filter(item => item && typeof item === 'string' && item !== 'url' && item !== '[]' && item.trim() !== '')
+    .filter(item => item && typeof item === 'string' && !isInvalidOrBrokenPlaceholder(item))
     .map(item => {
       let trimmed = item.trim();
       if (trimmed.startsWith('http://localhost:3000') || trimmed.startsWith('http://127.0.0.1:3000')) {
