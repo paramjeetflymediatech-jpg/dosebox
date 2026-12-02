@@ -9,7 +9,7 @@ import { AlertService } from '../../services/AlertService';
 
 export default function AdminPrescriptionReviewScreen({ route, navigation }) {
   const { prescription } = route.params;
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(prescription?.pharmacistNotes || '');
   const [items, setItems] = useState([]);
   const [processing, setProcessing] = useState(false);
 
@@ -124,17 +124,15 @@ export default function AdminPrescriptionReviewScreen({ route, navigation }) {
     setItems(items.filter((_, i) => i !== index));
   };
 
-  const handleApprove = async () => {
-    // Validate stock
-    const outOfStock = items.find(item => item.product && item.requestedQuantity > item.product.stock);
-    if (outOfStock) {
-      AlertService.show({ type: 'error', title: 'Insufficient Stock', message: `${outOfStock.product.name} only has ${outOfStock.product.stock} in stock.` });
-      return;
-    }
-    
-    // Ensure all items have a product
-    if (items.length > 0 && items.some(item => !item.product)) {
-      AlertService.show({ type: 'error', title: 'Missing Product', message: 'All items must be mapped to a product before approval.' });
+  const handleApprove = async (withDraftCart = false) => {
+    const mappedItems = withDraftCart ? items.filter(i => i.product) : [];
+
+    if (withDraftCart && items.length > 0 && items.some(item => !item.product)) {
+      AlertService.show({
+        type: 'error',
+        title: 'Unmapped Items',
+        message: 'Remove unmapped items or tap "Approve Rx (Review Completed)" directly.',
+      });
       return;
     }
 
@@ -142,9 +140,9 @@ export default function AdminPrescriptionReviewScreen({ route, navigation }) {
     try {
       const res = await api.post('/admin/prescriptions/approve', {
         prescriptionId: prescription.id,
-        userId: prescription.userId,
+        userId: prescription.userId || prescription.user?.id,
         notes,
-        items: items.filter(i => i.product).map(i => ({
+        items: mappedItems.map(i => ({
           medicineId: i.product.id,
           quantity: i.requestedQuantity,
           price: i.product.discountPrice || i.product.price,
@@ -152,13 +150,17 @@ export default function AdminPrescriptionReviewScreen({ route, navigation }) {
         }))
       });
       if (res.data?.success) {
-        AlertService.show({ type: 'success', title: 'Approved', message: 'Prescription approved & Draft Cart created.' });
+        AlertService.show({
+          type: 'success',
+          title: 'Approved (Review Completed)',
+          message: res.data?.message || (withDraftCart ? 'Prescription approved & Draft Cart created.' : 'Prescription approved directly.'),
+        });
         navigation.goBack();
       } else {
         AlertService.show({ type: 'error', title: 'Error', message: res.data?.message || 'Failed to approve' });
       }
     } catch (error) {
-      AlertService.show({ type: 'error', title: 'Error', message: 'Failed to approve prescription' });
+      AlertService.show({ type: 'error', title: 'Error', message: error?.response?.data?.message || 'Failed to approve prescription' });
     } finally {
       setProcessing(false);
     }
@@ -242,8 +244,20 @@ export default function AdminPrescriptionReviewScreen({ route, navigation }) {
 
         {/* Draft Cart */}
         <View style={styles.section}>
+          <View style={{ backgroundColor: '#F0FDFA', borderWidth: 1, borderColor: '#99F6E4', borderRadius: radius.md, padding: spacing.md, marginBottom: rv(12) }}>
+            <Text style={{ fontSize: rm(13), fontWeight: '800', color: '#115E59' }}>Direct Verification Supported</Text>
+            <Text style={{ fontSize: rm(12), color: '#0F766E', marginTop: rv(2), lineHeight: rv(17) }}>
+              Customers who already placed an order do not need a Draft Cart. Tap "Approve Rx (Review Completed)" directly below.
+            </Text>
+            {Array.isArray(prescription?.orders) && prescription.orders.length > 0 && (
+              <Text style={{ fontSize: rm(12), fontWeight: '700', color: '#134E4A', marginTop: rv(6) }}>
+                Linked Order(s): {prescription.orders.map(o => `#OD-${o.id} (${o.status})`).join(', ')}
+              </Text>
+            )}
+          </View>
+
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Build Draft Cart</Text>
+            <Text style={styles.sectionTitle}>Optional: Build Draft Cart</Text>
             <TouchableOpacity onPress={() => { setEditingItemIndex(null); setSearchModalVisible(true); }}>
               <Text style={styles.addText}>+ Add Item</Text>
             </TouchableOpacity>
@@ -291,28 +305,40 @@ export default function AdminPrescriptionReviewScreen({ route, navigation }) {
             </View>
           ))}
           {items.length === 0 && (
-            <Text style={{color: '#64748B', textAlign: 'center', marginVertical: 16}}>No items in cart.</Text>
+            <Text style={{color: '#64748B', textAlign: 'center', marginVertical: 16}}>
+              No Draft Cart items needed — ready to approve prescription directly.
+            </Text>
           )}
         </View>
       </ScrollView>
 
       {/* Footer Actions */}
-      <View style={styles.footer}>
+      <View style={[styles.footer, { gap: 8 }]}>
         <TouchableOpacity 
-          style={[styles.footerBtn, {backgroundColor: '#FEE2E2', marginRight: 12}]}
+          style={[styles.footerBtn, {backgroundColor: '#FEE2E2', flex: 0.9}]}
           onPress={handleReject}
           disabled={processing}
         >
-          <Text style={[styles.footerBtnText, {color: '#B91C1C'}]}>Reject</Text>
+          <Text style={[styles.footerBtnText, {color: '#B91C1C', fontSize: rm(13)}]}>Reject</Text>
         </TouchableOpacity>
         
         <TouchableOpacity 
-          style={[styles.footerBtn, {backgroundColor: '#10B981', flex: 2}]}
-          onPress={handleApprove}
+          style={[styles.footerBtn, {backgroundColor: '#0D9488', flex: 1.8}]}
+          onPress={() => handleApprove(false)}
           disabled={processing}
         >
-          {processing ? <ActivityIndicator color="#fff" /> : <Text style={styles.footerBtnText}>Approve & Create Cart</Text>}
+          {processing ? <ActivityIndicator color="#fff" /> : <Text style={[styles.footerBtnText, { fontSize: rm(13), textAlign: 'center' }]}>Approve Rx (Review Completed)</Text>}
         </TouchableOpacity>
+
+        {items.some(i => i.product) && (
+          <TouchableOpacity 
+            style={[styles.footerBtn, {backgroundColor: '#10B981', flex: 1.4}]}
+            onPress={() => handleApprove(true)}
+            disabled={processing}
+          >
+            <Text style={[styles.footerBtnText, { fontSize: rm(12), textAlign: 'center' }]}>+ Draft Cart</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Search Modal */}

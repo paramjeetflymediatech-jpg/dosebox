@@ -5,9 +5,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '../../services/api';
 import { rs, rv, rm, spacing, radius } from '../../utils/responsive';
+import { normalizeRoleName, getDepartmentForRole, hasPermission } from '../../utils/rbac';
+import { downloadAuthorizedFile } from '../../utils/orderWorkflow';
 
 export default function AdminDashboardScreen({ navigation }) {
   const [kpis, setKpis] = useState(null);
+  const [inventoryAlertItems, setInventoryAlertItems] = useState([]);
+  const [inventoryAlertSummary, setInventoryAlertSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [user, setUser] = useState(null);
@@ -20,6 +24,8 @@ export default function AdminDashboardScreen({ navigation }) {
       const res = await api.get('/admin/dashboard');
       if (res.data?.success) {
         setKpis(res.data.data.kpis);
+        setInventoryAlertItems(res.data.data.inventoryAlertItems || []);
+        setInventoryAlertSummary(res.data.data.inventoryAlertSummary || null);
       }
     } catch (err) {
       console.log('Failed to fetch admin stats:', err);
@@ -60,6 +66,11 @@ export default function AdminDashboardScreen({ navigation }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#1F5C52']} />}
       >
         <View style={styles.header}>
+          <View style={styles.deptBadge}>
+            <Text style={styles.deptBadgeText}>
+              {normalizeRoleName(user?.canonicalRole || user?.role)} • {getDepartmentForRole(user)}
+            </Text>
+          </View>
           <Text style={styles.headerTitle}>Dashboard Overview</Text>
           <Text style={styles.headerSubtitle}>Welcome back, {user?.name || 'Admin'}</Text>
         </View>
@@ -73,11 +84,15 @@ export default function AdminDashboardScreen({ navigation }) {
           >
             <View style={styles.statHeader}>
               <View>
-                <Text style={[styles.statTitle, { color: '#E0F2FE' }]}>Total Revenue</Text>
-                <Text style={[styles.statValue, { color: '#fff', fontSize: rm(36) }]}>₹{formatCurrency(kpis?.totalRevenue)}</Text>
+                <Text style={[styles.statTitle, { color: '#E0F2FE' }]}>
+                  {hasPermission(user, 'orders.view_all') ? 'Total Revenue' : 'Department Orders'}
+                </Text>
+                <Text style={[styles.statValue, { color: '#fff', fontSize: rm(36) }]}>
+                  {hasPermission(user, 'orders.view_all') ? `₹${formatCurrency(kpis?.totalRevenue)}` : (kpis?.totalOrders?.toLocaleString() || 0)}
+                </Text>
               </View>
               <View style={[styles.iconBox, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
-                <Ionicons name="wallet-outline" size={rm(24)} color="#fff" />
+                <Ionicons name={hasPermission(user, 'orders.view_all') ? 'wallet-outline' : 'cube-outline'} size={rm(24)} color="#fff" />
               </View>
             </View>
           </TouchableOpacity>
@@ -102,7 +117,7 @@ export default function AdminDashboardScreen({ navigation }) {
             <TouchableOpacity 
               style={styles.gridCard} 
               activeOpacity={0.7}
-              onPress={() => navigation.navigate('AdminUsers')}
+              onPress={() => navigation.navigate(hasPermission(user, 'users.manage') ? 'AdminUsers' : 'AdminPrescriptions')}
             >
               <View style={styles.gridCardHeader}>
                 <View style={[styles.iconBoxSmall, { backgroundColor: '#F3E8FF' }]}>
@@ -119,7 +134,7 @@ export default function AdminDashboardScreen({ navigation }) {
             <TouchableOpacity 
               style={styles.gridCard} 
               activeOpacity={0.7}
-              onPress={() => navigation.navigate('AdminMedicines')}
+              onPress={() => navigation.navigate('AdminMedicines', { initialFilter: 'Low / Out of Stock' })}
             >
               <View style={styles.gridCardHeader}>
                 <View style={[styles.iconBoxSmall, { backgroundColor: '#FFE4E6' }]}>
@@ -146,6 +161,86 @@ export default function AdminDashboardScreen({ navigation }) {
               <Text style={styles.gridTitle}>Total Tokens</Text>
             </TouchableOpacity>
           </View>
+
+          {/* Inventory Alerts Breakdown Panel (#OD-210 / Stocking Out & Nearing Outage) */}
+          {inventoryAlertItems.length > 0 && (
+            <View style={styles.alertsPanel}>
+              <View style={styles.alertsPanelHeader}>
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="warning" size={rm(18)} color="#E11D48" />
+                    <Text style={styles.alertsPanelTitle}>
+                      Inventory Alerts ({inventoryAlertItems.length})
+                    </Text>
+                  </View>
+                  <Text style={styles.alertsPanelSub}>
+                    Out of Stock: {inventoryAlertSummary?.outOfStockCount || 0} • Nearing Outage: {inventoryAlertSummary?.nearingOutageCount || 0} • Restock: +{inventoryAlertSummary?.totalRecommendedUnits || 0}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => navigation.navigate('AdminMedicines', { initialFilter: 'Low / Out of Stock' })}
+                  style={styles.viewAllAlertsBtn}
+                >
+                  <Text style={styles.viewAllAlertsText}>View All →</Text>
+                </TouchableOpacity>
+              </View>
+
+              {(hasPermission(user, 'catalog.manage') || hasPermission(user, 'orders.step.stock') || hasPermission(user, 'orders.view_all')) && (
+                <View style={styles.exportRow}>
+                  <TouchableOpacity
+                    style={[styles.exportBtn, { backgroundColor: '#D97706' }]}
+                    onPress={() => {
+                      const d = new Date().toISOString().split('T')[0];
+                      downloadAuthorizedFile('/admin/stocks/export?format=xlsx&scope=nearing_outage', `dosebox_nearing_outage_${d}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                    }}
+                  >
+                    <Ionicons name="download-outline" size={rm(14)} color="#fff" />
+                    <Text style={styles.exportBtnText}>Nearing Outage (.xlsx)</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.exportBtn, { backgroundColor: '#E11D48' }]}
+                    onPress={() => {
+                      const d = new Date().toISOString().split('T')[0];
+                      downloadAuthorizedFile('/admin/stocks/export?format=xlsx&scope=restock', `dosebox_what_to_stock_up_${d}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                    }}
+                  >
+                    <Ionicons name="download-outline" size={rm(14)} color="#fff" />
+                    <Text style={styles.exportBtnText}>Stock-Up Report (.xlsx)</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {inventoryAlertItems.slice(0, 8).map((item) => {
+                const isNearing = item.stockStatus === 'NEARING OUTAGE';
+                return (
+                  <View key={item.medicineId} style={styles.alertItemRow}>
+                    <View style={{ flex: 1, marginRight: rs(8) }}>
+                      <Text style={styles.alertItemName} numberOfLines={1}>{item.name}</Text>
+                      <Text style={styles.alertItemMeta} numberOfLines={1}>
+                        Stock: {item.currentStock} / Min: {item.minThreshold} • Suggested: +{item.recommendedOrderQty}
+                      </Text>
+                      <View style={[styles.alertStatusPill, { backgroundColor: isNearing ? '#FEF3C7' : '#FFE4E6' }]}>
+                        <Text style={[styles.alertStatusText, { color: isNearing ? '#92400E' : '#BE123C' }]}>
+                          {item.stockStatus}
+                        </Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.restockBtn}
+                      onPress={() =>
+                        navigation.navigate('AdminMedicines', {
+                          initialFilter: 'Low / Out of Stock',
+                          restockMedicineId: item.medicineId,
+                        })
+                      }
+                    >
+                      <Text style={styles.restockBtnText}>Restock →</Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+            </View>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -181,4 +276,37 @@ const styles = StyleSheet.create({
   gridCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: rv(16) },
   gridValue: { fontSize: rm(24), fontWeight: '800', color: '#0F172A', letterSpacing: -0.5, marginBottom: rv(4) },
   gridTitle: { fontSize: rm(13), fontWeight: '600', color: '#64748B' },
+  deptBadge: { alignSelf: 'flex-start', backgroundColor: '#EAF4F2', paddingHorizontal: rs(10), paddingVertical: rv(4), borderRadius: radius.full, marginBottom: rv(8), borderWidth: 1, borderColor: '#BBF7D0' },
+  deptBadgeText: { fontSize: rm(11), fontWeight: '700', color: '#1F5C52' },
+  alertsPanel: {
+    backgroundColor: '#fff',
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: '#FECDD3',
+    overflow: 'hidden',
+    marginTop: rv(4),
+  },
+  alertsPanelHeader: {
+    backgroundColor: '#FFF1F2',
+    padding: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: '#FFE4E6',
+  },
+  alertsPanelTitle: { fontSize: rm(15), fontWeight: '800', color: '#881337' },
+  alertsPanelSub: { fontSize: rm(11), color: '#9F1239', marginTop: rv(2), fontWeight: '600' },
+  viewAllAlertsBtn: { backgroundColor: '#fff', paddingHorizontal: rs(10), paddingVertical: rv(6), borderRadius: radius.sm, borderWidth: 1, borderColor: '#FECDD3' },
+  viewAllAlertsText: { fontSize: rm(11), fontWeight: '700', color: '#BE123C' },
+  exportRow: { flexDirection: 'row', gap: rs(8), paddingHorizontal: spacing.md, paddingVertical: rv(10), backgroundColor: '#FFF8F8', borderBottomWidth: 1, borderBottomColor: '#FFE4E6' },
+  exportBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: rv(8), borderRadius: radius.sm },
+  exportBtnText: { color: '#fff', fontSize: rm(11), fontWeight: '700' },
+  alertItemRow: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  alertItemName: { fontSize: rm(14), fontWeight: '700', color: '#0F172A' },
+  alertItemMeta: { fontSize: rm(12), color: '#64748B', marginTop: rv(2) },
+  alertStatusPill: { alignSelf: 'flex-start', paddingHorizontal: rs(8), paddingVertical: rv(2), borderRadius: radius.full, marginTop: rv(6) },
+  alertStatusText: { fontSize: rm(10), fontWeight: '800' },
+  restockBtn: { backgroundColor: '#0F172A', paddingHorizontal: rs(12), paddingVertical: rv(8), borderRadius: radius.sm },
+  restockBtnText: { color: '#fff', fontSize: rm(12), fontWeight: '700' },
 });

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal, ScrollView } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { rs, rv, rm, spacing, radius } from '../../utils/responsive';
 
@@ -68,7 +68,7 @@ export default function AdminListControls({
                   <Text style={styles.closeIcon}>✕</Text>
                 </TouchableOpacity>
               </View>
-              <View style={styles.modalBody}>
+              <ScrollView style={styles.modalBody}>
                 {filterOptions.map(opt => (
                   <TouchableOpacity
                     key={opt.id}
@@ -84,7 +84,7 @@ export default function AdminListControls({
                     {filterValue === opt.id && <Ionicons name="checkmark-circle" size={rs(20)} color="#1F5C52" />}
                   </TouchableOpacity>
                 ))}
-              </View>
+              </ScrollView>
             </View>
           </View>
         </Modal>

@@ -22,6 +22,7 @@ import api from '../../services/api';
 import { AlertService } from '../../services/AlertService';
 import { COLORS, FONTS } from '../../utils/theme';
 import { rs, rv, rm } from '../../utils/responsive';
+import { getMobileRouteForUser } from '../../utils/rbac';
 
 export default function RegisterScreen({ navigation }) {
   const [authMode, setAuthMode] = useState('signup'); // 'signup' or 'login'
@@ -97,12 +98,7 @@ export default function RegisterScreen({ navigation }) {
           api.put('/account/fcm-token', { fcmToken }).catch(e => console.log('FCM sync error:', e));
         }
 
-        const userRole = data.user?.role?.toLowerCase() || '';
-        if (userRole === 'admin' || userRole.includes('admin') || userRole === 'super_admin' || userRole === 'super admin') {
-          navigation.replace('AdminTabs');
-        } else {
-          navigation.replace('MainTabs');
-        }
+        navigation.replace(getMobileRouteForUser(data.user));
       } else {
         AlertService.show({ type: 'error', title: 'Login Failed', message: data.message || 'Invalid Google credentials' });
       }
@@ -170,12 +166,7 @@ export default function RegisterScreen({ navigation }) {
               api.put('/account/fcm-token', { fcmToken }).catch(e => console.log('FCM sync error:', e));
             }
 
-            const userRole = data.user?.role?.toLowerCase() || '';
-            if (userRole.includes('admin')) {
-              navigation.replace('AdminTabs');
-            } else {
-              navigation.replace('MainTabs');
-            }
+            navigation.replace(getMobileRouteForUser(data.user));
           } else {
             AlertService.show({ type: 'error', title: 'Login Failed', message: data.message || 'Invalid Apple credentials' });
           }
@@ -228,12 +219,7 @@ export default function RegisterScreen({ navigation }) {
                 api.put('/account/fcm-token', { fcmToken }).catch(e => console.log('FCM sync error:', e));
               }
 
-              const userRole = data.user?.role?.toLowerCase() || '';
-              if (userRole.includes('admin')) {
-                navigation.replace('AdminTabs');
-              } else {
-                navigation.replace('MainTabs');
-              }
+              navigation.replace(getMobileRouteForUser(data.user));
             } else {
               AlertService.show({ type: 'error', title: 'Login Failed', message: data.message || 'Invalid Apple credentials' });
             }

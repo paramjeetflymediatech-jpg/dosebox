@@ -1,4 +1,4 @@
-﻿import Ionicons from 'react-native-vector-icons/Ionicons';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import React, { useState, useEffect } from 'react';
 import { 
   View, Text, StyleSheet, TouchableOpacity, FlatList, 
@@ -14,6 +14,7 @@ import { AlertService } from '../../services/AlertService';
 
 export default function AdminUsersScreen({ navigation }) {
   const [data, setData] = useState([]);
+  const [roles, setRoles] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [sortOrder, setSortOrder] = useState('date_desc');
@@ -24,7 +25,7 @@ export default function AdminUsersScreen({ navigation }) {
     
     let matchesStatus = true;
     const itemStatus = (item.status || 'active').toLowerCase();
-    const itemRole = item.role || (item.roleDetail && item.roleDetail.name) || (item.roleId === 1 ? 'Admin' : 'Customer');
+    const itemRole = (typeof item.role === 'string' ? item.role : item.role?.name) || (item.roleDetail && item.roleDetail.name) || (item.roleId === 1 ? 'Admin' : 'Customer');
 
     if (statusFilter === 'Active') {
       matchesStatus = itemStatus === 'active';
@@ -61,7 +62,13 @@ export default function AdminUsersScreen({ navigation }) {
 
   const loadData = async () => {
     try {
-      const res = await api.get('/admin/users?limit=1000');
+      const [res, rolesRes] = await Promise.all([
+        api.get('/admin/users?limit=1000'),
+        api.get('/admin/roles').catch(() => ({ data: { data: [] } })),
+      ]);
+      if (rolesRes.data?.data && Array.isArray(rolesRes.data.data)) {
+        setRoles(rolesRes.data.data);
+      }
       if (res.data?.success) {
         let items = res.data.data;
         if (!items) {
@@ -92,11 +99,14 @@ export default function AdminUsersScreen({ navigation }) {
   const handleOpenModal = (item = null) => {
     setIsEditing(!!item);
     setCurrentId(item ? item.id : null);
+    const defaultRoleId = item?.roleId || item?.roleDetail?.id || item?.role?.id || roles.find(r => r.name === 'Customer')?.id || 2;
     setFormData({
       name: item ? (item.name !== undefined ? String(item.name) : '') : '',
       email: item ? (item.email !== undefined ? String(item.email) : '') : '',
+      phone: item ? (item.phone !== undefined ? String(item.phone) : '') : '',
       password: '',
-      role: item ? (item.role !== undefined ? String(item.role) : '') : '',
+      roleId: defaultRoleId,
+      role: item ? (item.role?.name || (typeof item.role === 'string' ? item.role : '')) : 'Customer',
     });
     setModalVisible(true);
   };
@@ -104,16 +114,24 @@ export default function AdminUsersScreen({ navigation }) {
   const handleSave = async () => {
     setSaving(true);
     try {
+      const payload = {
+        name: formData.name,
+        email: formData.email,
+        phone: formData.phone || undefined,
+        roleId: formData.roleId || undefined,
+        role: formData.role || undefined,
+        ...(formData.password ? { password: formData.password } : {}),
+      };
       if (isEditing && currentId) {
-        await api.put('/admin/users/' + currentId, formData);
+        await api.put('/admin/users/' + currentId, payload);
       } else {
-        await api.post('/admin/users', formData);
+        await api.post('/admin/users', payload);
       }
       setModalVisible(false);
       loadData();
     } catch (err) {
       console.log('Failed to save Users:', err);
-      AlertService.show({ type: 'error', title: 'Error', message: 'Failed to save Users' });
+      AlertService.show({ type: 'error', title: 'Error', message: err?.response?.data?.message || 'Failed to save Users' });
     } finally {
       setSaving(false);
     }
@@ -136,7 +154,7 @@ export default function AdminUsersScreen({ navigation }) {
 
   const renderItem = ({ item }) => {
     const formattedDate = new Date(item.createdAt).toLocaleDateString();
-    const roleName = item.role || (item.roleDetail && item.roleDetail.name) || (item.roleId === 1 || item.roleId === '1' ? 'Admin' : 'Customer');
+    const roleName = (typeof item.role === 'string' ? item.role : item.role?.name) || (item.roleDetail && item.roleDetail.name) || (item.roleId === 1 || item.roleId === '1' ? 'Admin' : 'Customer');
     const displayStatus = item.status || 'Active';
     
     return (
@@ -213,7 +231,7 @@ export default function AdminUsersScreen({ navigation }) {
           { id: 'All', label: 'All Users' },
           { id: 'Active', label: 'Active Users' },
           { id: 'Inactive', label: 'Inactive Users' },
-          ...Array.from(new Set(data.map(item => item.role || (item.roleDetail && item.roleDetail.name) || (item.roleId === 1 ? 'Admin' : 'Customer'))))
+          ...Array.from(new Set(data.map(item => (typeof item.role === 'string' ? item.role : item.role?.name) || (item.roleDetail && item.roleDetail.name) || (item.roleId === 1 ? 'Admin' : 'Customer'))))
             .filter(Boolean)
             .map(role => ({ id: role, label: `Role: ${role}` }))
         ]}
@@ -313,16 +331,42 @@ export default function AdminUsersScreen({ navigation }) {
                 </View>
               )}
               <View style={styles.fieldBox}>
-                <Text style={styles.fieldLabel}>Role (ADMIN/USER)</Text>
-                <TextInput
-                  style={[styles.input, null]}
-                  value={String(formData.role || '')}
-                  onChangeText={txt => setFormData({...formData, role: txt})}
-                  placeholder="Enter role (admin/user)"
-                  placeholderTextColor="#94A3B8"
-                  multiline={false}
-                  numberOfLines={1}
-                />
+                <Text style={styles.fieldLabel}>Role / Department</Text>
+                {roles.length > 0 ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {roles.map((r) => {
+                      const active = Number(formData.roleId) === Number(r.id);
+                      return (
+                        <TouchableOpacity
+                          key={r.id}
+                          onPress={() => setFormData({ ...formData, roleId: r.id, role: r.name })}
+                          style={{
+                            paddingHorizontal: 12,
+                            paddingVertical: 8,
+                            borderRadius: 16,
+                            borderWidth: 1,
+                            borderColor: active ? '#1F5C52' : '#E2E8F0',
+                            backgroundColor: active ? '#EAF4F2' : '#F8FAFC',
+                          }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: active ? '700' : '600', color: active ? '#1F5C52' : '#475569' }}>
+                            {r.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  <TextInput
+                    style={[styles.input, null]}
+                    value={String(formData.role || '')}
+                    onChangeText={txt => setFormData({...formData, role: txt})}
+                    placeholder="Super Administrator / Stockist / Packaging Team / Dispatch Team"
+                    placeholderTextColor="#94A3B8"
+                    multiline={false}
+                    numberOfLines={1}
+                  />
+                )}
               </View>
                 </View>
               )}

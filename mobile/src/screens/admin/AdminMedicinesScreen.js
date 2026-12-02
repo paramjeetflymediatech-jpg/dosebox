@@ -1,4 +1,4 @@
-﻿import Ionicons from 'react-native-vector-icons/Ionicons';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import React, { useState, useEffect, useRef } from 'react';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { 
@@ -13,6 +13,7 @@ import Pagination from '../../components/admin/Pagination';
 import { getFullImageUrl } from '../../utils/image';
 import AdminListControls from '../../components/admin/AdminListControls';
 import { AlertService } from '../../services/AlertService';
+import { downloadAuthorizedFile } from '../../utils/orderWorkflow';
 const getEmptyForm = () => ({
   name: '', genericName: '', brandId: '', manufacturer: '',
   composition: '', dosage: '', packSize: '', description: '',
@@ -22,11 +23,12 @@ const getEmptyForm = () => ({
   sections: []
 });
 
-export default function AdminMedicinesScreen({ navigation }) {
+export default function AdminMedicinesScreen({ navigation, route }) {
   const [data, setData] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState(route?.params?.initialFilter || 'All');
   const [sortOrder, setSortOrder] = useState('date_desc');
+  const [handledRestockId, setHandledRestockId] = useState(null);
 
   let filteredData = data.filter(item => {
     if (!item || typeof item !== 'object') return false;
@@ -34,11 +36,15 @@ export default function AdminMedicinesScreen({ navigation }) {
       val !== null && val !== undefined && String(val).toLowerCase().includes(searchQuery.toLowerCase())
     );
     
+    const minThreshold = Number(item.inventory?.minStockAlertThreshold ?? 10);
+    const curStock = Number(item.stock ?? 0);
     let matchesStatus = true;
     if (statusFilter === 'Rx Required') matchesStatus = !!item.prescriptionRequired;
     else if (statusFilter === 'OTC') matchesStatus = !item.prescriptionRequired;
-    else if (statusFilter === 'Out of Stock') matchesStatus = item.stock <= 0;
-    else if (statusFilter === 'In Stock') matchesStatus = item.stock > 0;
+    else if (statusFilter === 'Out of Stock') matchesStatus = curStock <= 0;
+    else if (statusFilter === 'Nearing Outage') matchesStatus = curStock > 0 && curStock <= minThreshold;
+    else if (statusFilter === 'Low / Out of Stock') matchesStatus = curStock <= minThreshold;
+    else if (statusFilter === 'In Stock') matchesStatus = curStock > 0;
     
     return matchesSearch && matchesStatus;
   });
@@ -105,6 +111,21 @@ export default function AdminMedicinesScreen({ navigation }) {
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (route?.params?.initialFilter) {
+      setStatusFilter(route.params.initialFilter);
+      setCurrentPage(1);
+    }
+    const targetId = route?.params?.restockMedicineId;
+    if (targetId && data.length > 0 && Number(handledRestockId) !== Number(targetId)) {
+      const target = data.find((m) => Number(m.id) === Number(targetId));
+      if (target) {
+        setHandledRestockId(targetId);
+        handleOpenModal(target);
+      }
+    }
+  }, [route?.params?.initialFilter, route?.params?.restockMedicineId, data]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -301,9 +322,20 @@ export default function AdminMedicinesScreen({ navigation }) {
             <Text style={[styles.cardSubtitle, { color: '#0284C7', fontWeight: '700', fontSize: 15 }]}>
               ₹{item.price}
             </Text>
-            <Text style={[styles.cardSubtitle, { color: item.stock > 0 ? '#166534' : '#DC2626', fontWeight: '600' }]}>
-              Stock: {item.stock}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {Number(item.stock ?? 0) <= 0 ? (
+                <View style={{ backgroundColor: '#FFE4E6', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 }}>
+                  <Text style={{ fontSize: 10, fontWeight: '800', color: '#BE123C' }}>OUT OF STOCK</Text>
+                </View>
+              ) : Number(item.stock ?? 0) <= Number(item.inventory?.minStockAlertThreshold ?? 10) ? (
+                <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 }}>
+                  <Text style={{ fontSize: 10, fontWeight: '800', color: '#92400E' }}>NEARING OUTAGE</Text>
+                </View>
+              ) : null}
+              <Text style={[styles.cardSubtitle, { color: item.stock > 0 ? '#166534' : '#DC2626', fontWeight: '600', marginBottom: 0 }]}>
+                Stock: {item.stock}
+              </Text>
+            </View>
           </View>
         </View>
 
@@ -325,10 +357,46 @@ export default function AdminMedicinesScreen({ navigation }) {
         <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={rs(24)} color="#0F172A" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Medicines</Text>
-        <TouchableOpacity style={styles.addButton} onPress={() => handleOpenModal()}>
-          <Text style={styles.addIcon}>+</Text>
-        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Medicines & Stock</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <TouchableOpacity
+            style={[styles.addButton, { backgroundColor: '#FFF1F2' }]}
+            onPress={() => {
+              const d = new Date().toISOString().split('T')[0];
+              AlertService.show({
+                type: 'info',
+                title: 'Download Stock Report',
+                message: 'Choose which Stockist inventory report to download:',
+                buttons: [
+                  {
+                    text: 'What To Stock Up (.xlsx)',
+                    onPress: () =>
+                      downloadAuthorizedFile(
+                        '/admin/stocks/export?format=xlsx&scope=restock',
+                        `dosebox_what_to_stock_up_${d}.xlsx`,
+                        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                      ),
+                  },
+                  {
+                    text: 'Nearing Outage (.xlsx)',
+                    onPress: () =>
+                      downloadAuthorizedFile(
+                        '/admin/stocks/export?format=xlsx&scope=nearing_outage',
+                        `dosebox_nearing_outage_${d}.xlsx`,
+                        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                      ),
+                  },
+                  { text: 'Cancel', style: 'cancel' },
+                ],
+              });
+            }}
+          >
+            <Ionicons name="download-outline" size={rs(18)} color="#E11D48" />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.addButton} onPress={() => handleOpenModal()}>
+            <Text style={styles.addIcon}>+</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {loading ? (
@@ -342,10 +410,12 @@ export default function AdminMedicinesScreen({ navigation }) {
         onSearchChange={(text) => { setSearchQuery(text); setCurrentPage(1); }}
         filterOptions={[
           { id: 'All', label: 'All Medicines' },
+          { id: 'Low / Out of Stock', label: '⚠️ Low / Out of Stock' },
+          { id: 'Nearing Outage', label: '⏳ Nearing Outage' },
+          { id: 'Out of Stock', label: '🚫 Out of Stock' },
+          { id: 'In Stock', label: '✅ In Stock' },
           { id: 'Rx Required', label: 'Prescription Required' },
           { id: 'OTC', label: 'Over The Counter (OTC)' },
-          { id: 'In Stock', label: 'In Stock' },
-          { id: 'Out of Stock', label: 'Out of Stock' },
         ]}
         filterValue={statusFilter}
         onFilterChange={(val) => { setStatusFilter(val); setCurrentPage(1); }}

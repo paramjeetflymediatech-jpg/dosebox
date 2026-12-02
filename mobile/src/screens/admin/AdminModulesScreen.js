@@ -3,27 +3,32 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { rs, rv, rm, spacing, radius } from '../../utils/responsive';
 import Ionicons from 'react-native-vector-icons/Ionicons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '../../services/api';
+import { hasPermission } from '../../utils/rbac';
+import { downloadAuthorizedFile } from '../../utils/orderWorkflow';
 
 const MODULES = [
-  { id: 'users', title: 'Users', icon: 'people-outline', screen: 'AdminUsers', color: '#E0F2FE', iconColor: '#0284C7' },
-  { id: 'medicines', title: 'Medicines', icon: 'medkit-outline', screen: 'AdminMedicines', color: '#DCFCE7', iconColor: '#16A34A' },
-  { id: 'orders', title: 'Orders', icon: 'cube-outline', screen: 'AdminOrders', color: '#FFEDD5', iconColor: '#EA580C' },
-  { id: 'prescriptions', title: 'Prescriptions', icon: 'document-text-outline', screen: 'AdminPrescriptions', color: '#FCE7F3', iconColor: '#DB2777' },
-  { id: 'categories', title: 'Categories', icon: 'grid-outline', screen: 'AdminCategories', color: '#F3E8FF', iconColor: '#9333EA' },
-  { id: 'brands', title: 'Brands', icon: 'pricetag-outline', screen: 'AdminBrands', color: '#FEF3C7', iconColor: '#D97706' },
-  { id: 'banners', title: 'Banners', icon: 'image-outline', screen: 'AdminBanners', color: '#E0E7FF', iconColor: '#4F46E5' },
-  { id: 'coupons', title: 'Coupons', icon: 'ticket-outline', screen: 'AdminCoupons', color: '#FEE2E2', iconColor: '#DC2626' },
-  { id: 'blogs', title: 'Blogs', icon: 'newspaper-outline', screen: 'AdminBlogs', color: '#ECFCCB', iconColor: '#65A30D' },
-  { id: 'doctors', title: 'Doctors', icon: 'stethoscope-outline', screen: 'AdminDoctors', color: '#CCFBF1', iconColor: '#0D9488' },
-  { id: 'appointments', title: 'Appointments', icon: 'calendar-outline', screen: 'AdminAppointments', color: '#FFE4E6', iconColor: '#E11D48' },
-  { id: 'rewards', title: 'Rewards', icon: 'star-outline', screen: 'AdminRewards', color: '#FEF08A', iconColor: '#CA8A04' },
-  { id: 'transactions', title: 'Transactions', icon: 'card-outline', screen: 'AdminTransactions', color: '#D1FAE5', iconColor: '#059669' },
-  { id: 'suppliers', title: 'Suppliers', icon: 'business-outline', screen: 'AdminSuppliers', color: '#E2E8F0', iconColor: '#475569' },
-  { id: 'faqs', title: 'FAQs', icon: 'help-circle-outline', screen: 'AdminFAQs', color: '#DBEAFE', iconColor: '#2563EB' },
-  { id: 'seo', title: 'SEO', icon: 'search-outline', screen: 'AdminSEO', color: '#FDE68A', iconColor: '#D97706' },
-  { id: 'dataDeletion', title: 'Data Deletion', icon: 'trash-outline', screen: 'AdminDataDeletion', color: '#FEE2E2', iconColor: '#E11D48' },
-  { id: 'enterprise', title: 'Enterprise Profile', icon: 'business-outline', screen: 'AdminEnterprise', color: '#E0F2FE', iconColor: '#0369A1' },
+  { id: 'users', title: 'Users', icon: 'people-outline', screen: 'AdminUsers', color: '#E0F2FE', iconColor: '#0284C7', reqPerms: ['users.manage'] },
+  { id: 'medicines', title: 'Medicines & Stock', icon: 'medkit-outline', screen: 'AdminMedicines', color: '#DCFCE7', iconColor: '#16A34A', reqPerms: ['catalog.manage', 'orders.step.stock'] },
+  { id: 'orders', title: 'Orders Workflow', icon: 'cube-outline', screen: 'AdminOrders', color: '#FFEDD5', iconColor: '#EA580C', reqPerms: ['orders.view_all', 'orders.step.confirm', 'orders.step.rx_review', 'orders.step.stock', 'orders.step.pack', 'orders.step.dispatch'] },
+  { id: 'prescriptions', title: 'Prescriptions', icon: 'document-text-outline', screen: 'AdminPrescriptions', color: '#FCE7F3', iconColor: '#DB2777', reqPerms: ['prescriptions.manage', 'orders.step.rx_review'] },
+  { id: 'stockUpReport', title: 'Stock-Up (.xlsx)', icon: 'download-outline', action: 'export_restock', color: '#FFE4E6', iconColor: '#E11D48', reqPerms: ['catalog.manage', 'orders.step.stock', 'orders.view_all'] },
+  { id: 'nearingOutageReport', title: 'Nearing Outage (.xlsx)', icon: 'alert-circle-outline', action: 'export_nearing_outage', color: '#FEF3C7', iconColor: '#D97706', reqPerms: ['catalog.manage', 'orders.step.stock', 'orders.view_all'] },
+  { id: 'categories', title: 'Categories', icon: 'grid-outline', screen: 'AdminCategories', color: '#F3E8FF', iconColor: '#9333EA', reqPerms: ['catalog.manage'] },
+  { id: 'brands', title: 'Brands', icon: 'pricetag-outline', screen: 'AdminBrands', color: '#FEF3C7', iconColor: '#D97706', reqPerms: ['catalog.manage'] },
+  { id: 'banners', title: 'Banners', icon: 'image-outline', screen: 'AdminBanners', color: '#E0E7FF', iconColor: '#4F46E5', reqPerms: ['operations.manage'] },
+  { id: 'coupons', title: 'Coupons', icon: 'ticket-outline', screen: 'AdminCoupons', color: '#FEE2E2', iconColor: '#DC2626', reqPerms: ['operations.manage'] },
+  { id: 'blogs', title: 'Blogs', icon: 'newspaper-outline', screen: 'AdminBlogs', color: '#ECFCCB', iconColor: '#65A30D', reqPerms: ['operations.manage'] },
+  { id: 'doctors', title: 'Doctors', icon: 'stethoscope-outline', screen: 'AdminDoctors', color: '#CCFBF1', iconColor: '#0D9488', reqPerms: ['operations.manage'] },
+  { id: 'appointments', title: 'Appointments', icon: 'calendar-outline', screen: 'AdminAppointments', color: '#FFE4E6', iconColor: '#E11D48', reqPerms: ['operations.manage'] },
+  { id: 'rewards', title: 'Rewards', icon: 'star-outline', screen: 'AdminRewards', color: '#FEF08A', iconColor: '#CA8A04', reqPerms: ['operations.manage'] },
+  { id: 'transactions', title: 'Transactions', icon: 'card-outline', screen: 'AdminTransactions', color: '#D1FAE5', iconColor: '#059669', reqPerms: ['operations.manage', 'orders.view_all'] },
+  { id: 'suppliers', title: 'Suppliers', icon: 'business-outline', screen: 'AdminSuppliers', color: '#E2E8F0', iconColor: '#475569', reqPerms: ['catalog.manage'] },
+  { id: 'faqs', title: 'FAQs', icon: 'help-circle-outline', screen: 'AdminFAQs', color: '#DBEAFE', iconColor: '#2563EB', reqPerms: ['operations.manage'] },
+  { id: 'seo', title: 'SEO', icon: 'search-outline', screen: 'AdminSEO', color: '#FDE68A', iconColor: '#D97706', reqPerms: ['settings.manage'] },
+  { id: 'dataDeletion', title: 'Data Deletion', icon: 'trash-outline', screen: 'AdminDataDeletion', color: '#FEE2E2', iconColor: '#E11D48', reqPerms: ['settings.manage', 'users.manage'] },
+  { id: 'enterprise', title: 'Enterprise Profile', icon: 'business-outline', screen: 'AdminEnterprise', color: '#E0F2FE', iconColor: '#0369A1', reqPerms: ['settings.manage'] },
 ];
 
 const SECTIONS = [
@@ -33,9 +38,9 @@ const SECTIONS = [
     moduleIds: ['orders', 'prescriptions', 'users', 'transactions', 'appointments']
   },
   {
-    title: 'Catalog & Stock',
-    subtitle: 'Inventory, brands, and suppliers',
-    moduleIds: ['medicines', 'categories', 'brands', 'suppliers']
+    title: 'Catalog & Stockist Reports',
+    subtitle: 'Inventory, restock sheets, brands, and suppliers',
+    moduleIds: ['medicines', 'stockUpReport', 'nearingOutageReport', 'categories', 'brands', 'suppliers']
   },
   {
     title: 'Marketing & Support',
@@ -51,11 +56,15 @@ const SECTIONS = [
 
 export default function AdminModulesScreen({ navigation }) {
   const [counts, setCounts] = useState({});
+  const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchCounts = async () => {
     try {
+      const userStr = await AsyncStorage.getItem('user');
+      if (userStr) setUser(JSON.parse(userStr));
+
       const res = await api.get('/admin/stats');
       if (res.data?.success) {
         setCounts(res.data.data);
@@ -82,9 +91,37 @@ export default function AdminModulesScreen({ navigation }) {
     return unsubscribe;
   }, [navigation]);
 
+  const canSeeModule = (mod) => {
+    if (!mod.reqPerms || mod.reqPerms.length === 0) return true;
+    if (!user) return true;
+    return mod.reqPerms.some((perm) => hasPermission(user, perm));
+  };
+
+  const handleModulePress = (mod) => {
+    if (mod.action === 'export_restock') {
+      const dateStr = new Date().toISOString().split('T')[0];
+      downloadAuthorizedFile(
+        '/admin/stocks/export?format=xlsx&scope=restock',
+        `dosebox_what_to_stock_up_${dateStr}.xlsx`,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      return;
+    }
+    if (mod.action === 'export_nearing_outage') {
+      const dateStr = new Date().toISOString().split('T')[0];
+      downloadAuthorizedFile(
+        '/admin/stocks/export?format=xlsx&scope=nearing_outage',
+        `dosebox_nearing_outage_${dateStr}.xlsx`,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      return;
+    }
+    navigation.navigate(mod.screen);
+  };
+
   const renderModuleCard = (modId) => {
     const mod = MODULES.find(m => m.id === modId);
-    if (!mod) return null;
+    if (!mod || !canSeeModule(mod)) return null;
     const count = counts[mod.id] !== undefined ? counts[mod.id] : 0;
     
     return (
@@ -92,7 +129,7 @@ export default function AdminModulesScreen({ navigation }) {
         key={mod.id}
         style={styles.gridCard}
         activeOpacity={0.8}
-        onPress={() => navigation.navigate(mod.screen)}
+        onPress={() => handleModulePress(mod)}
       >
         <View style={styles.cardHeader}>
           <View style={[styles.iconBox, { backgroundColor: mod.color }]}>
@@ -107,9 +144,11 @@ export default function AdminModulesScreen({ navigation }) {
           <ActivityIndicator size="small" color="#94A3B8" style={{ alignSelf: 'flex-start', marginTop: rv(4) }} />
         ) : (
           <Text style={styles.itemCount}>
-            {mod.id === 'enterprise' || mod.id === 'seo' || mod.id === 'dataDeletion'
-              ? 'Configure'
-              : `${count} item${count !== 1 ? 's' : ''}`}
+            {mod.action
+              ? 'Download Excel'
+              : mod.id === 'enterprise' || mod.id === 'seo' || mod.id === 'dataDeletion'
+                ? 'Configure'
+                : `${count} item${count !== 1 ? 's' : ''}`}
           </Text>
         )}
       </TouchableOpacity>
@@ -130,21 +169,28 @@ export default function AdminModulesScreen({ navigation }) {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#1F5C52']} />}
       >
-        {SECTIONS.map((sec, idx) => (
-          <View key={idx} style={styles.sectionContainer}>
-            <View style={styles.sectionHeaderRow}>
-              <View style={styles.sectionIndicator} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.sectionTitle}>{sec.title}</Text>
-                <Text style={styles.sectionSubtitle}>{sec.subtitle}</Text>
+        {SECTIONS.map((sec, idx) => {
+          const visibleIds = sec.moduleIds.filter((modId) => {
+            const mod = MODULES.find(m => m.id === modId);
+            return mod && canSeeModule(mod);
+          });
+          if (visibleIds.length === 0) return null;
+          return (
+            <View key={idx} style={styles.sectionContainer}>
+              <View style={styles.sectionHeaderRow}>
+                <View style={styles.sectionIndicator} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sectionTitle}>{sec.title}</Text>
+                  <Text style={styles.sectionSubtitle}>{sec.subtitle}</Text>
+                </View>
+              </View>
+              
+              <View style={styles.gridRow}>
+                {visibleIds.map(modId => renderModuleCard(modId))}
               </View>
             </View>
-            
-            <View style={styles.gridRow}>
-              {sec.moduleIds.map(modId => renderModuleCard(modId))}
-            </View>
-          </View>
-        ))}
+          );
+        })}
       </ScrollView>
     </SafeAreaView>
   );

@@ -14,6 +14,7 @@ export default function MedicoDashboardScreen({ navigation }) {
   const [kpis, setKpis] = useState(null);
   const [medicoStats, setMedicoStats] = useState(null);
   const [topMedicines, setTopMedicines] = useState([]);
+  const [inventoryAlertItems, setInventoryAlertItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [user, setUser] = useState(null);
@@ -28,6 +29,7 @@ export default function MedicoDashboardScreen({ navigation }) {
         setKpis(res.data.data.kpis);
         setMedicoStats(res.data.data.medicoStats);
         setTopMedicines(res.data.data.topSellingMedicines || []);
+        setInventoryAlertItems(res.data.data.inventoryAlertItems || []);
       }
     } catch (err) {
       console.log('Failed to fetch admin stats:', err);
@@ -114,14 +116,37 @@ export default function MedicoDashboardScreen({ navigation }) {
           <View style={styles.gridRow}>
             <TouchableOpacity 
               style={[styles.gridCard, { borderColor: '#FECDD3', flex: 1 }]}
-              onPress={() => navigation.navigate('MedicinesTab')}
+              onPress={() => navigation.navigate('AdminMedicines', { initialFilter: 'Low / Out of Stock' })}
               activeOpacity={0.9}
             >
               <View style={[styles.iconBox, { backgroundColor: '#FFE4E6', marginBottom: rv(12) }]}><Text style={styles.icon}>⚠️</Text></View>
               <Text style={[styles.gridValue, { color: '#E11D48' }]}>{kpis?.inventoryAlerts || 0}</Text>
-              <Text style={styles.gridTitle}>Inventory Alerts</Text>
+              <Text style={styles.gridTitle}>Inventory Alerts (Tap to View)</Text>
             </TouchableOpacity>
           </View>
+
+          {inventoryAlertItems.length > 0 && (
+            <View style={{ backgroundColor: '#FFF1F2', borderRadius: radius.xl, padding: spacing.md, borderWidth: 1, borderColor: '#FECDD3' }}>
+              <Text style={{ fontSize: rm(14), fontWeight: '800', color: '#881337', marginBottom: rv(8) }}>
+                Stocking Out & Nearing Outage ({inventoryAlertItems.length})
+              </Text>
+              {inventoryAlertItems.slice(0, 6).map((item) => (
+                <TouchableOpacity
+                  key={item.medicineId}
+                  onPress={() => navigation.navigate('AdminMedicines', { initialFilter: 'Low / Out of Stock', restockMedicineId: item.medicineId })}
+                  style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#fff', padding: spacing.sm, borderRadius: radius.md, marginBottom: rv(6) }}
+                >
+                  <View style={{ flex: 1, marginRight: rs(8) }}>
+                    <Text style={{ fontSize: rm(13), fontWeight: '700', color: '#0F172A' }} numberOfLines={1}>{item.name}</Text>
+                    <Text style={{ fontSize: rm(11), color: '#64748B' }}>Stock: {item.currentStock} / Min: {item.minThreshold}</Text>
+                  </View>
+                  <Text style={{ fontSize: rm(10), fontWeight: '800', color: item.stockStatus === 'NEARING OUTAGE' ? '#B45309' : '#BE123C' }}>
+                    {item.stockStatus}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
         </View>
 
         {medicoStats?.prescriptionChart && medicoStats.prescriptionChart.length > 0 && (

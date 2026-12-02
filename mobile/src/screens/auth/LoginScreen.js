@@ -22,6 +22,7 @@ import api from '../../services/api';
 import { AlertService } from '../../services/AlertService';
 import { COLORS, FONTS } from '../../utils/theme';
 import { rs, rv, rm } from '../../utils/responsive';
+import { getMobileRouteForUser } from '../../utils/rbac';
 
 export default function LoginScreen({ navigation, route }) {
   const [authMode, setAuthMode] = useState('login'); // 'login' or 'signup'
@@ -92,17 +93,10 @@ export default function LoginScreen({ navigation, route }) {
         }
 
         const returnTo = route.params?.returnTo;
-        const userRole = data.user?.role?.toLowerCase() || '';
         if (returnTo) {
           navigation.replace(returnTo);
-        } else if (userRole === 'admin' || userRole.includes('admin') || userRole === 'super_admin' || userRole === 'super admin') {
-          navigation.replace('AdminTabs');
-        } else if (userRole === 'medico') {
-          navigation.replace('MedicoTabs');
-        } else if (userRole === 'leadership') {
-          navigation.replace('LeadershipTabs');
         } else {
-          navigation.replace('MainTabs');
+          navigation.replace(getMobileRouteForUser(data.user));
         }
       } else {
         AlertService.show({ type: 'error', title: 'Login Failed', message: data.message || 'Invalid Google credentials' });
@@ -172,17 +166,10 @@ export default function LoginScreen({ navigation, route }) {
             }
 
             const returnTo = route.params?.returnTo;
-            const userRole = data.user?.role?.toLowerCase() || '';
             if (returnTo) {
               navigation.replace(returnTo);
-            } else if (userRole.includes('admin')) {
-              navigation.replace('AdminTabs');
-            } else if (userRole === 'medico') {
-              navigation.replace('MedicoTabs');
-            } else if (userRole === 'leadership') {
-              navigation.replace('LeadershipTabs');
             } else {
-              navigation.replace('MainTabs');
+              navigation.replace(getMobileRouteForUser(data.user));
             }
           } else {
             AlertService.show({ type: 'error', title: 'Login Failed', message: data.message || 'Invalid Apple credentials' });
@@ -237,17 +224,10 @@ export default function LoginScreen({ navigation, route }) {
               }
 
               const returnTo = route.params?.returnTo;
-              const userRole = data.user?.role?.toLowerCase() || '';
               if (returnTo) {
                 navigation.replace(returnTo);
-              } else if (userRole.includes('admin')) {
-                navigation.replace('AdminTabs');
-              } else if (userRole === 'medico') {
-                navigation.replace('MedicoTabs');
-              } else if (userRole === 'leadership') {
-                navigation.replace('LeadershipTabs');
               } else {
-                navigation.replace('MainTabs');
+                navigation.replace(getMobileRouteForUser(data.user));
               }
             } else {
               AlertService.show({ type: 'error', title: 'Login Failed', message: data.message || 'Invalid Apple credentials' });
@@ -325,17 +305,10 @@ export default function LoginScreen({ navigation, route }) {
         }
 
         const returnTo = route.params?.returnTo;
-        const userRole = data.user?.role?.toLowerCase() || '';
         if (returnTo) {
           navigation.replace(returnTo);
-        } else if (userRole === 'admin' || userRole.includes('admin') || userRole === 'super_admin' || userRole === 'super admin') {
-          navigation.replace('AdminTabs');
-        } else if (userRole === 'medico') {
-          navigation.replace('MedicoTabs');
-        } else if (userRole === 'leadership') {
-          navigation.replace('LeadershipTabs');
         } else {
-          navigation.replace('MainTabs');
+          navigation.replace(getMobileRouteForUser(data.user));
         }
       } else {
         const msg = data.message?.toLowerCase() || '';

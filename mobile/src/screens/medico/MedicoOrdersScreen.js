@@ -9,6 +9,14 @@ import api from '../../services/api';
 import { rs, rv, rm, spacing, radius } from '../../utils/responsive';
 import Pagination from '../../components/admin/Pagination';
 import { AlertService } from '../../services/AlertService';
+import {
+  ORDER_WORKFLOW_STEPS,
+  STEP_METADATA,
+  normalizeOrderStatus,
+  getNextAllowedStatuses,
+  getOrderActivityChecklist,
+  validateDeliveryPaymentAuditControl,
+} from '../../utils/orderWorkflow';
 
 export default function MedicoOrdersScreen({ navigation }) {
   const [data, setData] = useState([]);
@@ -28,7 +36,7 @@ export default function MedicoOrdersScreen({ navigation }) {
 
   const loadData = async () => {
     try {
-      const res = await api.get('/orders');
+      const res = await api.get('/orders?limit=500');
       if (res.data?.success) {
         let items = res.data.data;
         if (!items) {
@@ -59,19 +67,36 @@ export default function MedicoOrdersScreen({ navigation }) {
   const handleOpenModal = (item = null) => {
     setIsEditing(!!item);
     setCurrentId(item ? item.id : null);
+    const curStatus = item ? normalizeOrderStatus(item.status) : 'Order Pending';
     setFormData({
-      status: item ? (item.status !== undefined ? String(item.status) : '') : '',
+      status: curStatus,
+      currentOrder: item || null,
       paymentStatus: item ? (item.paymentStatus !== undefined ? String(item.paymentStatus) : '') : '',
-      trackingNumber: item ? (item.trackingNumber !== undefined ? String(item.trackingNumber) : '') : '',
+      trackingId: item ? (item.trackingId !== undefined ? String(item.trackingId) : '') : '',
+      remarks: item ? (item.remarks !== undefined ? String(item.remarks) : '') : '',
     });
     setModalVisible(true);
   };
 
   const handleSave = async () => {
+    if (isEditing && formData.currentOrder) {
+      const audit = validateDeliveryPaymentAuditControl(formData.currentOrder, formData.status, formData.paymentStatus);
+      if (!audit.allowed) {
+        AlertService.show({ type: 'error', title: 'Audit Control Block', message: audit.message });
+        return;
+      }
+    }
     setSaving(true);
     try {
+      const targetNorm = normalizeOrderStatus(formData.status);
       if (isEditing && currentId) {
-        await api.put('/orders/' + currentId, formData);
+        await api.put('/orders/' + currentId, {
+          status: formData.status,
+          paymentStatus: formData.paymentStatus,
+          trackingId: formData.trackingId,
+          remarks: formData.remarks,
+          department: STEP_METADATA[targetNorm]?.department || 'Pharmacy / Rx Review',
+        });
       } else {
         await api.post('/orders', formData);
       }
@@ -79,7 +104,7 @@ export default function MedicoOrdersScreen({ navigation }) {
       loadData();
     } catch (err) {
       console.log('Failed to save Orders:', err);
-      AlertService.show({ type: 'error', title: 'Error', message: 'Failed to save Orders' });
+      AlertService.show({ type: 'error', title: 'Error', message: err?.response?.data?.message || 'Failed to save Orders' });
     } finally {
       setSaving(false);
     }
@@ -215,18 +240,47 @@ export default function MedicoOrdersScreen({ navigation }) {
 
             <ScrollView contentContainerStyle={styles.formScroll}>
               <View style={styles.fieldBox}>
-                <Text style={styles.fieldLabel}>Order Status *</Text>
+                <Text style={styles.fieldLabel}>Workflow Step (Strict Order)</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                  {['Pending', 'Confirmed', 'Prescription Review', 'Packed', 'Shipped', 'Out For Delivery', 'Delivered', 'Cancelled'].map(s => (
+                  {(formData.currentOrder
+                    ? [normalizeOrderStatus(formData.currentOrder.status), ...getNextAllowedStatuses(formData.currentOrder)]
+                    : ORDER_WORKFLOW_STEPS
+                  ).map(s => (
                     <TouchableOpacity 
                       key={s}
                       style={[styles.statusPill, formData.status === s ? styles.statusPillActive : null]}
                       onPress={() => setFormData({...formData, status: s})}
                     >
-                      <Text style={[styles.statusPillText, formData.status === s ? styles.statusPillTextActive : null]}>{s}</Text>
+                      <Text style={[styles.statusPillText, formData.status === s ? styles.statusPillTextActive : null]}>
+                        {formData.currentOrder && s !== normalizeOrderStatus(formData.currentOrder.status) ? `→ ${s}` : s}
+                      </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
+              </View>
+              {formData.currentOrder && (
+                <View style={styles.fieldBox}>
+                  <Text style={styles.fieldLabel}>Activity Checklist</Text>
+                  <View style={{ marginTop: 6, gap: 6 }}>
+                    {getOrderActivityChecklist(formData.currentOrder).map((item) => (
+                      <View key={item.step} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
+                        <Text style={{ fontSize: 12, color: '#1E293B', fontWeight: '600' }}>{item.stepNumber}. {item.step}</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: item.color }}>{item.stateLabel}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              )}
+              <View style={styles.fieldBox}>
+                <Text style={styles.fieldLabel}>Remarks</Text>
+                <TextInput
+                  style={[styles.input, { minHeight: 70, textAlignVertical: 'top' }]}
+                  value={String(formData.remarks || '')}
+                  onChangeText={txt => setFormData({...formData, remarks: txt})}
+                  placeholder="Add notes..."
+                  placeholderTextColor="#94A3B8"
+                  multiline
+                />
               </View>
               <View style={styles.fieldBox}>
                 <Text style={styles.fieldLabel}>Payment Status *</Text>
@@ -243,12 +297,12 @@ export default function MedicoOrdersScreen({ navigation }) {
                 </View>
               </View>
               <View style={styles.fieldBox}>
-                <Text style={styles.fieldLabel}>Tracking Number</Text>
+                <Text style={styles.fieldLabel}>Tracking ID</Text>
                 <TextInput
                   style={[styles.input, null]}
-                  value={String(formData.trackingNumber || '')}
-                  onChangeText={txt => setFormData({...formData, trackingNumber: txt})}
-                  placeholder="Enter tracking number"
+                  value={String(formData.trackingId || '')}
+                  onChangeText={txt => setFormData({...formData, trackingId: txt})}
+                  placeholder="Enter tracking ID"
                   placeholderTextColor="#94A3B8"
                   multiline={false}
                   numberOfLines={1}

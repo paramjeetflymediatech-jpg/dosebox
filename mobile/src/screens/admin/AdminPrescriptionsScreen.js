@@ -1,4 +1,4 @@
-﻿import Ionicons from 'react-native-vector-icons/Ionicons';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import React, { useState, useEffect } from 'react';
 import { 
   View, Text, StyleSheet, TouchableOpacity, FlatList, 
@@ -21,8 +21,11 @@ export default function AdminPrescriptionsScreen({ navigation }) {
   let filteredData = data.filter(item => {
     if (!item || typeof item !== 'object') return false;
     const matchesSearch = Object.values(item).some(val => val !== null && val !== undefined && String(val).toLowerCase().includes(searchQuery.toLowerCase()));
-    
-    const matchesStatus = statusFilter === 'All' || (item.status || 'Pending') === statusFilter;
+    const completed = ['Approved', 'Rejected'].includes(item.status);
+    let matchesStatus = true;
+    if (statusFilter === 'Review Pending') matchesStatus = !completed;
+    else if (statusFilter === 'Review Completed') matchesStatus = completed;
+    else if (statusFilter !== 'All') matchesStatus = (item.status || 'Pending') === statusFilter;
     
     return matchesSearch && matchesStatus;
   });
@@ -66,8 +69,12 @@ export default function AdminPrescriptionsScreen({ navigation }) {
   };
 
   useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      loadData();
+    });
     loadData();
-  }, []);
+    return unsubscribe;
+  }, [navigation]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -134,10 +141,12 @@ export default function AdminPrescriptionsScreen({ navigation }) {
             paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12
           }}>
             <Text style={{
-              fontSize: 12, fontWeight: '700',
+              fontSize: 11, fontWeight: '700',
               color: item.status === 'Approved' ? '#166534' : item.status === 'Rejected' ? '#991B1B' : '#854D0E'
             }}>
-              {item.status || 'Pending'}
+              {['Approved', 'Rejected'].includes(item.status)
+                ? `Review Completed (${item.status})`
+                : `Review Pending (${item.status || 'Pending'})`}
             </Text>
           </View>
         </View>
@@ -149,6 +158,11 @@ export default function AdminPrescriptionsScreen({ navigation }) {
           <Text style={[styles.cardSubtitle, { marginTop: 4, color: '#334155' }]}>
             <Text style={{fontWeight: '700', color: '#0F172A'}}>Contact:</Text> {item.user?.email || 'N/A'}
           </Text>
+          {Array.isArray(item.orders) && item.orders.length > 0 && (
+            <Text style={[styles.cardSubtitle, { marginTop: 4, color: '#0F766E', fontWeight: '700' }]}>
+              Linked Order(s): {item.orders.map(o => `#OD-${o.id} (${o.status})`).join(', ')}
+            </Text>
+          )}
           <Text style={[styles.cardSubtitle, { marginTop: 6, color: '#0284C7', fontWeight: '700' }]}>
             AI Results: {extractedCount} medicine{extractedCount !== 1 ? 's' : ''} found
           </Text>

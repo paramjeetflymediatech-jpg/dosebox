@@ -8,6 +8,7 @@ import api from '../../services/api';
 import { AlertService } from '../../services/AlertService';
 import { rs, rv, rm, spacing, radius } from '../../utils/responsive';
 import { ENV } from '../../config/env';
+import { normalizeRoleName, getDepartmentForRole } from '../../utils/rbac';
 
 export default function AdminProfileScreen({ navigation }) {
   const [user, setUser] = useState(null);
@@ -23,10 +24,15 @@ export default function AdminProfileScreen({ navigation }) {
 
   const fetchProfile = async () => {
     try {
-      const res = await api.get('/account/profile');
+      const [res, existingStr] = await Promise.all([
+        api.get('/account/profile'),
+        AsyncStorage.getItem('user'),
+      ]);
       if (res.data?.success) {
-        setUser(res.data.data);
-        await AsyncStorage.setItem('user', JSON.stringify(res.data.data));
+        const existingUser = existingStr ? JSON.parse(existingStr) : {};
+        const merged = { ...existingUser, ...res.data.data };
+        setUser(merged);
+        await AsyncStorage.setItem('user', JSON.stringify(merged));
       }
     } catch (err) {
       console.log('Failed to fetch admin profile:', err);
@@ -128,7 +134,15 @@ export default function AdminProfileScreen({ navigation }) {
           <View style={{ flexDirection: 'row', gap: rs(8), alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
             <View style={styles.roleBadge}>
               <Ionicons name="flash" size={rs(12)} color="#F59E0B" />
-              <Text style={styles.roleText}>SUPER ADMIN</Text>
+              <Text style={styles.roleText}>
+                {normalizeRoleName(user?.canonicalRole || user?.role).toUpperCase()}
+              </Text>
+            </View>
+            <View style={[styles.roleBadge, { backgroundColor: '#EAF4F2', borderColor: '#BBF7D0' }]}>
+              <Ionicons name="briefcase-outline" size={rs(12)} color="#1F5C52" />
+              <Text style={[styles.roleText, { color: '#1F5C52' }]}>
+                {getDepartmentForRole(user)}
+              </Text>
             </View>
             <TouchableOpacity style={styles.editBtn} onPress={handleOpenEditModal} activeOpacity={0.8}>
               <Ionicons name="create-outline" size={rs(12)} color="#0F5C52" />

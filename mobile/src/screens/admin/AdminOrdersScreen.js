@@ -5,6 +5,7 @@ import {
   ActivityIndicator, Modal, TextInput, Alert, RefreshControl, ScrollView, Image 
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '../../services/api';
 import { rs, rv, rm, spacing, radius } from '../../utils/responsive';
 import Pagination from '../../components/admin/Pagination';
@@ -12,73 +13,24 @@ import AdminListControls from '../../components/admin/AdminListControls';
 import { AlertService } from '../../services/AlertService';
 import { getFullImageUrl } from '../../utils/image';
 import { calculatePapBenefit } from '../../utils/papHelper';
-
-const ORDER_WORKFLOW_STEPS = [
-  'Order Pending',
-  'Order Confirmed',
-  'Prescription Review',
-  'Stock Replenishment',
-  'Packaging Pending',
-  'Packed',
-  'Dispatch Pending',
-  'Dispatched',
-  'Delivered',
-];
-
-const ORDER_DEPARTMENTS = [
-  'General',
-  'Order Verification',
-  'Pharmacy / Rx Review',
-  'Inventory / Stock',
-  'Packaging',
-  'Dispatch / Logistics',
-  'Delivery',
-];
-
-const LEGACY_MAP = {
-  pending: 'Order Pending',
-  'payment pending': 'Order Pending',
-  'order pending': 'Order Pending',
-  confirmed: 'Order Confirmed',
-  'order confirmed': 'Order Confirmed',
-  'prescription review': 'Prescription Review',
-  'stock replenishment': 'Stock Replenishment',
-  packaging: 'Packaging Pending',
-  'packaging pending': 'Packaging Pending',
-  packed: 'Packed',
-  dispatch: 'Dispatch Pending',
-  'dispatch pending': 'Dispatch Pending',
-  shipped: 'Dispatched',
-  'out for delivery': 'Dispatched',
-  dispatched: 'Dispatched',
-  delivered: 'Delivered',
-  cancelled: 'Cancelled',
-};
-
-const normalizeStatus = (s) => LEGACY_MAP[String(s || '').trim().toLowerCase()] || 'Order Pending';
-
-const needsStockReplenishment = (order) => {
-  if (!order) return false;
-  if (order.stockReplenishmentRequired) return true;
-  return (order.items || []).some((i) => i?.medicine && Number(i.medicine.stock ?? 0) <= 0);
-};
-
-const getNextAllowed = (order) => {
-  const cur = normalizeStatus(order?.status);
-  switch (cur) {
-    case 'Order Pending': return ['Order Confirmed', 'Cancelled'];
-    case 'Order Confirmed': return ['Prescription Review', 'Cancelled'];
-    case 'Prescription Review': return needsStockReplenishment(order) ? ['Stock Replenishment', 'Cancelled'] : ['Packaging Pending', 'Cancelled'];
-    case 'Stock Replenishment': return ['Packaging Pending', 'Cancelled'];
-    case 'Packaging Pending': return ['Packed', 'Cancelled'];
-    case 'Packed': return ['Dispatch Pending', 'Cancelled'];
-    case 'Dispatch Pending': return ['Dispatched', 'Cancelled'];
-    case 'Dispatched': return ['Delivered'];
-    default: return [];
-  }
-};
+import {
+  ORDER_WORKFLOW_STEPS,
+  ORDER_DEPARTMENTS,
+  STEP_METADATA,
+  normalizeOrderStatus,
+  doesOrderNeedStockReplenishment,
+  getNextAllowedStatuses,
+  getNextWorkflowStep,
+  getOrderActivityChecklist,
+  validateDeliveryPaymentAuditControl,
+  isOrderPrescriptionAlreadyVerified,
+  isInvoiceReadyForPrint,
+  downloadAuthorizedFile,
+} from '../../utils/orderWorkflow';
+import { canPerformOrderTransition, hasPermission } from '../../utils/rbac';
 
 export default function AdminOrdersScreen({ navigation }) {
+  const [user, setUser] = useState(null);
   const [data, setData] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -117,11 +69,18 @@ export default function AdminOrdersScreen({ navigation }) {
   const [currentId, setCurrentId] = useState(null);
   const [formData, setFormData] = useState({});
   const [saving, setSaving] = useState(false);
+  const [advancingId, setAdvancingId] = useState(null);
   const [previewRx, setPreviewRx] = useState(null);
+
+  const canEditPayment = hasPermission(user, 'orders.step.confirm') || hasPermission(user, 'orders.view_all');
+  const canCollectCodOnDelivery = hasPermission(user, 'orders.step.dispatch');
 
   const loadData = async () => {
     try {
-      const res = await api.get('/orders');
+      const userStr = await AsyncStorage.getItem('user');
+      if (userStr) setUser(JSON.parse(userStr));
+
+      const res = await api.get('/orders?limit=500');
       if (res.data?.success) {
         let items = res.data.data;
         if (!items) {
@@ -152,42 +111,134 @@ export default function AdminOrdersScreen({ navigation }) {
   const handleOpenModal = (item = null) => {
     setIsEditing(!!item);
     setCurrentId(item ? item.id : null);
-    const curStatus = item ? normalizeStatus(item.status) : 'Order Pending';
+    const curStatus = item ? normalizeOrderStatus(item.status) : 'Order Pending';
     setFormData({
       status: curStatus,
       currentOrder: item || null,
       paymentStatus: item ? (item.paymentStatus !== undefined ? String(item.paymentStatus) : '') : '',
       trackingId: item ? (item.trackingId !== undefined ? String(item.trackingId) : '') : '',
+      courierName: item ? (item.courierName !== undefined ? String(item.courierName) : '') : '',
       remarks: item ? (item.remarks !== undefined ? String(item.remarks) : '') : '',
-      department: 'General',
+      department: STEP_METADATA[curStatus]?.department || 'General',
       prescription: item ? item.prescription : null,
       user: item ? item.user : null,
     });
     setModalVisible(true);
   };
 
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      if (isEditing && currentId) {
-        await api.put('/orders/' + currentId, {
-          status: formData.status,
-          paymentStatus: formData.paymentStatus,
-          trackingId: formData.trackingId,
-          remarks: formData.remarks,
-          department: formData.department,
-        });
-      } else {
-        await api.post('/orders', formData);
-      }
-      setModalVisible(false);
-      loadData();
-    } catch (err) {
-      console.log('Failed to save Orders:', err);
-      AlertService.show({ type: 'error', title: 'Error', message: err?.response?.data?.message || 'Failed to save Orders' });
-    } finally {
-      setSaving(false);
+  const handleQuickAdvance = async (order) => {
+    const nextStep = getNextWorkflowStep(order);
+    if (!nextStep) return;
+
+    const permCheck = canPerformOrderTransition(user, order.status, nextStep);
+    if (!permCheck.allowed) {
+      AlertService.show({ type: 'error', title: 'Role Restricted', message: permCheck.reason });
+      return;
     }
+
+    const executeAdvance = async (extraPayload = {}) => {
+      setAdvancingId(order.id);
+      try {
+        await api.put('/orders/' + order.id, {
+          status: nextStep,
+          department: STEP_METADATA[nextStep]?.department || 'General',
+          ...extraPayload,
+        });
+        loadData();
+      } catch (err) {
+        AlertService.show({ type: 'error', title: 'Workflow Blocked', message: err?.response?.data?.message || 'Failed to advance order step' });
+      } finally {
+        setAdvancingId(null);
+      }
+    };
+
+    if (nextStep === 'Delivered' && order.paymentStatus !== 'Paid') {
+      const isCod = String(order.paymentMethod || '').toUpperCase() === 'COD';
+      if (!isCod) {
+        AlertService.show({
+          type: 'error',
+          title: 'Audit Control Block',
+          message: `Prepaid/Online Order #OD-${order.id} is "${order.paymentStatus}". Payment must be "Paid" before marking Delivered.`,
+        });
+        return;
+      }
+      if (!canCollectCodOnDelivery && !canEditPayment) {
+        AlertService.show({
+          type: 'error',
+          title: 'Audit Control Block',
+          message: `COD Order #OD-${order.id} is UNPAID. Only Dispatch/Admin can confirm COD collection at delivery.`,
+        });
+        return;
+      }
+      AlertService.show({
+        type: 'warning',
+        title: 'COD Audit Control Check',
+        message: `COD Order #OD-${order.id} is currently UNPAID. Confirm ₹${order.finalAmount || order.totalAmount || 0} has been collected to mark both PAID and DELIVERED?`,
+        buttons: [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Confirm Paid & Delivered',
+            onPress: () => executeAdvance({ paymentStatus: 'Paid', remarks: 'COD payment collected and verified at delivery' }),
+          },
+        ],
+      });
+      return;
+    }
+
+    executeAdvance();
+  };
+
+  const handleSave = async () => {
+    const order = formData.currentOrder;
+    const isMovingToDelivered = normalizeOrderStatus(formData.status) === 'Delivered';
+
+    const saveRequest = async (overridePayment) => {
+      setSaving(true);
+      try {
+        if (isEditing && currentId) {
+          const targetNorm = normalizeOrderStatus(formData.status);
+          await api.put('/orders/' + currentId, {
+            status: formData.status,
+            paymentStatus: overridePayment || formData.paymentStatus,
+            trackingId: formData.trackingId,
+            courierName: formData.courierName,
+            remarks: formData.remarks,
+            department: STEP_METADATA[targetNorm]?.department || formData.department,
+          });
+        } else {
+          await api.post('/orders', formData);
+        }
+        setModalVisible(false);
+        loadData();
+      } catch (err) {
+        console.log('Failed to save Orders:', err);
+        AlertService.show({ type: 'error', title: 'Error', message: err?.response?.data?.message || 'Failed to save Orders' });
+      } finally {
+        setSaving(false);
+      }
+    };
+
+    if (isEditing && order && isMovingToDelivered) {
+      const audit = validateDeliveryPaymentAuditControl(order, formData.status, formData.paymentStatus);
+      if (!audit.allowed) {
+        if (audit.isCod && (canCollectCodOnDelivery || canEditPayment)) {
+          AlertService.show({
+            type: 'warning',
+            title: 'COD Audit Control Check',
+            message: `COD Order #OD-${order.id} cannot be Delivered while Unpaid. Confirm payment of ₹${order.finalAmount || order.totalAmount || 0} was collected to mark Paid & Delivered?`,
+            buttons: [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Confirm Paid & Delivered', onPress: () => saveRequest('Paid') },
+            ],
+          });
+          return;
+        }
+        AlertService.show({ type: 'error', title: 'Audit Control Block', message: audit.message });
+        return;
+      }
+    }
+
+    saveRequest();
   };
 
   const handleDelete = (id) => {
@@ -269,6 +320,16 @@ export default function AdminOrdersScreen({ navigation }) {
           </View>
         )}
 
+        {/* Stock Replenishment Alert Badge */}
+        {doesOrderNeedStockReplenishment(item) && normalizeOrderStatus(item.status) !== 'Delivered' && normalizeOrderStatus(item.status) !== 'Cancelled' && (
+          <View style={{ backgroundColor: '#FFF1F2', borderWidth: 1, borderColor: '#FECDD3', borderRadius: radius.md, padding: spacing.sm, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name="alert-circle" size={rs(15)} color="#E11D48" />
+            <Text style={{ fontSize: rm(11), fontWeight: '700', color: '#9F1239', flex: 1 }}>
+              Stock Outage Detected — Stockist replenishment step active
+            </Text>
+          </View>
+        )}
+
         {/* Prescription Status / Thumbnail Card */}
         {item.prescription ? (
           <View style={styles.rxCard}>
@@ -285,7 +346,7 @@ export default function AdminOrdersScreen({ navigation }) {
                   styles.rxStatusText, 
                   { color: item.prescription.status === 'Approved' ? '#166534' : item.prescription.status === 'Rejected' ? '#DC2626' : '#B45309' }
                 ]}>
-                  {item.prescription.status || 'Pending'}
+                  {item.prescription.status === 'Approved' ? 'Review Completed (Approved)' : item.prescription.status === 'Rejected' ? 'Review Completed (Rejected)' : `Review Pending (${item.prescription.status || 'Pending'})`}
                 </Text>
               </View>
             </View>
@@ -309,7 +370,11 @@ export default function AdminOrdersScreen({ navigation }) {
                     ) : null}
 
                     <View style={{ flex: 1, justifyContent: 'center' }}>
-                      <Text style={styles.rxInfoText}>Doctor Rx uploaded by user</Text>
+                      <Text style={styles.rxInfoText}>
+                        {isOrderPrescriptionAlreadyVerified(item)
+                          ? 'Rx already verified — skips manual Rx Review wait'
+                          : 'Doctor Rx uploaded by user'}
+                      </Text>
                       <TouchableOpacity 
                         style={styles.rxViewBtn}
                         onPress={() => setPreviewRx({ id: item.prescription.id, url: rxUrl, userName: item.user?.name, status: item.prescription.status })}
@@ -331,13 +396,49 @@ export default function AdminOrdersScreen({ navigation }) {
           </View>
         )}
 
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
-          <TouchableOpacity style={[styles.actionBtn, {backgroundColor: '#E0F2FE'}]} onPress={() => handleOpenModal(item)}>
-            <Ionicons name="pencil-outline" size={rm(18)} color="#0284C7" />
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.actionBtn, {backgroundColor: '#FEE2E2'}]} onPress={() => handleDelete(item.id)}>
-            <Ionicons name="trash-outline" size={rm(18)} color="#DC2626" />
-          </TouchableOpacity>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, flexWrap: 'wrap' }}>
+            {(() => {
+              const nextStep = getNextWorkflowStep(item);
+              const perm = nextStep ? canPerformOrderTransition(user, item.status, nextStep) : { allowed: false };
+              if (!nextStep || !perm.allowed) return null;
+              return (
+                <TouchableOpacity
+                  style={{ backgroundColor: '#1F5C52', paddingHorizontal: rs(12), paddingVertical: rv(8), borderRadius: radius.sm, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                  onPress={() => handleQuickAdvance(item)}
+                  disabled={advancingId === item.id}
+                >
+                  {advancingId === item.id ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                  ) : (
+                    <>
+                      <Text style={{ color: '#fff', fontSize: rm(12), fontWeight: '700' }}>Next: {nextStep}</Text>
+                      <Ionicons name="arrow-forward" size={rs(13)} color="#fff" />
+                    </>
+                  )}
+                </TouchableOpacity>
+              );
+            })()}
+            {isInvoiceReadyForPrint(item.status) && (
+              <TouchableOpacity
+                style={{ backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#A7F3D0', paddingHorizontal: rs(10), paddingVertical: rv(7), borderRadius: radius.sm, flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                onPress={() => downloadAuthorizedFile(`/orders/${item.id}/invoice`, `Invoice_OD-${item.id}.pdf`, 'application/pdf')}
+              >
+                <Ionicons name="document-outline" size={rs(13)} color="#047857" />
+                <Text style={{ color: '#047857', fontSize: rm(11), fontWeight: '700' }}>Invoice PDF</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TouchableOpacity style={[styles.actionBtn, {backgroundColor: '#E0F2FE'}]} onPress={() => handleOpenModal(item)}>
+              <Ionicons name="pencil-outline" size={rm(18)} color="#0284C7" />
+            </TouchableOpacity>
+            {hasPermission(user, 'orders.view_all') && (
+              <TouchableOpacity style={[styles.actionBtn, {backgroundColor: '#FEE2E2'}]} onPress={() => handleDelete(item.id)}>
+                <Ionicons name="trash-outline" size={rm(18)} color="#DC2626" />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       </View>
     );
@@ -461,20 +562,29 @@ export default function AdminOrdersScreen({ navigation }) {
               <View style={styles.fieldBox}>
                 <Text style={styles.fieldLabel}>Workflow Step (Strict Order)</Text>
                 <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                  Current: {formData.currentOrder ? normalizeStatus(formData.currentOrder.status) : formData.status}
+                  Current: {formData.currentOrder ? normalizeOrderStatus(formData.currentOrder.status) : formData.status}
                 </Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
                   {(formData.currentOrder
-                    ? [normalizeStatus(formData.currentOrder.status), ...getNextAllowed(formData.currentOrder)]
+                    ? [
+                        normalizeOrderStatus(formData.currentOrder.status),
+                        ...getNextAllowedStatuses(formData.currentOrder).filter(
+                          (next) => canPerformOrderTransition(user, formData.currentOrder.status, next).allowed
+                        ),
+                      ]
                     : ORDER_WORKFLOW_STEPS
                   ).map(s => (
                     <TouchableOpacity 
                       key={s}
                       style={[styles.statusPill, formData.status === s ? styles.statusPillActive : null]}
-                      onPress={() => setFormData({...formData, status: s})}
+                      onPress={() => setFormData({
+                        ...formData,
+                        status: s,
+                        department: STEP_METADATA[s]?.department || formData.department,
+                      })}
                     >
                       <Text style={[styles.statusPillText, formData.status === s ? styles.statusPillTextActive : null]}>
-                        {formData.currentOrder && s !== normalizeStatus(formData.currentOrder.status) ? `→ ${s}` : s}
+                        {formData.currentOrder && s !== normalizeOrderStatus(formData.currentOrder.status) ? `→ ${s}` : s}
                       </Text>
                     </TouchableOpacity>
                   ))}
@@ -484,29 +594,12 @@ export default function AdminOrdersScreen({ navigation }) {
                 <View style={styles.fieldBox}>
                   <Text style={styles.fieldLabel}>Activity Checklist</Text>
                   <View style={{ marginTop: 6, gap: 6 }}>
-                    {ORDER_WORKFLOW_STEPS.map((step, idx) => {
-                      const cur = normalizeStatus(formData.currentOrder.status);
-                      const curIdx = ORDER_WORKFLOW_STEPS.indexOf(cur);
-                      const isStockReq = needsStockReplenishment(formData.currentOrder);
-                      let badge = 'Pending';
-                      let badgeColor = '#D97706';
-                      if (step === 'Stock Replenishment' && !isStockReq && cur !== 'Stock Replenishment') {
-                        badge = 'Not Required';
-                        badgeColor = '#64748B';
-                      } else if (cur === 'Cancelled') {
-                        badge = 'Cancelled';
-                        badgeColor = '#DC2626';
-                      } else if (idx < curIdx || (idx === curIdx && ['Order Confirmed', 'Packed', 'Dispatched', 'Delivered'].includes(step))) {
-                        badge = 'Completed';
-                        badgeColor = '#059669';
-                      }
-                      return (
-                        <View key={step} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
-                          <Text style={{ fontSize: 12, color: '#1E293B', fontWeight: '600' }}>{idx + 1}. {step}</Text>
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: badgeColor }}>{badge}</Text>
-                        </View>
-                      );
-                    })}
+                    {getOrderActivityChecklist(formData.currentOrder).map((item) => (
+                      <View key={item.step} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
+                        <Text style={{ fontSize: 12, color: '#1E293B', fontWeight: '600' }}>{item.stepNumber}. {item.step}</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: item.color }}>{item.stateLabel}</Text>
+                      </View>
+                    ))}
                   </View>
                 </View>
               )}
@@ -537,17 +630,23 @@ export default function AdminOrdersScreen({ navigation }) {
               </View>
               <View style={styles.fieldBox}>
                 <Text style={styles.fieldLabel}>Payment Status *</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                  {['Unpaid', 'Paid', 'Failed'].map(s => (
-                    <TouchableOpacity 
-                      key={s}
-                      style={[styles.statusPill, formData.paymentStatus === s ? styles.statusPillActive : null]}
-                      onPress={() => setFormData({...formData, paymentStatus: s})}
-                    >
-                      <Text style={[styles.statusPillText, formData.paymentStatus === s ? styles.statusPillTextActive : null]}>{s}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
+                {(canEditPayment || (canCollectCodOnDelivery && String(formData.currentOrder?.paymentMethod || '').toUpperCase() === 'COD')) ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                    {['Unpaid', 'Paid', 'Failed'].map(s => (
+                      <TouchableOpacity 
+                        key={s}
+                        style={[styles.statusPill, formData.paymentStatus === s ? styles.statusPillActive : null]}
+                        onPress={() => setFormData({...formData, paymentStatus: s})}
+                      >
+                        <Text style={[styles.statusPillText, formData.paymentStatus === s ? styles.statusPillTextActive : null]}>{s}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={{ fontSize: 13, color: '#475569', fontWeight: '600', marginTop: 4 }}>
+                    {formData.paymentStatus || 'Unpaid'} (View only for your department)
+                  </Text>
+                )}
               </View>
               <View style={styles.fieldBox}>
                 <Text style={styles.fieldLabel}>Tracking Number</Text>

@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { COLORS, FONTS } from '../../utils/theme';
 import { rs, rv, rm } from '../../utils/responsive';
+import { getMobileRouteForUser } from '../../utils/rbac';
 
 export default function SplashScreen({ navigation }) {
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -56,16 +57,7 @@ export default function SplashScreen({ navigation }) {
 
           if (token && userStr) {
             const user = JSON.parse(userStr);
-            const userRole = user?.role?.toLowerCase() || '';
-            if (userRole === 'admin' || userRole.includes('admin') || userRole === 'super_admin' || userRole === 'super admin') {
-              nextRoute = 'AdminTabs';
-            } else if (userRole === 'medico') {
-              nextRoute = 'MedicoTabs';
-            } else if (userRole === 'leadership') {
-              nextRoute = 'LeadershipTabs';
-            } else {
-              nextRoute = 'MainTabs';
-            }
+            nextRoute = getMobileRouteForUser(user);
           } else {
             nextRoute = 'GuestTabs';
           }
