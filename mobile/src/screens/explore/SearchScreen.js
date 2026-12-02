@@ -53,6 +53,8 @@ export default function SearchScreen({ navigation, route }) {
   
   const [searchQuery, setSearchQuery] = useState(route.params?.query || '');
   const [searchResults, setSearchResults] = useState(null);
+  const [suggestedBrands, setSuggestedBrands] = useState([]);
+  const [suggestedCategories, setSuggestedCategories] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [recentSearches, setRecentSearches] = useState([]);
   const [topSelling, setTopSelling] = useState([]);
@@ -148,9 +150,9 @@ export default function SearchScreen({ navigation, route }) {
     abortControllerRef.current = new AbortController();
     
     try {
-      let url = `/medicines?search=${encodeURIComponent(query)}&limit=16&page=${targetPage}`;
+      let url = `/medicines?search=${encodeURIComponent(query)}&limit=16&page=${targetPage}&suggestions=true&sortBy=relevance`;
       if (route.params?.pap) {
-        url = `/medicines?pap=true&limit=16&page=${targetPage}${query ? `&search=${encodeURIComponent(query)}` : ''}`;
+        url = `/medicines?pap=true&limit=16&page=${targetPage}&suggestions=true&sortBy=relevance${query ? `&search=${encodeURIComponent(query)}` : ''}`;
       } else if (initialCategorySlug && query === route.params?.query) {
         url = `/medicines?category=${encodeURIComponent(initialCategorySlug)}&limit=16&page=${targetPage}`;
       }
@@ -158,6 +160,10 @@ export default function SearchScreen({ navigation, route }) {
       const res = await api.get(url, { signal: abortControllerRef.current.signal });
       if (res.data?.success) {
         const newData = res.data.data || [];
+        if (!isLoadMore) {
+          setSuggestedBrands(res.data.suggestions?.brands || []);
+          setSuggestedCategories(res.data.suggestions?.categories || []);
+        }
         if (isLoadMore) {
           setSearchResults(prev => [...(prev || []), ...newData]);
         } else {
@@ -342,9 +348,41 @@ export default function SearchScreen({ navigation, route }) {
               keyboardShouldPersistTaps="handled"
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[C.primary]} />}
               ListHeaderComponent={
-                <Text style={[styles.sectionTitle, { marginHorizontal: spacing.sm, marginTop: rv(8), marginBottom: rv(6) }]}>
-                  {route.params?.showAll && !searchQuery ? 'All Medicines' : 'Search Results'}
-                </Text>
+                <View>
+                  {(suggestedCategories.length > 0 || suggestedBrands.length > 0) && searchQuery.trim().length > 0 && (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      style={{ marginHorizontal: spacing.sm, marginTop: rv(6) }}
+                      contentContainerStyle={{ gap: rs(6), alignItems: 'center' }}
+                      keyboardShouldPersistTaps="handled"
+                    >
+                      {suggestedCategories.map((cat) => (
+                        <TouchableOpacity
+                          key={`cat-${cat.id}`}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F0FDFA', borderWidth: 1, borderColor: '#99F6E4', paddingHorizontal: rs(10), paddingVertical: rv(5), borderRadius: radius.full }}
+                          onPress={() => navigation.push('SearchScreen', { query: cat.name, categorySlug: cat.slug })}
+                        >
+                          <Ionicons name="pricetag" size={11} color="#0F766E" />
+                          <Text style={{ fontSize: rm(11.5), fontWeight: '700', color: '#0F766E' }}>{cat.name}</Text>
+                        </TouchableOpacity>
+                      ))}
+                      {suggestedBrands.map((b) => (
+                        <TouchableOpacity
+                          key={`brand-${b.id}`}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#EEF2FF', borderWidth: 1, borderColor: '#C7D2FE', paddingHorizontal: rs(10), paddingVertical: rv(5), borderRadius: radius.full }}
+                          onPress={() => setSearchQuery(b.name)}
+                        >
+                          <Ionicons name="business" size={11} color="#4338CA" />
+                          <Text style={{ fontSize: rm(11.5), fontWeight: '700', color: '#4338CA' }}>Brand: {b.name}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  )}
+                  <Text style={[styles.sectionTitle, { marginHorizontal: spacing.sm, marginTop: rv(8), marginBottom: rv(6) }]}>
+                    {route.params?.showAll && !searchQuery ? 'All Medicines' : 'Search Results'}
+                  </Text>
+                </View>
               }
               ListFooterComponent={
                 isLoadingMore ? (

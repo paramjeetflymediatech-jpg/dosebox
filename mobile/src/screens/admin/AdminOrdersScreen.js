@@ -27,6 +27,7 @@ import {
   isInvoiceReadyForPrint,
   downloadAuthorizedFile,
 } from '../../utils/orderWorkflow';
+import { computeOrderTimingMetrics } from '../../utils/orderTimelineMetrics';
 import { canPerformOrderTransition, hasPermission } from '../../utils/rbac';
 
 export default function AdminOrdersScreen({ navigation }) {
@@ -258,6 +259,7 @@ export default function AdminOrdersScreen({ navigation }) {
 
   const renderItem = ({ item }) => {
     const formattedDate = new Date(item.createdAt).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const timing = computeOrderTimingMetrics(item);
     const totalFreeUnits = (item.items || []).reduce((acc, prod) => {
       const b = calculatePapBenefit(prod.quantity, prod.medicine?.papOffer);
       return acc + (b.freeUnits || 0);
@@ -324,6 +326,26 @@ export default function AdminOrdersScreen({ navigation }) {
             })}
           </View>
         )}
+
+        {/* Stage Timeline Summary & Delay Alert */}
+        <View style={{ backgroundColor: timing.hasAnyDelay ? '#FEF2F2' : '#F8FAFC', borderWidth: 1, borderColor: timing.hasAnyDelay ? '#FECACA' : '#E2E8F0', borderRadius: radius.md, padding: spacing.sm, marginBottom: 10 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+            <Text style={{ fontSize: rm(11), fontWeight: '700', color: '#334155' }}>
+              Wait: {timing.currentStageWaitLabel}
+            </Text>
+            <Text style={{ fontSize: rm(11), fontWeight: '700', color: '#0F766E' }}>
+              Process: {timing.totalProcessingLabel}
+            </Text>
+            <Text style={{ fontSize: rm(11), fontWeight: '700', color: '#1D4ED8' }}>
+              Dispatch→Del: {timing.dispatchToDeliveryLabel}
+            </Text>
+          </View>
+          {timing.hasAnyDelay && (
+            <Text style={{ fontSize: rm(10.5), fontWeight: '700', color: '#B91C1C', marginTop: 4 }}>
+              SLA Delay: {timing.delayReasons.join(' • ')}
+            </Text>
+          )}
+        </View>
 
         {/* Stock Replenishment Alert Badge */}
         {doesOrderNeedStockReplenishment(item) && normalizeOrderStatus(item.status) !== 'Delivered' && normalizeOrderStatus(item.status) !== 'Cancelled' && (
@@ -456,7 +478,28 @@ export default function AdminOrdersScreen({ navigation }) {
           <Ionicons name="arrow-back" size={rs(24)} color="#0F172A" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Orders</Text>
-        <View style={{ width: rm(24) }} />
+        <View style={{ flexDirection: 'row', gap: rs(6) }}>
+          <TouchableOpacity
+            style={{ backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#A7F3D0', paddingHorizontal: rs(8), paddingVertical: rv(5), borderRadius: radius.sm }}
+            onPress={() => {
+              const d = new Date().toISOString().split('T')[0];
+              const q = statusFilter !== 'All' && statusFilter !== 'PAP' ? `&status=${encodeURIComponent(statusFilter)}` : '';
+              downloadAuthorizedFile(`/admin/orders/export?format=xlsx${q}`, `dosebox_orders_${d}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            }}
+          >
+            <Text style={{ fontSize: rm(11), fontWeight: '800', color: '#047857' }}>XLSX</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', paddingHorizontal: rs(8), paddingVertical: rv(5), borderRadius: radius.sm }}
+            onPress={() => {
+              const d = new Date().toISOString().split('T')[0];
+              const q = statusFilter !== 'All' && statusFilter !== 'PAP' ? `&status=${encodeURIComponent(statusFilter)}` : '';
+              downloadAuthorizedFile(`/admin/orders/export?format=csv${q}`, `dosebox_orders_${d}.csv`, 'text/csv');
+            }}
+          >
+            <Text style={{ fontSize: rm(11), fontWeight: '800', color: '#1D4ED8' }}>CSV</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {loading ? (
@@ -595,19 +638,39 @@ export default function AdminOrdersScreen({ navigation }) {
                   ))}
                 </View>
               </View>
-              {formData.currentOrder && (
-                <View style={styles.fieldBox}>
-                  <Text style={styles.fieldLabel}>Activity Checklist</Text>
-                  <View style={{ marginTop: 6, gap: 6 }}>
-                    {getOrderActivityChecklist(formData.currentOrder).map((item) => (
-                      <View key={item.step} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
-                        <Text style={{ fontSize: 12, color: '#1E293B', fontWeight: '600' }}>{item.stepNumber}. {item.step}</Text>
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: item.color }}>{item.stateLabel}</Text>
-                      </View>
-                    ))}
+              {formData.currentOrder && (() => {
+                const modalTiming = computeOrderTimingMetrics(formData.currentOrder);
+                const checklist = getOrderActivityChecklist(formData.currentOrder);
+                return (
+                  <View style={styles.fieldBox}>
+                    <Text style={styles.fieldLabel}>Order Timeline &amp; Stage Durations</Text>
+                    <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, marginBottom: 6 }}>
+                      Pending Age: {modalTiming.openPendingAgeLabel} • Processing: {modalTiming.totalProcessingLabel} • Dispatch→Delivery: {modalTiming.dispatchToDeliveryLabel}
+                    </Text>
+                    {modalTiming.hasAnyDelay && (
+                      <Text style={{ fontSize: 11, color: '#B91C1C', fontWeight: '700', marginBottom: 6 }}>
+                        Delayed: {modalTiming.delayReasons.join(' | ')}
+                      </Text>
+                    )}
+                    <View style={{ marginTop: 4, gap: 6 }}>
+                      {checklist.map((item) => {
+                        const stageInfo = modalTiming.stages.find((s) => s.step === item.step);
+                        return (
+                          <View key={item.step} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={{ fontSize: 12, color: '#1E293B', fontWeight: '600' }}>{item.stepNumber}. {item.step}</Text>
+                              <Text style={{ fontSize: 10.5, color: stageInfo?.isDelayed ? '#B91C1C' : '#64748B' }}>
+                                Duration: {stageInfo?.durationLabel || '—'}{stageInfo?.isOngoing ? ' (Ongoing)' : ''}{stageInfo?.isDelayed ? ' • DELAYED' : ''}
+                              </Text>
+                            </View>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: item.color }}>{item.stateLabel}</Text>
+                          </View>
+                        );
+                      })}
+                    </View>
                   </View>
-                </View>
-              )}
+                );
+              })()}
               <View style={styles.fieldBox}>
                 <Text style={styles.fieldLabel}>Department for Remark</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>

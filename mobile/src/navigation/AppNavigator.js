@@ -48,6 +48,7 @@ import RefundPolicyScreen from '../screens/explore/RefundPolicyScreen';
 import CookiePolicyScreen from '../screens/explore/CookiePolicyScreen';
 import SearchScreen from '../screens/explore/SearchScreen';
 import MedicineDetailScreen from '../screens/explore/MedicineDetailScreen';
+import PartnerRegistrationScreen from '../screens/explore/PartnerRegistrationScreen';
 
 import AdminModulesScreen from '../screens/admin/AdminModulesScreen';
 import AdminProfileScreen from '../screens/admin/AdminProfileScreen';
@@ -73,6 +74,11 @@ import AdminOrdersScreen from '../screens/admin/AdminOrdersScreen';
 import AdminPrescriptionReviewScreen from '../screens/admin/AdminPrescriptionReviewScreen';
 import AdminDataDeletionScreen from '../screens/admin/AdminDataDeletionScreen';
 import AdminEnterpriseScreen from '../screens/admin/AdminEnterpriseScreen';
+import AdminPartnerApplicationsScreen from '../screens/admin/AdminPartnerApplicationsScreen';
+import AdminVisitorAnalyticsScreen from '../screens/admin/AdminVisitorAnalyticsScreen';
+import AdminRolesScreen from '../screens/admin/AdminRolesScreen';
+import AdminReportsScreen from '../screens/admin/AdminReportsScreen';
+import AdminSupportScreen from '../screens/admin/AdminSupportScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -135,6 +141,7 @@ export default function AppNavigator() {
         <Stack.Screen name="CookiePolicy" component={CookiePolicyScreen} />
         <Stack.Screen name="SearchScreen" component={SearchScreen} />
         <Stack.Screen name="MedicineDetail" component={MedicineDetailScreen} />
+        <Stack.Screen name="PartnerRegistration" component={PartnerRegistrationScreen} />
 
         {/* Admin Screens */}
         <Stack.Screen name="AdminModules" component={AdminModulesScreen} />
@@ -161,6 +168,11 @@ export default function AppNavigator() {
         <Stack.Screen name="AdminPrescriptionReview" component={AdminPrescriptionReviewScreen} />
         <Stack.Screen name="AdminDataDeletion" component={AdminDataDeletionScreen} />
         <Stack.Screen name="AdminEnterprise" component={AdminEnterpriseScreen} />
+        <Stack.Screen name="AdminPartnerApplications" component={AdminPartnerApplicationsScreen} />
+        <Stack.Screen name="AdminVisitorAnalytics" component={AdminVisitorAnalyticsScreen} />
+        <Stack.Screen name="AdminRoles" component={AdminRolesScreen} />
+        <Stack.Screen name="AdminReports" component={AdminReportsScreen} />
+        <Stack.Screen name="AdminSupport" component={AdminSupportScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

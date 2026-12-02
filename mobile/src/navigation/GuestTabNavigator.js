@@ -7,6 +7,7 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import HomeScreen from '../screens/user/HomeScreen';
 import BrowseMedicinesScreen from '../screens/user/BrowseMedicinesScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
+import PartnerRegistrationScreen from '../screens/explore/PartnerRegistrationScreen';
 
 import { rs, rv, rm, TAB_BAR_HEIGHT } from '../utils/responsive';
 
@@ -72,6 +73,16 @@ export default function GuestTabNavigator() {
           tabBarLabel: 'Explore',
           tabBarIcon: ({ color, focused }) => (
             <TabIcon iconName={focused ? 'search' : 'search-outline'} color={color} focused={focused} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="PartnerTab"
+        component={PartnerRegistrationScreen}
+        options={{
+          tabBarLabel: 'Partner',
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon iconName={focused ? 'briefcase' : 'briefcase-outline'} color={color} focused={focused} />
           ),
         }}
       />

@@ -75,6 +75,7 @@ export default function ProfileScreen({ navigation }) {
     { label: 'Manage Addresses', route: 'UserAddresses', icon: 'location', color: '#8b5cf6', bgColor: '#f5f3ff' },
     { label: 'My Orders', route: 'Proceed', icon: 'cube', color: '#ec4899', bgColor: '#fdf2f8' },
     { label: 'Personal Information', route: 'UserProfileEdit', icon: 'person', color: '#0ea5e9', bgColor: '#f0f9ff' },
+    { label: 'Partner With Us', route: 'PartnerRegistration', icon: 'briefcase', color: '#0d9488', bgColor: '#ccfbf1' },
     { label: 'Contact Support & Compliance', route: 'Contact', icon: 'shield-checkmark', color: '#1F5C52', bgColor: '#EAF4F2' },
     { label: 'Account Deletion', route: 'DataDeletion', icon: 'trash', color: '#ef4444', bgColor: '#fef2f2' },
   ];
@@ -117,6 +118,20 @@ export default function ProfileScreen({ navigation }) {
                   <Text style={styles.tokenTextPremium}>{user.doseboxTokens} Tokens</Text>
                 </View>
               )}
+              {(user?.dlNo || user?.gstin) ? (
+                <View style={{ marginTop: rv(6), gap: 2 }}>
+                  {user?.dlNo ? (
+                    <Text style={{ fontSize: rm(11), color: 'rgba(255,255,255,0.9)', fontWeight: '600' }}>
+                      D.L. No: {user.dlNo}
+                    </Text>
+                  ) : null}
+                  {user?.gstin ? (
+                    <Text style={{ fontSize: rm(11), color: 'rgba(255,255,255,0.9)', fontWeight: '600' }}>
+                      GSTIN: {user.gstin}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
             </View>
             <TouchableOpacity style={styles.editBtnPremium} activeOpacity={0.8} onPress={() => navigation.navigate('UserProfileEdit')}>
               <Ionicons name="pencil" size={16} color="#fff" />

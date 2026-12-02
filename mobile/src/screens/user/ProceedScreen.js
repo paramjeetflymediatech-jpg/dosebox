@@ -20,7 +20,7 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useCart } from '../../context/CartContext';
 import api from '../../services/api';
 import { rs, rv, rm, spacing, radius } from '../../utils/responsive';
-import { getFullImageUrl } from '../../utils/image';
+import { getFullImageUrl, getMedicineImageSource } from '../../utils/image';
 import { calculatePapBenefit } from '../../utils/papHelper';
 
 const C = {
@@ -178,6 +178,11 @@ export default function ProceedScreen({ navigation }) {
     return getFullImageUrl(imgUrl);
   };
 
+  const getImgSource = (item) => {
+    const imgUrl = item.medicine?.images || item.medicine?.image;
+    return getMedicineImageSource(imgUrl);
+  };
+
   const renderItem = ({ item }) => {
     const displayStatus = mapCustomerOrderStatus(item.status);
     
@@ -229,7 +234,7 @@ export default function ProceedScreen({ navigation }) {
             return (
              <View key={prod.id} style={[styles.productRow, index === item.items.length - 1 && { borderBottomWidth: 0, paddingBottom: 0 }]}>
                <View style={styles.productImgWrapper}>
-                 <Image source={{ uri: getImg(prod) }} style={styles.productImg} resizeMode="contain" />
+                 <Image source={getImgSource(prod)} style={styles.productImg} resizeMode="contain" />
                </View>
                <View style={{ flex: 1 }}>
                  <Text style={styles.productName} numberOfLines={1}>{prod.medicine?.name || 'Item'}</Text>

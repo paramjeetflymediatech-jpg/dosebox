@@ -19,7 +19,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import api from '../../services/api';
 import { rs, rv, rm, spacing, radius } from '../../utils/responsive';
-import { getFullImageUrl } from '../../utils/image';
+import { getFullImageUrl, getMedicineImageSource } from '../../utils/image';
 import { AlertService } from '../../services/AlertService';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -302,9 +302,9 @@ export default function OrderTrackingScreen({ route, navigation }) {
   const isCOD = order.paymentMethod === 'COD' || order.paymentMethod === 'Cash on Delivery';
   const hideTokensForCOD = !isClaimMode && isCOD && tokenRefundCount >= 2;
 
-  const getImg = (item) => {
+  const getImgSource = (item) => {
     const imgUrl = item.medicine?.images || item.medicine?.image;
-    return getFullImageUrl(imgUrl);
+    return getMedicineImageSource(imgUrl);
   };
 
   const getStatusColor = (status) => {
@@ -601,7 +601,7 @@ export default function OrderTrackingScreen({ route, navigation }) {
                 activeOpacity={0.7}
               >
                 <View style={styles.itemImgWrapper}>
-                  <Image source={{ uri: getImg(item) }} style={styles.itemImg} resizeMode="contain" />
+                  <Image source={getImgSource(item)} style={styles.itemImg} resizeMode="contain" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.itemName} numberOfLines={2}>{item.medicine?.name || 'Item'}</Text>

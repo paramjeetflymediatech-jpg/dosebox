@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, RefreshControl 
+  View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, RefreshControl, Switch
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -25,6 +25,8 @@ export default function AdminEnterpriseScreen({ navigation }) {
     enterpriseGST: '',
     enterpriseDrugLicense: '',
     enterpriseFSSAI: '',
+    show_customer_dl_no: 'true',
+    show_customer_gstin: 'true',
   });
 
   const loadSettings = async () => {
@@ -35,17 +37,19 @@ export default function AdminEnterpriseScreen({ navigation }) {
         const findVal = (key) => settings.find(s => s.key === key)?.value || '';
         
         setFormData({
-          enterpriseDisplayName: findVal('enterpriseDisplayName'),
-          enterpriseLegalName: findVal('enterpriseLegalName'),
-          enterpriseEmail: findVal('enterpriseEmail'),
-          enterprisePhone: findVal('enterprisePhone'),
+          enterpriseDisplayName: findVal('enterprise_name') || findVal('enterpriseDisplayName'),
+          enterpriseLegalName: findVal('enterprise_legal_name') || findVal('enterpriseLegalName'),
+          enterpriseEmail: findVal('enterprise_email') || findVal('enterpriseEmail'),
+          enterprisePhone: findVal('enterprise_phone') || findVal('enterprisePhone'),
           enterpriseAddressStreet: findVal('enterpriseAddressStreet') || findVal('enterprise_address') || 'B 2, Basement, Mohta Building 4, Bhikaji Cama Place, Near BCP',
           enterpriseAddressCity: findVal('enterpriseAddressCity') || findVal('enterprise_city') || 'New Delhi',
           enterpriseAddressState: findVal('enterpriseAddressState') || findVal('enterprise_state') || 'Delhi',
           enterpriseAddressPincode: findVal('enterpriseAddressPincode') || findVal('enterprise_pincode') || '110066',
-          enterpriseGST: findVal('enterpriseGST'),
-          enterpriseDrugLicense: findVal('enterpriseDrugLicense'),
-          enterpriseFSSAI: findVal('enterpriseFSSAI'),
+          enterpriseGST: findVal('enterprise_gst') || findVal('enterpriseGST'),
+          enterpriseDrugLicense: findVal('enterprise_drug_license') || findVal('enterpriseDrugLicense'),
+          enterpriseFSSAI: findVal('enterprise_fssai') || findVal('enterpriseFSSAI'),
+          show_customer_dl_no: findVal('show_customer_dl_no') === 'false' ? 'false' : 'true',
+          show_customer_gstin: findVal('show_customer_gstin') === 'false' ? 'false' : 'true',
         });
       }
     } catch (err) {
@@ -69,12 +73,22 @@ export default function AdminEnterpriseScreen({ navigation }) {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const settingsPayload = Object.keys(formData).map(key => ({
-        key,
-        value: formData[key]
-      }));
+      const pairedEntries = [
+        ...Object.keys(formData).map(key => ({ key, value: formData[key] })),
+        { key: 'enterprise_name', value: formData.enterpriseDisplayName },
+        { key: 'enterprise_legal_name', value: formData.enterpriseLegalName },
+        { key: 'enterprise_email', value: formData.enterpriseEmail },
+        { key: 'enterprise_phone', value: formData.enterprisePhone },
+        { key: 'enterprise_address', value: formData.enterpriseAddressStreet },
+        { key: 'enterprise_city', value: formData.enterpriseAddressCity },
+        { key: 'enterprise_state', value: formData.enterpriseAddressState },
+        { key: 'enterprise_pincode', value: formData.enterpriseAddressPincode },
+        { key: 'enterprise_gst', value: formData.enterpriseGST },
+        { key: 'enterprise_drug_license', value: formData.enterpriseDrugLicense },
+        { key: 'enterprise_fssai', value: formData.enterpriseFSSAI },
+      ];
 
-      const res = await api.put('/admin/settings', { settings: settingsPayload });
+      const res = await api.put('/admin/settings', { settings: pairedEntries });
       if (res.data?.success) {
         AlertService.show({ type: 'success', title: 'Success', message: 'Enterprise profile saved successfully' });
       }
@@ -234,6 +248,39 @@ export default function AdminEnterpriseScreen({ navigation }) {
               placeholderTextColor="#94A3B8"
               keyboardType="numeric"
             />
+
+            <View style={{ marginTop: rv(18), paddingTop: rv(14), borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
+              <Text style={{ fontSize: rm(14), fontWeight: '800', color: '#0F172A', marginBottom: rv(4) }}>Customer Field Visibility</Text>
+              <Text style={{ fontSize: rm(12), color: '#64748B', marginBottom: rv(12) }}>
+                Control whether Drug Licence and GSTIN details appear in customer information and invoices.
+              </Text>
+
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: rv(10), borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
+                <View style={{ flex: 1, paddingRight: rs(12) }}>
+                  <Text style={{ fontSize: rm(13.5), fontWeight: '700', color: '#1E293B' }}>Show Drug Licence (D.L. No.)</Text>
+                  <Text style={{ fontSize: rm(11.5), color: '#64748B', marginTop: 2 }}>Display Drug Licence field in customer profile &amp; invoice</Text>
+                </View>
+                <Switch
+                  value={formData.show_customer_dl_no !== 'false'}
+                  onValueChange={(val) => setFormData(prev => ({ ...prev, show_customer_dl_no: val ? 'true' : 'false' }))}
+                  trackColor={{ false: '#CBD5E1', true: '#0D9488' }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: rv(10) }}>
+                <View style={{ flex: 1, paddingRight: rs(12) }}>
+                  <Text style={{ fontSize: rm(13.5), fontWeight: '700', color: '#1E293B' }}>Show GSTIN Details</Text>
+                  <Text style={{ fontSize: rm(11.5), color: '#64748B', marginTop: 2 }}>Display GSTIN field in customer profile &amp; invoice</Text>
+                </View>
+                <Switch
+                  value={formData.show_customer_gstin !== 'false'}
+                  onValueChange={(val) => setFormData(prev => ({ ...prev, show_customer_gstin: val ? 'true' : 'false' }))}
+                  trackColor={{ false: '#CBD5E1', true: '#0D9488' }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+            </View>
 
             <Text style={styles.complianceNote}>
               This information may be displayed on invoices, the public website footer, and official communications to ensure regulatory compliance.

@@ -10,6 +10,8 @@ import { downloadAuthorizedFile } from '../../utils/orderWorkflow';
 
 export default function AdminDashboardScreen({ navigation }) {
   const [kpis, setKpis] = useState(null);
+  const [operationalMetrics, setOperationalMetrics] = useState(null);
+  const [visitorSummary, setVisitorSummary] = useState(null);
   const [inventoryAlertItems, setInventoryAlertItems] = useState([]);
   const [inventoryAlertSummary, setInventoryAlertSummary] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -24,6 +26,8 @@ export default function AdminDashboardScreen({ navigation }) {
       const res = await api.get('/admin/dashboard');
       if (res.data?.success) {
         setKpis(res.data.data.kpis);
+        setOperationalMetrics(res.data.data.operationalMetrics || null);
+        setVisitorSummary(res.data.data.visitorSummary || null);
         setInventoryAlertItems(res.data.data.inventoryAlertItems || []);
         setInventoryAlertSummary(res.data.data.inventoryAlertSummary || null);
       }
@@ -161,6 +165,84 @@ export default function AdminDashboardScreen({ navigation }) {
               <Text style={styles.gridTitle}>Total Tokens</Text>
             </TouchableOpacity>
           </View>
+
+          {/* Operational Timeline & Department Overview */}
+          {operationalMetrics && (
+            <View style={styles.opsCard}>
+              <View style={styles.opsHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.opsTitle}>Department &amp; Timeline Overview</Text>
+                  <Text style={styles.opsSub}>
+                    Pending: {operationalMetrics.activePendingOrdersCount} • Avg Process: {operationalMetrics.avgProcessingLabel} • Dispatch→Delivery: {operationalMetrics.avgDispatchToDeliveryLabel}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => navigation.navigate('AdminOrders')} style={styles.opsLinkBtn}>
+                  <Text style={styles.opsLinkText}>Orders →</Text>
+                </TouchableOpacity>
+              </View>
+
+              {operationalMetrics.delayedSummary?.activeDelayedOrders > 0 && (
+                <View style={styles.delayBanner}>
+                  <Ionicons name="time-outline" size={rm(15)} color="#B91C1C" />
+                  <Text style={styles.delayBannerText}>
+                    {operationalMetrics.delayedSummary.activeDelayedOrders} active delayed orders (Rx: {operationalMetrics.delayedSummary.rxDelays}, Pack: {operationalMetrics.delayedSummary.packagingDelays}, Dispatch: {operationalMetrics.delayedSummary.dispatchDelays})
+                  </Text>
+                </View>
+              )}
+
+              {operationalMetrics.longestPendingOrder && (
+                <Text style={styles.longestWaitText}>
+                  Longest pending: #{operationalMetrics.longestPendingOrder.orderId} ({operationalMetrics.longestPendingOrder.status}) waiting {operationalMetrics.longestPendingOrder.currentWaitLabel} (open {operationalMetrics.longestPendingOrder.openAgeLabel})
+                </Text>
+              )}
+
+              <View style={styles.deptChipGrid}>
+                {(operationalMetrics.departmentActivities || []).map((dept) => (
+                  <View key={dept.department} style={styles.deptStatChip}>
+                    <Text style={styles.deptStatName} numberOfLines={1}>{dept.department}</Text>
+                    <Text style={styles.deptStatVal}>
+                      {dept.pendingCount} pending{dept.delayedCount > 0 ? ` • ${dept.delayedCount} delayed` : ''}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {/* Website Visitor & Traffic Snapshot */}
+          {visitorSummary && (
+            <TouchableOpacity
+              style={styles.visitorCard}
+              activeOpacity={0.8}
+              onPress={() => navigation.navigate('AdminVisitorAnalytics')}
+            >
+              <View style={styles.opsHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.opsTitle}>Website Visitor &amp; Traffic</Text>
+                  <Text style={styles.opsSub}>
+                    Today: {visitorSummary.todayUniqueVisitors} unique • Last 7d: {visitorSummary.last7DaysUniqueVisitors} unique
+                  </Text>
+                </View>
+                <View style={styles.opsLinkBtn}>
+                  <Text style={styles.opsLinkText}>Analytics →</Text>
+                </View>
+              </View>
+              <View style={styles.visitorMetricsRow}>
+                <View style={styles.visitorMetricCol}>
+                  <Text style={styles.visitorMetricVal}>{visitorSummary.uniqueVisitors?.toLocaleString() || 0}</Text>
+                  <Text style={styles.visitorMetricLbl}>Unique Visitors</Text>
+                </View>
+                <View style={styles.visitorMetricCol}>
+                  <Text style={styles.visitorMetricVal}>{visitorSummary.websiteVisits?.toLocaleString() || 0}</Text>
+                  <Text style={styles.visitorMetricLbl}>Website Visits</Text>
+                </View>
+                <View style={styles.visitorMetricCol}>
+                  <Text style={styles.visitorMetricVal}>{visitorSummary.totalPageViews?.toLocaleString() || 0}</Text>
+                  <Text style={styles.visitorMetricLbl}>Page Views</Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+          )}
 
           {/* Inventory Alerts Breakdown Panel (#OD-210 / Stocking Out & Nearing Outage) */}
           {inventoryAlertItems.length > 0 && (
@@ -309,4 +391,36 @@ const styles = StyleSheet.create({
   alertStatusText: { fontSize: rm(10), fontWeight: '800' },
   restockBtn: { backgroundColor: '#0F172A', paddingHorizontal: rs(12), paddingVertical: rv(8), borderRadius: radius.sm },
   restockBtnText: { color: '#fff', fontSize: rm(12), fontWeight: '700' },
+  opsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: spacing.md,
+    gap: rv(8),
+  },
+  opsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: rs(8) },
+  opsTitle: { fontSize: rm(15), fontWeight: '800', color: '#0F172A' },
+  opsSub: { fontSize: rm(11.5), color: '#64748B', fontWeight: '600', marginTop: 2 },
+  opsLinkBtn: { backgroundColor: '#F0FDFA', paddingHorizontal: rs(10), paddingVertical: rv(5), borderRadius: radius.sm, borderWidth: 1, borderColor: '#CCFBF1' },
+  opsLinkText: { fontSize: rm(11), fontWeight: '800', color: '#0F766E' },
+  delayBanner: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: radius.sm, padding: rs(8) },
+  delayBannerText: { flex: 1, fontSize: rm(11.5), fontWeight: '700', color: '#991B1B' },
+  longestWaitText: { fontSize: rm(11.5), color: '#475569', fontWeight: '600' },
+  deptChipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: rs(6), marginTop: rv(2) },
+  deptStatChip: { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: radius.sm, paddingHorizontal: rs(8), paddingVertical: rv(5), minWidth: '47%', flex: 1 },
+  deptStatName: { fontSize: rm(11), fontWeight: '700', color: '#334155' },
+  deptStatVal: { fontSize: rm(10.5), color: '#0F766E', fontWeight: '700', marginTop: 1 },
+  visitorCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    padding: spacing.md,
+    gap: rv(10),
+  },
+  visitorMetricsRow: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#F1F5F9', paddingTop: rv(10) },
+  visitorMetricCol: { flex: 1, alignItems: 'center' },
+  visitorMetricVal: { fontSize: rm(18), fontWeight: '800', color: '#0F766E' },
+  visitorMetricLbl: { fontSize: rm(10.5), fontWeight: '600', color: '#64748B', marginTop: 2 },
 });
