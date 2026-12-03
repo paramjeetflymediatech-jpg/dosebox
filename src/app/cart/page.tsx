@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useCart } from '../../context/CartContext';
+import { useCart, CartItem, isItemRxApproved } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../lib/api';
 import { toast } from 'react-hot-toast';
@@ -22,8 +22,10 @@ import {
 
 export default function CartPage() {
   const { 
-    cartItems, rxItems, nonRxItems, hasMixedCart,
-    addToCart, removeFromCart, updateQuantity, subtotal, savings, gstAmount, totalAmount, 
+    cartItems, rxItems, nonRxItems, approvedRxItems, pendingRxItems, readyItems, hasMixedCart, hasPartialReadyCart,
+    addToCart, removeFromCart, updateQuantity,
+    attachItemPrescription, updatePrescriptionStatuses, removeItemPrescription,
+    subtotal, savings, gstAmount, totalAmount, 
     requiresPrescription, couponCode, applyCoupon, removeCoupon, couponDiscount
   } = useCart();
   const { user } = useAuth();
@@ -42,6 +44,8 @@ export default function CartPage() {
   const [prescriptionId, setPrescriptionId] = useState<number | null>(null);
   const [prescriptionStatus, setPrescriptionStatus] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadingItemId, setUploadingItemId] = useState<number | null>(null);
+  const [isCheckingAllRx, setIsCheckingAllRx] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const [scanResults, setScanResults] = useState<any[]>([]);
@@ -79,36 +83,53 @@ export default function CartPage() {
     };
   }, []);
 
+  const syncAllItemPrescriptions = async (showToast = false) => {
+    const uniqueRxIds = Array.from(
+      new Set(
+        cartItems
+          .map((i) => Number(i.prescriptionId || 0))
+          .filter((id) => id > 0)
+      )
+    );
+    if (uniqueRxIds.length === 0) return;
+
+    setIsCheckingAllRx(true);
+    try {
+      const results = await Promise.allSettled(
+        uniqueRxIds.map((id) => api.get(`/prescriptions/${id}`))
+      );
+      const statusMap: Record<number, { status: string; fileUrl?: string }> = {};
+      results.forEach((res, idx) => {
+        if (res.status === 'fulfilled' && res.value.data?.success && res.value.data?.data) {
+          const rx = res.value.data.data;
+          if (rx.status) {
+            statusMap[uniqueRxIds[idx]] = { status: rx.status, fileUrl: rx.fileUrl };
+          }
+        }
+      });
+      if (Object.keys(statusMap).length > 0) {
+        updatePrescriptionStatuses(statusMap);
+        if (showToast) {
+          const approvedCount = Object.values(statusMap).filter((s) => {
+            const norm = String(s.status || '').toLowerCase();
+            return norm === 'approved' || norm === 'verified';
+          }).length;
+          toast.success(
+            approvedCount > 0
+              ? `Synced statuses: ${approvedCount} prescription(s) approved!`
+              : 'Checked admin status — still awaiting approval.'
+          );
+        }
+      }
+    } catch {
+      if (showToast) toast.error('Could not refresh prescription statuses.');
+    } finally {
+      setIsCheckingAllRx(false);
+    }
+  };
+
   useEffect(() => {
     setIsMounted(true);
-    const savedId = localStorage.getItem('attachedPrescriptionId');
-    const savedStatus = localStorage.getItem('attachedPrescriptionStatus');
-    const fetchLatestRxStatus = (rxIdToCheck?: number | null) => {
-      const targetId = rxIdToCheck ?? (localStorage.getItem('attachedPrescriptionId') ? parseInt(localStorage.getItem('attachedPrescriptionId')!, 10) : null);
-      if (!targetId) return;
-      api.get(`/prescriptions/${targetId}`).then(res => {
-        if (res.data?.success && res.data.data?.status) {
-           const newStatus = res.data.data.status;
-           setPrescriptionStatus(newStatus);
-           localStorage.setItem('attachedPrescriptionStatus', newStatus);
-           sessionStorage.setItem('attachedPrescriptionStatus', newStatus);
-        }
-      }).catch(err => console.error("Error fetching prescription status:", err));
-    };
-
-    if (savedId) {
-      const parsedId = parseInt(savedId, 10);
-      setPrescriptionId(parsedId);
-      setUploadSuccess(true);
-      setPrescriptionStatus(savedStatus || 'Pending');
-      fetchLatestRxStatus(parsedId);
-    }
-
-    const handleWindowFocus = () => {
-      fetchLatestRxStatus();
-    };
-    window.addEventListener('focus', handleWindowFocus);
-
     const handleUnlink = () => {
       setPrescriptionId(null);
       setPrescriptionStatus(null);
@@ -118,10 +139,22 @@ export default function CartPage() {
     };
     window.addEventListener('prescription_unlinked', handleUnlink);
     return () => {
-      window.removeEventListener('focus', handleWindowFocus);
       window.removeEventListener('prescription_unlinked', handleUnlink);
     };
   }, []);
+
+  const attachedRxKey = cartItems
+    .map((i) => `${i.id}:${i.prescriptionId || ''}`)
+    .join(',');
+
+  useEffect(() => {
+    if (!isMounted || !user) return;
+    syncAllItemPrescriptions(false);
+    const handleWindowFocus = () => syncAllItemPrescriptions(false);
+    window.addEventListener('focus', handleWindowFocus);
+    return () => window.removeEventListener('focus', handleWindowFocus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMounted, user?.id, attachedRxKey]);
 
   // Fetch active promotional coupons
   useEffect(() => {
@@ -295,6 +328,49 @@ export default function CartPage() {
     setPrescriptionId(null);
   };
 
+  const handleItemRxUpload = async (item: CartItem, file: File) => {
+    if (!user) {
+      toast.error('Please sign in to upload prescriptions.');
+      return;
+    }
+    setUploadingItemId(item.id);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('medicineId', String(item.id));
+      formData.append('medicineName', item.name);
+
+      const res = await api.post('/prescriptions', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+
+      if (res.data?.success) {
+        const resultData = res.data.data || {};
+        const prescId = resultData.prescription?.id || resultData.id;
+        const prescStatus = resultData.status || resultData.prescription?.status || 'Pending';
+        const fileUrl = resultData.prescription?.fileUrl || resultData.fileUrl || null;
+
+        if (prescId) {
+          attachItemPrescription(item.id, {
+            prescriptionId: Number(prescId),
+            prescriptionStatus: prescStatus,
+            prescriptionUrl: fileUrl,
+            prescriptionFileName: file.name,
+          });
+          toast.success(`Prescription #RX-${prescId} uploaded for ${item.name}`);
+        } else {
+          toast.error('Upload succeeded but no prescription ID was returned.');
+        }
+      } else {
+        toast.error(res.data?.message || 'Upload failed.');
+      }
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || err.message || 'Upload error');
+    } finally {
+      setUploadingItemId(null);
+    }
+  };
+
   const handlePrescriptionUpload = async () => {
     if (!prescriptionFile) {
       toast.error('Please choose a file to upload first.');
@@ -311,8 +387,15 @@ export default function CartPage() {
     setScanResults([]);
     setShowScanResults(false);
     try {
+      const missingRxItems = rxItems.filter((i) => !i.prescriptionId);
+      const singleTarget = missingRxItems.length === 1 ? missingRxItems[0] : null;
+
       const formData = new FormData();
       formData.append('file', prescriptionFile);
+      if (singleTarget) {
+        formData.append('medicineId', String(singleTarget.id));
+        formData.append('medicineName', singleTarget.name);
+      }
 
       const res = await api.post('/prescriptions', formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
@@ -321,15 +404,25 @@ export default function CartPage() {
       if (res.data?.success) {
         const resultData = res.data.data || {};
         const prescId = resultData.prescription?.id || resultData.id;
-        const prescStatus = resultData.status || resultData.prescription?.status;
+        const prescStatus = resultData.status || resultData.prescription?.status || 'Pending';
+        const fileUrl = resultData.prescription?.fileUrl || resultData.fileUrl || null;
 
         if (prescId) {
           setPrescriptionId(prescId);
           setUploadSuccess(true);
-          localStorage.setItem('attachedPrescriptionId', prescId.toString());
-          if (prescStatus) {
-             localStorage.setItem('attachedPrescriptionStatus', prescStatus);
-             setPrescriptionStatus(prescStatus);
+          setPrescriptionStatus(prescStatus);
+          if (singleTarget) {
+            attachItemPrescription(singleTarget.id, {
+              prescriptionId: Number(prescId),
+              prescriptionStatus: prescStatus,
+              prescriptionUrl: fileUrl,
+              prescriptionFileName: prescriptionFile.name,
+            });
+            toast.success(`Prescription #RX-${prescId} attached to ${singleTarget.name}`);
+          } else if (missingRxItems.length > 1) {
+            toast.success(`Prescription #RX-${prescId} scanned! Upload each product's Rx on its card above.`);
+          } else {
+            toast.success(`Prescription #RX-${prescId} uploaded!`);
           }
         } else {
           toast.error('Upload succeeded but no prescription ID was returned.');
@@ -404,11 +497,27 @@ export default function CartPage() {
 
         {/* Prescription items notice */}
         {prescriptionItemCount > 0 && (
-          <div className="flex items-center gap-2.5 sm:gap-3 bg-blue-50 border border-blue-100 rounded-xl px-3.5 sm:px-4 py-2.5 mb-5 sm:mb-6">
-            <AlertCircle className="w-4 h-4 text-blue-600 flex-shrink-0" />
-            <p className="text-xs sm:text-sm font-semibold text-blue-800">
-              <span className="font-extrabold">{prescriptionItemCount} Prescription</span> {prescriptionItemCount === 1 ? 'Item' : 'Items'} in your cart
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-blue-50 border border-blue-100 rounded-xl px-3.5 sm:px-4 py-2.5 mb-5 sm:mb-6">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AlertCircle className="w-4 h-4 text-blue-600 flex-shrink-0" />
+              <p className="text-xs sm:text-sm font-semibold text-blue-800">
+                <span className="font-extrabold">{prescriptionItemCount} Prescription</span> {prescriptionItemCount === 1 ? 'Item' : 'Items'} in your cart
+                {approvedRxItems.length > 0 && pendingRxItems.length > 0
+                  ? ` • ${approvedRxItems.length} Approved (Ready to buy), ${pendingRxItems.length} Pending`
+                  : ' • Upload a prescription for each Rx item'}
+              </p>
+            </div>
+            {rxItems.some((i) => Boolean(i.prescriptionId)) && (
+              <button
+                type="button"
+                onClick={() => syncAllItemPrescriptions(true)}
+                disabled={isCheckingAllRx}
+                className="text-xs font-bold text-[#1F5C52] bg-white hover:bg-emerald-50 border border-[#1F5C52]/30 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {isCheckingAllRx ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
+                <span>Refresh Status</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -635,154 +744,220 @@ export default function CartPage() {
                         </div>
                       );
                     })()}
+
+                    {/* Per-Item Prescription Upload & Approval Bar */}
+                    {item.prescriptionRequired && (() => {
+                      const itemApproved = isItemRxApproved(item);
+                      const itemNorm = String(item.prescriptionStatus || '').trim().toLowerCase();
+                      const itemRejected = itemNorm === 'rejected';
+                      const isUploadingThis = uploadingItemId === item.id;
+
+                      return (
+                        <div className={`mt-3.5 p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs ${
+                          itemApproved
+                            ? 'bg-emerald-50/80 border-emerald-200 text-emerald-950'
+                            : itemRejected
+                            ? 'bg-rose-50/80 border-rose-200 text-rose-950'
+                            : item.prescriptionId
+                            ? 'bg-amber-50/80 border-amber-200 text-amber-950'
+                            : 'bg-slate-50 border-slate-200 text-slate-800'
+                        }`}>
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                              itemApproved
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : itemRejected
+                                ? 'bg-rose-100 text-rose-700'
+                                : item.prescriptionId
+                                ? 'bg-amber-100 text-amber-700'
+                                : 'bg-rose-100 text-rose-600'
+                            }`}>
+                              {itemApproved ? <CheckCircle2 className="w-4 h-4" /> : itemRejected ? <AlertCircle className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-extrabold truncate">
+                                {itemApproved
+                                  ? `Approved ✓ (#RX-${item.prescriptionId}) — Ready to buy`
+                                  : itemRejected
+                                  ? `Rejected (#RX-${item.prescriptionId}) — Re-upload valid Rx`
+                                  : item.prescriptionId
+                                  ? `Awaiting Admin Approval (#RX-${item.prescriptionId})`
+                                  : 'Prescription Upload Required for this item'}
+                              </p>
+                              <p className="text-[11px] opacity-80 truncate">
+                                {itemApproved
+                                  ? 'Verified by pharmacy team'
+                                  : item.prescriptionId
+                                  ? 'Other approved/Non-Rx items can still be ordered now'
+                                  : 'Each Rx product requires an uploaded prescription'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {item.prescriptionId && !itemApproved && (
+                              <button
+                                type="button"
+                                onClick={() => syncAllItemPrescriptions(true)}
+                                disabled={isCheckingAllRx}
+                                className="px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold hover:bg-amber-100/60 transition-colors cursor-pointer"
+                              >
+                                Check Status
+                              </button>
+                            )}
+
+                            <label className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                              isUploadingThis ? 'opacity-60 pointer-events-none' : ''
+                            } ${
+                              item.prescriptionId
+                                ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                                : 'bg-[#1F5C52] hover:bg-[#174a42] text-white shadow-2xs'
+                            }`}>
+                              {isUploadingThis ? (
+                                <>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  <span>Uploading...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Upload className="w-3.5 h-3.5" />
+                                  <span>{item.prescriptionId ? 'Replace Rx' : 'Upload Rx'}</span>
+                                </>
+                              )}
+                              <input
+                                type="file"
+                                accept=".jpg,.jpeg,.png,.pdf"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  if (f) handleItemRxUpload(item, f);
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+
+                            {item.prescriptionId && (
+                              <button
+                                type="button"
+                                onClick={() => removeItemPrescription(item.id)}
+                                title="Remove attached prescription"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </motion.div>
                 );
               })}
             </AnimatePresence>
 
-            {/* PRESCRIPTION ATTACHMENT */}
+            {/* PRESCRIPTION CHECKLIST & SCANNER */}
             {requiresPrescription && (
-              <div id="cart-rx-section" className="bg-brand-50/50 rounded-2xl sm:rounded-[2rem] border border-brand-100/50 p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-6">
-                {uploadSuccess ? (
-                  <div className="flex flex-col space-y-4">
-                    <div className="flex items-start gap-3 sm:gap-4">
-                      <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center flex-shrink-0 ${
-                        prescriptionStatus === 'Approved' || prescriptionStatus === 'Verified' ? 'bg-emerald-100 text-emerald-600' : 
-                        prescriptionStatus === 'Rejected' ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'
-                      }`}>
-                        {prescriptionStatus === 'Rejected' ? <AlertCircle className="w-5 h-5 sm:w-6 sm:h-6" /> : <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <h3 className="font-bold text-slate-900 text-base sm:text-lg">Prescription Status</h3>
-                        <p className={`text-xs sm:text-sm mt-1 font-bold leading-relaxed ${
-                          prescriptionStatus === 'Approved' || prescriptionStatus === 'Verified' ? 'text-emerald-600' : 
-                          prescriptionStatus === 'Rejected' ? 'text-rose-600' : 'text-amber-600'
-                        }`}>
-                          {prescriptionStatus === 'Approved' || prescriptionStatus === 'Verified' 
-                            ? 'Approved by Admin — Ready for checkout.'
-                            : prescriptionStatus === 'Rejected' 
-                            ? 'Rejected — Please upload a valid prescription.'
-                            : 'Awaiting Admin Approval — Your Rx items unlock once approved by admin.'}
-                        </p>
-                        {prescriptionFile && (
-                          <p className="text-xs text-slate-500 mt-2 font-medium truncate">Uploaded: {prescriptionFile.name}</p>
-                        )}
-                      </div>
+              <div id="cart-rx-section" className="bg-brand-50/50 rounded-2xl sm:rounded-[2rem] border border-brand-100/50 p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-full bg-brand-100 text-brand-600 flex items-center justify-center flex-shrink-0">
+                      <ShieldCheck className="w-5 h-5" />
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 justify-start pl-0 sm:pl-16">
-                      {prescriptionId && prescriptionStatus !== 'Approved' && prescriptionStatus !== 'Verified' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            api.get(`/prescriptions/${prescriptionId}`).then(res => {
-                              if (res.data?.success && res.data.data?.status) {
-                                const newStatus = res.data.data.status;
-                                setPrescriptionStatus(newStatus);
-                                localStorage.setItem('attachedPrescriptionStatus', newStatus);
-                                sessionStorage.setItem('attachedPrescriptionStatus', newStatus);
-                                toast.success(`Prescription status: ${newStatus}`);
-                              }
-                            }).catch(() => toast.error('Could not refresh prescription status.'));
-                          }}
-                          className="text-xs font-bold text-[#1F5C52] hover:bg-[#EAF4F2] transition-colors flex items-center gap-1 bg-white border border-[#1F5C52]/30 py-1.5 px-3 rounded-lg shadow-sm"
-                        >
-                          <CheckCircle className="w-3 h-3" />
-                          Check Admin Status
-                        </button>
-                      )}
-                      <button 
-                        onClick={() => { 
-                          clearFile(); 
-                          localStorage.removeItem('attachedPrescriptionId'); 
-                          localStorage.removeItem('attachedPrescriptionStatus'); 
-                          sessionStorage.removeItem('attachedPrescriptionId');
-                          sessionStorage.removeItem('attachedPrescriptionStatus');
-                        }} 
-                        className="text-xs font-bold text-slate-500 hover:text-rose-600 transition-colors flex items-center gap-1 bg-white border border-slate-200 py-1.5 px-3 rounded-lg shadow-sm"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                        Remove & Upload New
-                      </button>
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-base sm:text-lg">
+                        Per-Product Prescription Status
+                      </h3>
+                      <p className="text-xs sm:text-sm text-slate-600 font-medium">
+                        {approvedRxItems.length} Approved • {pendingRxItems.length} Pending/Missing — Upload Rx on each item card above or scan below.
+                      </p>
                     </div>
                   </div>
+                  {rxItems.some((i) => Boolean(i.prescriptionId)) && (
+                    <button
+                      type="button"
+                      onClick={() => syncAllItemPrescriptions(true)}
+                      disabled={isCheckingAllRx}
+                      className="text-xs font-bold text-[#1F5C52] hover:bg-[#EAF4F2] bg-white border border-[#1F5C52]/30 py-2 px-3.5 rounded-xl flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                    >
+                      {isCheckingAllRx ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
+                      <span>Check Admin Status</span>
+                    </button>
+                  )}
+                </div>
+
+                {uploadSuccess && prescriptionId ? (
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs">
+                      <p className="font-bold text-slate-900">Last Scanned Prescription: #RX-{prescriptionId} ({prescriptionStatus || 'Pending'})</p>
+                      {prescriptionFile && <p className="text-slate-500 truncate mt-0.5">{prescriptionFile.name}</p>}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => clearFile()}
+                      className="text-xs font-bold text-slate-600 hover:text-rose-600 bg-slate-50 border border-slate-200 py-1.5 px-3 rounded-lg"
+                    >
+                      Upload Another
+                    </button>
+                  </div>
                 ) : (
-                  <>
-                    <div className="flex items-start gap-3 sm:gap-4">
-                      <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-brand-100 text-brand-600 flex items-center justify-center flex-shrink-0">
-                        <FileText className="w-5 h-5 sm:w-6 sm:h-6" />
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="font-bold text-slate-900 text-base sm:text-lg">
-                          {requiresPrescription ? 'Upload Prescription (Required)' : 'AI Prescription Scanner'}
-                        </h3>
-                        <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium leading-relaxed max-w-md">
-                          {requiresPrescription 
-                            ? 'Your bag contains Rx-required medicines. Please upload a valid doctor prescription to proceed.'
-                            : 'Upload a prescription and our AI will instantly extract and match the medicines to our catalog.'}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col space-y-4">
-                      {!prescriptionFile ? (
-                        <div 
-                          onDragOver={handleDragOver}
-                          onDragLeave={handleDragLeave}
-                          onDrop={handleDrop}
-                          className={`relative border-2 border-dashed rounded-2xl p-5 sm:p-8 text-center transition-all ${isDragging ? 'border-brand-500 bg-brand-50' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'}`}
-                        >
-                          <input
-                            type="file"
-                            accept=".jpg,.jpeg,.png,.pdf"
-                            onChange={handleFileChange}
-                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                          />
-                          <div className="flex flex-col items-center gap-3">
-                            <Upload className={`w-8 h-8 ${isDragging ? 'text-brand-500' : 'text-slate-400'}`} />
-                            <p className="text-sm font-semibold text-slate-700">
-                              Drag & drop your prescription here or <span className="text-brand-600">click to browse</span>
-                            </p>
-                            <p className="text-xs font-medium text-slate-500">
-                              Supported formats: JPG, PNG, PDF (Max 5MB)<br/>
-                              Make sure the Doctor's name and Patient's name are clearly visible.
-                            </p>
-                          </div>
+                  <div className="flex flex-col space-y-4">
+                    {!prescriptionFile ? (
+                      <div
+                        onDragOver={handleDragOver}
+                        onDragLeave={handleDragLeave}
+                        onDrop={handleDrop}
+                        className={`relative border-2 border-dashed rounded-2xl p-5 sm:p-6 text-center transition-all ${isDragging ? 'border-brand-500 bg-brand-50' : 'border-slate-300 bg-white hover:bg-slate-50'}`}
+                      >
+                        <input
+                          type="file"
+                          accept=".jpg,.jpeg,.png,.pdf"
+                          onChange={handleFileChange}
+                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                        />
+                        <div className="flex flex-col items-center gap-2">
+                          <Upload className={`w-7 h-7 ${isDragging ? 'text-brand-500' : 'text-slate-400'}`} />
+                          <p className="text-sm font-semibold text-slate-700">
+                            Scan a prescription or <span className="text-brand-600">browse file</span>
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            JPG, PNG, PDF (Max 5MB) • Or use &quot;Upload Rx&quot; directly on each Rx item card above
+                          </p>
                         </div>
-                      ) : (
-                        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4">
-                          {previewUrl ? (
-                            <img src={previewUrl} alt="Preview" className="w-16 h-16 object-cover rounded-lg border border-slate-200 shrink-0" />
-                          ) : (
-                            <div className="w-16 h-16 bg-slate-200 rounded-lg flex items-center justify-center shrink-0">
-                              <FileText className="w-8 h-8 text-slate-400" />
-                            </div>
-                          )}
-                          
-                          <div className="flex-1 min-w-0 text-center sm:text-left">
-                            <p className="text-sm font-bold text-slate-800 truncate">{prescriptionFile.name}</p>
-                            <p className="text-xs font-medium text-slate-500">{(prescriptionFile.size / 1024 / 1024).toFixed(2)} MB</p>
+                      </div>
+                    ) : (
+                      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4">
+                        {previewUrl ? (
+                          <img src={previewUrl} alt="Preview" className="w-16 h-16 object-cover rounded-lg border border-slate-200 shrink-0" />
+                        ) : (
+                          <div className="w-16 h-16 bg-slate-100 rounded-lg flex items-center justify-center shrink-0">
+                            <FileText className="w-8 h-8 text-slate-400" />
                           </div>
-
-                          <div className="flex items-center gap-2 w-full sm:w-auto mt-4 sm:mt-0">
-                            <button
-                              onClick={clearFile}
-                              className="flex-1 sm:flex-none px-4 py-2 text-xs font-bold text-slate-500 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors"
-                            >
-                              Change
-                            </button>
-                            <button
-                              onClick={handlePrescriptionUpload}
-                              disabled={uploading}
-                              className="flex-1 sm:flex-none bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm py-2 px-6 rounded-lg flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-50"
-                            >
-                              {uploading ? 'Processing...' : 'Upload'}
-                              <Upload className="w-4 h-4" />
-                            </button>
-                          </div>
+                        )}
+                        <div className="flex-1 min-w-0 text-center sm:text-left">
+                          <p className="text-sm font-bold text-slate-800 truncate">{prescriptionFile.name}</p>
+                          <p className="text-xs font-medium text-slate-500">{(prescriptionFile.size / 1024 / 1024).toFixed(2)} MB</p>
                         </div>
-                      )}
-                    </div>
-                  </>
+                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                          <button
+                            type="button"
+                            onClick={clearFile}
+                            className="flex-1 sm:flex-none px-4 py-2 text-xs font-bold text-slate-500 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors"
+                          >
+                            Change
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handlePrescriptionUpload}
+                            disabled={uploading}
+                            className="flex-1 sm:flex-none bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm py-2 px-6 rounded-lg flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-50"
+                          >
+                            {uploading ? 'Processing...' : 'Upload'}
+                            <Upload className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {/* AI Scanner Loading State */}
@@ -1272,11 +1447,15 @@ export default function CartPage() {
               </AnimatePresence>
             </div>
 
-            {/* Checkout & Mixed Bag Smart Split */}
+            {/* Checkout & Partial Approved / Mixed Bag Smart Split */}
             {(() => {
-              const normRx = String(prescriptionStatus || '').trim().toLowerCase();
-              const isRxApproved = normRx === 'approved' || normRx === 'verified';
-              const isRxRejected = normRx === 'rejected';
+              const missingRxItems = pendingRxItems.filter((i) => !i.prescriptionId);
+              const awaitingRxItems = pendingRxItems.filter(
+                (i) => i.prescriptionId && String(i.prescriptionStatus || '').trim().toLowerCase() !== 'rejected'
+              );
+              const rejectedRxItems = pendingRxItems.filter(
+                (i) => String(i.prescriptionStatus || '').trim().toLowerCase() === 'rejected'
+              );
               const requireLoginClick = (e: React.MouseEvent) => {
                 if (!user) {
                   e.preventDefault();
@@ -1287,12 +1466,23 @@ export default function CartPage() {
                 }
               };
 
-              if (hasMixedCart && !isRxApproved) {
-                const rxLockMessage = !prescriptionId
-                  ? `${rxItems.length} Rx item${rxItems.length > 1 ? 's' : ''} kept in bag until you upload a prescription`
-                  : isRxRejected
-                  ? `${rxItems.length} Rx item${rxItems.length > 1 ? 's' : ''} kept in bag — uploaded Rx was rejected`
-                  : `${rxItems.length} Rx item${rxItems.length > 1 ? 's' : ''} kept in bag — awaiting admin Rx approval`;
+              if (hasPartialReadyCart) {
+                const readyHeading =
+                  approvedRxItems.length > 0 && nonRxItems.length > 0
+                    ? `${approvedRxItems.length} Approved Rx + ${nonRxItems.length} Non-Rx Ready`
+                    : approvedRxItems.length > 0
+                    ? `${approvedRxItems.length} Approved Product${approvedRxItems.length > 1 ? 's' : ''} Ready to Buy`
+                    : `${nonRxItems.length} Non-Rx Item${nonRxItems.length > 1 ? 's' : ''} Ready to Order Now`;
+
+                const readyCtaText =
+                  approvedRxItems.length > 0
+                    ? `Buy ${readyItems.length} Approved${nonRxItems.length > 0 ? '/Ready' : ''} Product${readyItems.length > 1 ? 's' : ''} Now`
+                    : `Order ${nonRxItems.length} Non-Rx Item${nonRxItems.length > 1 ? 's' : ''} Now`;
+
+                const lockParts: string[] = [];
+                if (awaitingRxItems.length > 0) lockParts.push(`${awaitingRxItems.length} awaiting admin approval`);
+                if (missingRxItems.length > 0) lockParts.push(`${missingRxItems.length} need Rx upload`);
+                if (rejectedRxItems.length > 0) lockParts.push(`${rejectedRxItems.length} rejected`);
 
                 return (
                   <div className="space-y-3">
@@ -1300,50 +1490,60 @@ export default function CartPage() {
                       <div className="flex items-start gap-2.5">
                         <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                         <div className="text-xs text-emerald-950">
-                          <p className="font-extrabold">
-                            {nonRxItems.length} Non-Rx Item{nonRxItems.length > 1 ? 's' : ''} Ready to Order Now
-                          </p>
+                          <p className="font-extrabold">{readyHeading}</p>
                           <p className="text-emerald-800 mt-0.5 leading-relaxed">
-                            No prescription needed for Non-Rx items. Your {rxItems.length} Rx item{rxItems.length > 1 ? 's' : ''} stay safely in your bag for later.
+                            Your {pendingRxItems.length} pending Rx item{pendingRxItems.length > 1 ? 's' : ''} will stay safely in your cart until approved.
                           </p>
                         </div>
                       </div>
                       <Link
-                        href={user ? "/checkout?mode=otc" : "#"}
+                        href={user ? "/checkout?mode=ready" : "#"}
                         onClick={requireLoginClick}
                         className="w-full bg-[#1F5C52] hover:bg-[#174a42] text-white font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 text-sm transition-all shadow-md shadow-[#1F5C52]/15"
                       >
-                        <span>Order {nonRxItems.length} Non-Rx Item{nonRxItems.length > 1 ? 's' : ''} Now</span>
+                        <span>{readyCtaText}</span>
                         <ArrowRight className="w-4 h-4" />
                       </Link>
+                      {approvedRxItems.length > 0 && nonRxItems.length > 0 && (
+                        <Link
+                          href={user ? "/checkout?mode=otc" : "#"}
+                          onClick={requireLoginClick}
+                          className="w-full bg-white hover:bg-slate-50 text-slate-700 font-bold py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 text-xs border border-slate-200 transition-all"
+                        >
+                          <span>Or order {nonRxItems.length} Non-Rx item{nonRxItems.length > 1 ? 's' : ''} only</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      )}
                     </div>
 
                     <div className="w-full bg-slate-100 text-slate-600 font-semibold py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-xs border border-slate-200 text-center">
                       <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      <span>{rxLockMessage}</span>
+                      <span>
+                        {pendingRxItems.length} Rx item{pendingRxItems.length > 1 ? 's' : ''} kept in bag ({lockParts.join(', ')})
+                      </span>
                     </div>
                   </div>
                 );
               }
 
-              if (requiresPrescription && !prescriptionId) {
-                return (
-                  <button disabled className="w-full bg-slate-100 text-slate-400 font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-sm cursor-not-allowed border border-slate-200">
-                    Upload Rx to Checkout
-                  </button>
-                );
-              }
-              if (requiresPrescription && isRxRejected) {
-                return (
-                  <button disabled className="w-full bg-rose-100 text-rose-700 font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-sm cursor-not-allowed border border-rose-200">
-                    Rx Rejected — Upload Valid Prescription
-                  </button>
-                );
-              }
-              if (requiresPrescription && !isRxApproved) {
+              if (pendingRxItems.length > 0) {
+                if (missingRxItems.length > 0) {
+                  return (
+                    <button disabled className="w-full bg-slate-100 text-slate-500 font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-sm cursor-not-allowed border border-slate-200">
+                      Upload Rx for {missingRxItems.length} Item{missingRxItems.length > 1 ? 's' : ''} to Checkout
+                    </button>
+                  );
+                }
+                if (rejectedRxItems.length > 0 && awaitingRxItems.length === 0) {
+                  return (
+                    <button disabled className="w-full bg-rose-100 text-rose-700 font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-sm cursor-not-allowed border border-rose-200">
+                      Rx Rejected — Upload Valid Prescription
+                    </button>
+                  );
+                }
                 return (
                   <button disabled className="w-full bg-amber-100 text-amber-800 font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-sm cursor-not-allowed border border-amber-200">
-                    Awaiting Admin Rx Approval
+                    Awaiting Admin Rx Approval ({awaitingRxItems.length} Pending)
                   </button>
                 );
               }
@@ -1377,10 +1577,11 @@ export default function CartPage() {
         {/* Mobile Bottom Sticky Action Bar (< md only) */}
         <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-3 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
           {(() => {
-            const normRx = String(prescriptionStatus || '').trim().toLowerCase();
-            const isRxApproved = normRx === 'approved' || normRx === 'verified';
-            const isRxRejected = normRx === 'rejected';
-            const nonRxSubtotal = nonRxItems.reduce((acc, i) => acc + (i.discountPrice || i.price) * i.quantity, 0);
+            const missingRxItems = pendingRxItems.filter((i) => !i.prescriptionId);
+            const rejectedRxItems = pendingRxItems.filter(
+              (i) => String(i.prescriptionStatus || '').trim().toLowerCase() === 'rejected'
+            );
+            const readySubtotal = readyItems.reduce((acc, i) => acc + (i.discountPrice || i.price) * i.quantity, 0);
             const requireLoginClick = (e: React.MouseEvent) => {
               if (!user) {
                 e.preventDefault();
@@ -1391,49 +1592,50 @@ export default function CartPage() {
               }
             };
 
-            if (hasMixedCart && !isRxApproved) {
+            if (hasPartialReadyCart) {
               return (
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-[11px] font-bold text-emerald-700 truncate">
-                      {nonRxItems.length} Non-Rx Ready • {rxItems.length} Rx Held
+                      {readyItems.length} Ready • {pendingRxItems.length} Rx Pending
                     </p>
                     <p className="text-base font-black text-slate-900 leading-tight">
-                      ₹{formatCurrency(nonRxSubtotal)}
+                      ₹{formatCurrency(readySubtotal)}
                     </p>
                   </div>
                   <Link
-                    href={user ? "/checkout?mode=otc" : "#"}
+                    href={user ? "/checkout?mode=ready" : "#"}
                     onClick={requireLoginClick}
                     className="shrink-0 bg-[#1F5C52] hover:bg-[#174a42] text-white font-bold text-xs sm:text-sm py-3 px-4 rounded-xl flex items-center gap-1.5 shadow-sm"
                   >
-                    <span>Order Non-Rx Now</span>
+                    <span>Buy Approved ({readyItems.length})</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
               );
             }
 
-            if (requiresPrescription && !prescriptionId) {
-              return (
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold text-slate-500">Order Total</p>
-                    <p className="text-base font-black text-slate-900 leading-tight">₹{formatCurrency(totalAmount)}</p>
+            if (pendingRxItems.length > 0) {
+              if (missingRxItems.length > 0) {
+                return (
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold text-slate-500">Order Total</p>
+                      <p className="text-base font-black text-slate-900 leading-tight">₹{formatCurrency(totalAmount)}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => document.getElementById('cart-rx-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                      className="shrink-0 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs sm:text-sm py-3 px-4 rounded-xl flex items-center gap-1.5 shadow-sm"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload Rx ({missingRxItems.length})</span>
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => document.getElementById('cart-rx-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-                    className="shrink-0 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs sm:text-sm py-3 px-4 rounded-xl flex items-center gap-1.5 shadow-sm"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Upload Rx Above</span>
-                  </button>
-                </div>
-              );
-            }
+                );
+              }
 
-            if (requiresPrescription && !isRxApproved) {
+              const onlyRejected = rejectedRxItems.length === pendingRxItems.length;
               return (
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
@@ -1444,12 +1646,12 @@ export default function CartPage() {
                     type="button"
                     disabled
                     className={`shrink-0 font-bold text-xs py-3 px-4 rounded-xl border ${
-                      isRxRejected
+                      onlyRejected
                         ? 'bg-rose-100 text-rose-700 border-rose-200'
                         : 'bg-amber-100 text-amber-800 border-amber-200'
                     }`}
                   >
-                    {isRxRejected ? 'Rx Rejected' : 'Awaiting Admin Rx'}
+                    {onlyRejected ? 'Rx Rejected' : 'Awaiting Admin Rx'}
                   </button>
                 </div>
               );

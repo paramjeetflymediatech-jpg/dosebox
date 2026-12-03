@@ -20,7 +20,7 @@ import { AlertService } from '../../services/AlertService';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import { useCart } from '../../context/CartContext';
+import { useCart, isItemRxRequired, isItemRxApproved } from '../../context/CartContext';
 import { useLocation } from '../../context/LocationContext';
 import { rs, rv, rm, spacing, radius } from '../../utils/responsive';
 import api from '../../services/api';
@@ -136,15 +136,23 @@ export default function CartCheckoutScreen({ navigation }) {
     items,
     rxItems,
     nonRxItems,
+    approvedRxItems,
+    pendingRxItems,
+    readyItems,
     hasMixedCart,
+    hasPartialReadyCart,
     totalPrice,
     requiresPrescription: cartRequiresPrescription,
     clearCart,
     clearNonRxItems,
+    clearReadyItems,
     addToCart,
     updateQuantity,
     removeFromCart,
     deleteFromCart,
+    attachItemPrescription,
+    removeItemPrescription,
+    syncRxStatuses,
     attachedPrescriptionStatus,
     setAttachedPrescriptionStatus,
     attachedPrescriptionId,
@@ -158,7 +166,8 @@ export default function CartCheckoutScreen({ navigation }) {
   const isWideScreen = winWidth >= 768;
   const scrollViewRef = useRef(null);
 
-  const [checkoutMode, setCheckoutMode] = useState('all'); // 'all' | 'otc'
+  const [checkoutMode, setCheckoutMode] = useState('all'); // 'all' | 'ready' | 'otc'
+  const [activeRxTargetItem, setActiveRxTargetItem] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('PhonePe');
   const [currentStep, setCurrentStep] = useState(1);
   const [currentTokens, setCurrentTokens] = useState(0);
@@ -290,6 +299,17 @@ export default function CartCheckoutScreen({ navigation }) {
         const list = res.data.data;
         setSavedPrescriptions(list);
 
+        const statusMap = {};
+        list.forEach((rx) => {
+          statusMap[String(rx.id)] = {
+            status: rx.status || 'Pending',
+            fileUrl: rx.fileUrl ? getFullImageUrl(rx.fileUrl) : null,
+          };
+        });
+        if (syncRxStatuses && Object.keys(statusMap).length > 0) {
+          syncRxStatuses(statusMap);
+        }
+
         if (targetRxId) {
           const matchedRx = list.find((rx) => String(rx.id) === String(targetRxId));
           if (matchedRx) {
@@ -307,7 +327,7 @@ export default function CartCheckoutScreen({ navigation }) {
     } finally {
       setIsLoadingPrescriptions(false);
     }
-  }, [attachedPrescriptionId, setAttachedPrescriptionStatus, setAttachedPrescriptionUrl]);
+  }, [attachedPrescriptionId, setAttachedPrescriptionStatus, setAttachedPrescriptionUrl, syncRxStatuses]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
@@ -316,7 +336,7 @@ export default function CartCheckoutScreen({ navigation }) {
     return unsubscribe;
   }, [navigation, fetchSavedPrescriptions]);
 
-  const handlePickRxImage = async (fromCamera = false) => {
+  const handlePickRxImage = async (fromCamera = false, explicitTarget = null) => {
     try {
       const options = { mediaType: 'photo', quality: 0.8, saveToPhotos: false };
       let res = null;
@@ -330,6 +350,12 @@ export default function CartCheckoutScreen({ navigation }) {
 
       if (res.didCancel || !res.assets || res.assets.length === 0) return;
 
+      const missingRx = (rxItems || []).filter((i) => !i.prescriptionId);
+      const targetItem =
+        explicitTarget ||
+        activeRxTargetItem ||
+        (missingRx.length >= 1 ? missingRx[0] : (rxItems || [])[0] || null);
+
       const asset = res.assets[0];
       setIsUploadingRx(true);
 
@@ -339,6 +365,10 @@ export default function CartCheckoutScreen({ navigation }) {
         type: asset.type || 'image/jpeg',
         name: asset.fileName || 'prescription.jpg',
       });
+      if (targetItem) {
+        formData.append('medicineId', String(targetItem.id));
+        formData.append('medicineName', targetItem.name || '');
+      }
 
       const uploadRes = await api.post('/prescriptions', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
@@ -349,6 +379,16 @@ export default function CartCheckoutScreen({ navigation }) {
         const newRx = resultData.prescription || resultData;
         const nextStatus = resultData.status || newRx?.status || 'Pending';
         const fileUrl = newRx?.fileUrl ? getFullImageUrl(newRx.fileUrl) : asset.uri;
+
+        if (targetItem && attachItemPrescription) {
+          attachItemPrescription(targetItem.id, {
+            prescriptionId: String(newRx.id),
+            prescriptionStatus: nextStatus,
+            prescriptionUrl: fileUrl,
+          });
+        }
+        setActiveRxTargetItem(null);
+
         if (setAttachedPrescriptionId) setAttachedPrescriptionId(String(newRx.id));
         if (setAttachedPrescriptionUrl) setAttachedPrescriptionUrl(fileUrl);
         if (setAttachedPrescriptionStatus) setAttachedPrescriptionStatus(nextStatus);
@@ -359,8 +399,8 @@ export default function CartCheckoutScreen({ navigation }) {
           type: 'success',
           title: isApprovedUpload ? 'Prescription Approved' : 'Prescription Uploaded',
           message: isApprovedUpload
-            ? 'Your prescription has been attached and approved for checkout.'
-            : 'Prescription uploaded. Admin approval is required before ordering Rx items (you can order Non-Rx items separately right now).'
+            ? `Prescription #RX-${newRx.id} approved${targetItem ? ` for ${targetItem.name}` : ''}.`
+            : `Prescription #RX-${newRx.id} uploaded${targetItem ? ` for ${targetItem.name}` : ''}. Admin approval is required before ordering this medicine.`
         });
         fetchSavedPrescriptions(newRx.id);
       } else {
@@ -408,11 +448,18 @@ export default function CartCheckoutScreen({ navigation }) {
 
   useEffect(() => {
     if (checkoutMode === 'otc' && (!Array.isArray(nonRxItems) || nonRxItems.length === 0)) {
+      setCheckoutMode(readyItems.length > 0 && pendingRxItems.length > 0 ? 'ready' : 'all');
+    } else if (checkoutMode === 'ready' && (!Array.isArray(readyItems) || readyItems.length === 0)) {
       setCheckoutMode('all');
     }
-  }, [checkoutMode, nonRxItems]);
+  }, [checkoutMode, nonRxItems, readyItems, pendingRxItems]);
 
-  const checkoutItems = checkoutMode === 'otc' ? (nonRxItems || []) : items;
+  const checkoutItems =
+    checkoutMode === 'otc'
+      ? (nonRxItems || [])
+      : checkoutMode === 'ready'
+      ? (readyItems || [])
+      : items;
 
   const totalMRP = checkoutItems.reduce((sum, item) => sum + item.price * item.qty, 0);
   const cartTotal = checkoutItems.reduce((sum, item) => sum + (item.discountPrice || item.price) * item.qty, 0);
@@ -453,31 +500,28 @@ export default function CartCheckoutScreen({ navigation }) {
 
   const finalPayable = Math.max(0, finalTotal - pointsUsed);
 
-  const requiresPrescription = Boolean(
-    checkoutItems.some(
-      (item) =>
-        item.prescriptionRequired === true ||
-        item.isPrescriptionRequired === true ||
-        item.requiresPrescription === true
-    )
+  const checkoutRxItems = checkoutItems.filter(isItemRxRequired);
+  const requiresPrescription = checkoutRxItems.length > 0;
+  const missingCheckoutRxItems = checkoutRxItems.filter((i) => !i.prescriptionId);
+  const rejectedCheckoutRxItems = checkoutRxItems.filter(
+    (i) => String(i.prescriptionStatus || '').trim().toLowerCase() === 'rejected'
   );
-  const normalizedRxStatus = String(attachedPrescriptionStatus || '').trim().toLowerCase();
-  const isRxApproved = normalizedRxStatus === 'approved' || normalizedRxStatus === 'verified';
-  const isRxRejected = normalizedRxStatus === 'rejected';
-  const isRxAwaitingApproval = Boolean(attachedPrescriptionId) && !isRxApproved && !isRxRejected;
-  const canProceedWithRx = !requiresPrescription || (Boolean(attachedPrescriptionId) && isRxApproved);
+  const firstCheckoutRxItem = checkoutRxItems.find((i) => i.prescriptionId) || null;
+  const effectiveRxId = firstCheckoutRxItem?.prescriptionId || null;
+  const effectiveRxStatus = firstCheckoutRxItem?.prescriptionStatus || null;
+  const effectiveRxUrl = firstCheckoutRxItem?.prescriptionUrl || null;
+
+  const isRxApproved = !requiresPrescription || checkoutRxItems.every(isItemRxApproved);
+  const isRxRejected = requiresPrescription && rejectedCheckoutRxItems.length > 0;
+  const isRxAwaitingApproval =
+    requiresPrescription && !isRxApproved && !isRxRejected && missingCheckoutRxItems.length === 0;
+  const canProceedWithRx = isRxApproved;
 
   useEffect(() => {
     if (currentStep === 4 && !canProceedWithRx) {
-      setCurrentStep(attachedPrescriptionId ? 3 : 1);
+      setCurrentStep(missingCheckoutRxItems.length > 0 ? 1 : 3);
     }
-  }, [currentStep, canProceedWithRx, attachedPrescriptionId]);
-
-  useEffect(() => {
-    if (checkoutMode === 'otc' && nonRxItems.length === 0) {
-      setCheckoutMode('all');
-    }
-  }, [checkoutMode, nonRxItems.length]);
+  }, [currentStep, canProceedWithRx, missingCheckoutRxItems.length]);
 
   const getRxStatusMeta = (statusValue) => {
     const norm = String(statusValue || '').trim().toLowerCase();
@@ -580,12 +624,12 @@ export default function CartCheckoutScreen({ navigation }) {
       return;
     }
 
-    if (requiresPrescription && !attachedPrescriptionId) {
+    if (requiresPrescription && missingCheckoutRxItems.length > 0) {
       setCurrentStep(1);
       AlertService.show({
         type: 'warning',
         title: 'Prescription Required',
-        message: 'Your order contains prescription medicines. Please upload or choose a prescription to continue.'
+        message: 'Every Rx-required medicine must have an uploaded prescription (or switch to Approved/Ready Items Only).'
       });
       return;
     }
@@ -596,8 +640,8 @@ export default function CartCheckoutScreen({ navigation }) {
         type: isRxRejected ? 'error' : 'warning',
         title: isRxRejected ? 'Prescription Rejected' : 'Awaiting Admin Approval',
         message: isRxRejected
-          ? 'Your attached prescription was rejected. Please remove it and upload a valid doctor prescription.'
-          : 'An admin must approve your prescription before you can place an order for Rx medicines. Switch to Non-Rx Only in Cart to order OTC items now.'
+          ? 'One or more prescriptions were rejected. Please re-upload a valid prescription or order only approved products.'
+          : 'Some Rx products are still awaiting admin approval. Switch to Approved/Ready Items Only to buy approved items now.'
       });
       return;
     }
@@ -616,7 +660,10 @@ export default function CartCheckoutScreen({ navigation }) {
     setIsPlacingOrder(true);
 
     const finalizeOrderedCart = () => {
-      if (checkoutMode === 'otc' && clearNonRxItems) {
+      if (checkoutMode === 'ready' && clearReadyItems) {
+        clearReadyItems();
+        setCheckoutMode('all');
+      } else if (checkoutMode === 'otc' && clearNonRxItems) {
         clearNonRxItems();
         setCheckoutMode('all');
       } else {
@@ -625,10 +672,11 @@ export default function CartCheckoutScreen({ navigation }) {
     };
 
     try {
-      // Map items for backend
+      // Map items for backend with per-item prescriptionId
       const mappedItems = checkoutItems.map(i => ({
         medicineId: i.id,
-        quantity: i.qty
+        quantity: i.qty,
+        ...(isItemRxRequired(i) && i.prescriptionId ? { prescriptionId: Number(i.prescriptionId) } : {})
       }));
 
       const body = {
@@ -636,7 +684,7 @@ export default function CartCheckoutScreen({ navigation }) {
         shippingAddress: selectedAddress,
         phone: cleanPhone,
         paymentMethod: paymentMethod === 'COD' ? 'Cash on Delivery' : 'PhonePe',
-        prescriptionId: requiresPrescription ? (attachedPrescriptionId || null) : null,
+        prescriptionId: requiresPrescription ? (effectiveRxId ? Number(effectiveRxId) : null) : null,
         couponCode: appliedPromo || undefined,
         useDoseboxTokens: useDoseboxTokens && !pointsError,
         doseboxTokensToUse: pointsUsed,
@@ -695,180 +743,133 @@ export default function CartCheckoutScreen({ navigation }) {
       item.requiresPrescription === true
   ).length;
 
-  const promptRxSourcePicker = (titleText = 'Upload Prescription') => {
+  const promptRxSourcePicker = (titleText = 'Upload Prescription', targetItem = null) => {
+    setActiveRxTargetItem(targetItem);
     AlertService.show({
       type: 'info',
-      title: titleText,
+      title: targetItem ? `${titleText}: ${targetItem.name}` : titleText,
       message: 'Choose how to attach your doctor prescription:',
       buttons: [
-        { text: 'Camera', onPress: () => handlePickRxImage(true) },
-        { text: 'Gallery', onPress: () => handlePickRxImage(false) },
-        ...(savedPrescriptions.length > 0 ? [{ text: 'Saved Rx', onPress: () => setShowSavedRxModal(true) }] : []),
+        { text: 'Camera', onPress: () => handlePickRxImage(true, targetItem) },
+        { text: 'Gallery', onPress: () => handlePickRxImage(false, targetItem) },
+        ...(savedPrescriptions.some((rx) => !rx.isUsedInOrder)
+          ? [{ text: 'Saved Rx', onPress: () => setShowSavedRxModal(true) }]
+          : []),
         { text: 'Cancel', style: 'cancel' }
       ]
     });
   };
 
   const renderRxVerificationSection = () => {
-    const rxMeta = getRxStatusMeta(attachedPrescriptionStatus);
-    return attachedPrescriptionId ? (
-      <View style={styles.rxUploadCard}>
-        <View style={styles.rxAttachedCard}>
-          <TouchableOpacity
-            style={styles.rxThumbnailWrap}
-            onPress={() => attachedPrescriptionUrl && setSelectedImageModal(attachedPrescriptionUrl)}
-            activeOpacity={0.8}
-          >
-            {attachedPrescriptionUrl ? (
-              <Image
-                source={{ uri: attachedPrescriptionUrl }}
-                style={styles.rxThumbnailImg}
-                resizeMode="cover"
-              />
-            ) : (
-              <View style={styles.rxThumbnailFallback}>
-                <Ionicons name="document-text" size={rs(26)} color={C.primary} />
-              </View>
-            )}
-            <View style={styles.rxZoomIconPill}>
-              <Ionicons name="scan-outline" size={rs(10)} color="#FFFFFF" />
-              <Text style={styles.rxZoomText}>ZOOM</Text>
-            </View>
-          </TouchableOpacity>
-
-          <View style={styles.rxAttachedInfo}>
-            <View style={styles.rxStatusRow}>
-              <View style={[styles.rxStatusPill, { backgroundColor: rxMeta.bg }]}>
-                <Ionicons name={rxMeta.icon} size={rs(11)} color={rxMeta.text} />
-                <Text style={[styles.rxStatusPillText, { color: rxMeta.text }]}>{rxMeta.label}</Text>
-              </View>
-              <Text style={styles.rxIdText}>#RX-{attachedPrescriptionId}</Text>
-            </View>
-
-            <Text style={[styles.rxAttachedNote, { fontWeight: '700', color: rxMeta.text }]}>
-              {isRxApproved
-                ? 'Approved — Ready for checkout & payment.'
-                : isRxRejected
-                ? 'Rejected — Please upload a valid prescription.'
-                : 'Awaiting Admin Approval — Rx checkout unlocks once verified (Non-Rx items can still be ordered now).'}
-            </Text>
-
-            <View style={[styles.rxAttachedActions, { flexWrap: 'wrap' }]}>
-              {!isRxApproved && (
-                <TouchableOpacity
-                  style={styles.rxViewFullBtn}
-                  onPress={() => fetchSavedPrescriptions()}
-                  disabled={isLoadingPrescriptions}
-                  activeOpacity={0.7}
-                >
-                  {isLoadingPrescriptions ? (
-                    <ActivityIndicator size="small" color={C.primary} />
-                  ) : (
-                    <>
-                      <Ionicons name="refresh" size={rs(12)} color={C.primary} />
-                      <Text style={styles.rxViewFullText}>Check Status</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              )}
-
-              {attachedPrescriptionUrl && (
-                <TouchableOpacity
-                  style={styles.rxViewFullBtn}
-                  onPress={() => setSelectedImageModal(attachedPrescriptionUrl)}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="eye-outline" size={rs(12)} color={C.primary} />
-                  <Text style={styles.rxViewFullText}>Preview</Text>
-                </TouchableOpacity>
-              )}
-
-              <TouchableOpacity
-                style={styles.rxViewFullBtn}
-                onPress={() => promptRxSourcePicker('Change Prescription')}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="swap-horizontal" size={rs(12)} color={C.primary} />
-                <Text style={styles.rxViewFullText}>Change</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.rxRemoveBtn}
-                onPress={() => {
-                  setAttachedPrescriptionId(null);
-                  setAttachedPrescriptionUrl(null);
-                  setAttachedPrescriptionStatus(null);
-                }}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="trash-outline" size={rs(12)} color="#E11D48" />
-                <Text style={styles.rxRemoveText}>Remove</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </View>
-    ) : (
-      <View style={styles.rxDropzoneCard}>
-        {isUploadingRx ? (
+    if (isUploadingRx) {
+      return (
+        <View style={styles.rxDropzoneCard}>
           <View style={styles.rxUploadingBox}>
             <ActivityIndicator size="small" color={C.primary} />
             <Text style={styles.rxUploadingText}>Uploading prescription for admin review...</Text>
           </View>
-        ) : (
-          <>
-            <View style={styles.rxDropzonePrompt}>
-              <Ionicons name="cloud-upload-outline" size={rs(28)} color={C.primary} />
-              <Text style={styles.rxDropzonePromptTitle}>Upload Doctor&apos;s Prescription</Text>
-              <Text style={styles.rxDropzonePromptSub}>
-                {requiresPrescription
-                  ? 'Mandatory for Rx medicines • Verified by Admin before checkout'
-                  : 'Supports Camera capture, JPG, PNG & PDF'}
-              </Text>
-            </View>
+        </View>
+      );
+    }
 
-            <View style={styles.rxButtonRow}>
-              <TouchableOpacity
-                style={[styles.rxActionBtn, styles.rxActionBtnPrimary]}
-                onPress={() => handlePickRxImage(true)}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="camera" size={rs(15)} color="#FFFFFF" />
-                <Text style={styles.rxActionBtnTextPrimary}>Camera</Text>
-              </TouchableOpacity>
+    const listToShow = checkoutRxItems.length > 0 ? checkoutRxItems : rxItems;
 
-              <TouchableOpacity
-                style={[styles.rxActionBtn, styles.rxActionBtnSecondary]}
-                onPress={() => handlePickRxImage(false)}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="image" size={rs(15)} color={C.primary} />
-                <Text style={styles.rxActionBtnTextSecondary}>Gallery</Text>
-              </TouchableOpacity>
-
-              {savedPrescriptions.length > 0 && (
-                <TouchableOpacity
-                  style={[styles.rxActionBtn, styles.rxActionBtnSaved]}
-                  onPress={() => setShowSavedRxModal(true)}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="folder-open-outline" size={rs(15)} color="#475569" />
-                  <Text style={styles.rxActionBtnTextSaved}>Saved ({savedPrescriptions.length})</Text>
-                </TouchableOpacity>
+    return (
+      <View style={styles.rxUploadCard}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: rv(10) }}>
+          <Text style={{ fontSize: rm(12.5), fontWeight: '800', color: C.text }}>
+            {approvedRxItems.length} Approved • {pendingRxItems.length} Pending/Missing
+          </Text>
+          {rxItems.some((i) => Boolean(i.prescriptionId)) && (
+            <TouchableOpacity
+              style={styles.rxViewFullBtn}
+              onPress={() => fetchSavedPrescriptions()}
+              disabled={isLoadingPrescriptions}
+              activeOpacity={0.7}
+            >
+              {isLoadingPrescriptions ? (
+                <ActivityIndicator size="small" color={C.primary} />
+              ) : (
+                <>
+                  <Ionicons name="refresh" size={rs(12)} color={C.primary} />
+                  <Text style={styles.rxViewFullText}>Refresh Status</Text>
+                </>
               )}
-            </View>
+            </TouchableOpacity>
+          )}
+        </View>
 
-            {/* <View style={styles.rxGuidelineBox}>
-              <Ionicons name="information-circle-outline" size={rs(15)} color="#0369A1" />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rxGuidelineTitle}>Prescription Guidelines</Text>
-                <Text style={styles.rxGuidelineText}>• Must contain Doctor name &amp; Clinic details</Text>
-                <Text style={styles.rxGuidelineText}>• Patient name &amp; recent date must be visible</Text>
-                <Text style={styles.rxGuidelineText}>• Admin confirms validity before payment options unlock</Text>
+        <View style={{ gap: rs(8) }}>
+          {listToShow.map((rxMed) => {
+            const approved = isItemRxApproved(rxMed);
+            const meta = getRxStatusMeta(rxMed.prescriptionStatus);
+            const rxNorm = String(rxMed.prescriptionStatus || '').trim().toLowerCase();
+            const rejected = rxNorm === 'rejected';
+            return (
+              <View
+                key={rxMed.id}
+                style={{
+                  backgroundColor: approved ? '#ECFDF5' : rejected ? '#FFF1F2' : '#F8FAFC',
+                  borderWidth: 1,
+                  borderColor: approved ? '#A7F3D0' : rejected ? '#FECDD3' : '#E2E8F0',
+                  borderRadius: radius.md,
+                  padding: rs(10),
+                  gap: rv(6),
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: rs(8) }}>
+                  <Text style={{ flex: 1, fontSize: rm(12.5), fontWeight: '800', color: C.text }} numberOfLines={1}>
+                    {rxMed.name}
+                  </Text>
+                  <View style={[styles.rxStatusPill, { backgroundColor: rxMed.prescriptionId ? meta.bg : '#FEE2E2' }]}>
+                    <Ionicons
+                      name={rxMed.prescriptionId ? meta.icon : 'cloud-upload-outline'}
+                      size={rs(10)}
+                      color={rxMed.prescriptionId ? meta.text : '#B91C1C'}
+                    />
+                    <Text style={[styles.rxStatusPillText, { color: rxMed.prescriptionId ? meta.text : '#B91C1C' }]}>
+                      {rxMed.prescriptionId ? meta.label : 'Rx Needed'}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: rs(6) }}>
+                  <Text style={{ fontSize: rm(11), color: C.sub }}>
+                    {rxMed.prescriptionId ? `#RX-${rxMed.prescriptionId}` : 'Upload required for this item'}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: rs(6) }}>
+                    {rxMed.prescriptionUrl && (
+                      <TouchableOpacity
+                        style={styles.rxViewFullBtn}
+                        onPress={() => setSelectedImageModal(rxMed.prescriptionUrl)}
+                      >
+                        <Ionicons name="eye-outline" size={rs(12)} color={C.primary} />
+                        <Text style={styles.rxViewFullText}>Preview</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      style={[styles.rxViewFullBtn, !rxMed.prescriptionId && { backgroundColor: C.primary, borderColor: C.primary }]}
+                      onPress={() => promptRxSourcePicker(rxMed.prescriptionId ? 'Replace Rx' : 'Upload Rx', rxMed)}
+                    >
+                      <Ionicons name="cloud-upload-outline" size={rs(12)} color={rxMed.prescriptionId ? C.primary : '#FFFFFF'} />
+                      <Text style={[styles.rxViewFullText, !rxMed.prescriptionId && { color: '#FFFFFF' }]}>
+                        {rxMed.prescriptionId ? 'Replace' : 'Upload Rx'}
+                      </Text>
+                    </TouchableOpacity>
+                    {rxMed.prescriptionId && (
+                      <TouchableOpacity
+                        style={styles.rxRemoveBtn}
+                        onPress={() => removeItemPrescription && removeItemPrescription(rxMed.id)}
+                      >
+                        <Ionicons name="trash-outline" size={rs(12)} color="#E11D48" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
               </View>
-            </View> */}
-          </>
-        )}
+            );
+          })}
+        </View>
       </View>
     );
   };
@@ -1044,14 +1045,14 @@ export default function CartCheckoutScreen({ navigation }) {
               <View
                 style={[
                   styles.stepperCircle,
-                  ((!requiresPrescription && currentStep > 2) || (Boolean(attachedPrescriptionId) && isRxApproved)) && currentStep !== 3
+                  ((!requiresPrescription && currentStep > 2) || canProceedWithRx) && currentStep !== 3
                     ? styles.stepperCircleCompleted
                     : currentStep === 3
                     ? styles.stepperCircleActive
                     : styles.stepperCircleInactive
                 ]}
               >
-                {((!requiresPrescription && currentStep > 2) || (Boolean(attachedPrescriptionId) && isRxApproved)) && currentStep !== 3 ? (
+                {((!requiresPrescription && currentStep > 2) || canProceedWithRx) && currentStep !== 3 ? (
                   <Ionicons name="checkmark" size={rs(13)} color="#FFFFFF" />
                 ) : (
                   <Text
@@ -1078,17 +1079,23 @@ export default function CartCheckoutScreen({ navigation }) {
                   styles.stepperNodeSub,
                   !requiresPrescription
                     ? { color: '#059669', fontWeight: '700' }
-                    : attachedPrescriptionId
-                    ? { color: getRxStatusMeta(attachedPrescriptionStatus).text, fontWeight: '700' }
+                    : canProceedWithRx
+                    ? { color: '#047857', fontWeight: '700' }
+                    : isRxRejected
+                    ? { color: '#B91C1C', fontWeight: '700' }
                     : { color: '#D97706', fontWeight: '700' }
                 ]}
                 numberOfLines={1}
               >
                 {!requiresPrescription
                   ? (checkoutMode === 'otc' ? 'Not needed' : 'Optional')
-                  : attachedPrescriptionId
-                  ? (isRxApproved ? 'Approved ✓' : isRxRejected ? 'Rejected' : 'Pending')
-                  : 'Rx Required'}
+                  : canProceedWithRx
+                  ? 'Approved ✓'
+                  : missingCheckoutRxItems.length > 0
+                  ? `Upload (${missingCheckoutRxItems.length})`
+                  : isRxRejected
+                  ? 'Rejected'
+                  : 'Pending'}
               </Text>
             </TouchableOpacity>
 
@@ -1100,8 +1107,8 @@ export default function CartCheckoutScreen({ navigation }) {
                   AlertService.show({ type: 'warning', title: 'Address Required', message: 'Please select a delivery address first.' });
                   return;
                 }
-                if (requiresPrescription && !attachedPrescriptionId) {
-                  AlertService.show({ type: 'warning', title: 'Prescription Required', message: 'Please attach a prescription before proceeding to payment.' });
+                if (requiresPrescription && missingCheckoutRxItems.length > 0) {
+                  AlertService.show({ type: 'warning', title: 'Prescription Required', message: 'Please upload a prescription for each Rx item first.' });
                   setCurrentStep(3);
                   return;
                 }
@@ -1110,8 +1117,8 @@ export default function CartCheckoutScreen({ navigation }) {
                     type: 'warning',
                     title: isRxRejected ? 'Prescription Rejected' : 'Awaiting Admin Approval',
                     message: isRxRejected
-                      ? 'Your prescription was rejected. Please upload a valid prescription first.'
-                      : 'Admin must approve your prescription before you can proceed to payment for Rx medicines.'
+                      ? 'One or more prescriptions were rejected. Please upload a valid prescription first.'
+                      : 'Admin must approve pending Rx items before payment (or buy Approved/Ready products only).'
                   });
                   setCurrentStep(3);
                   return;
@@ -1216,27 +1223,27 @@ export default function CartCheckoutScreen({ navigation }) {
                           <Ionicons name="document-text" size={rs(14)} color="#DC2626" />
                         </View>
                         <Text style={styles.prescriptionNoticeText}>
-                          <Text style={{ fontWeight: '800' }}>{prescriptionItemCount} Prescription</Text> {prescriptionItemCount === 1 ? 'Item' : 'Items'} • Pharmacist check after booking
+                          <Text style={{ fontWeight: '800' }}>{prescriptionItemCount} Rx</Text> • {approvedRxItems.length} Approved, {pendingRxItems.length} Pending
                         </Text>
                       </View>
-                      <TouchableOpacity
-                        onPress={() => promptRxSourcePicker(attachedPrescriptionId ? 'Change Prescription' : 'Upload Prescription')}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <Text style={styles.prescriptionNoticeLink}>
-                          {attachedPrescriptionId ? 'Change Rx' : 'Upload Rx'}
-                        </Text>
-                      </TouchableOpacity>
+                      {rxItems.some((i) => Boolean(i.prescriptionId)) && (
+                        <TouchableOpacity
+                          onPress={() => fetchSavedPrescriptions()}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <Text style={styles.prescriptionNoticeLink}>Refresh</Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
                   )}
 
-                  {/* Mixed Bag: Split Checkout Banner (Rx + Non-Rx items in same cart) */}
-                  {hasMixedCart && (
+                  {/* Split Checkout Banner: Buy Approved/Ready Products Now vs Pending Rx */}
+                  {(hasPartialReadyCart || hasMixedCart) && (
                     <View
                       style={{
-                        backgroundColor: checkoutMode === 'otc' ? '#ECFDF5' : '#EFF6FF',
+                        backgroundColor: checkoutMode !== 'all' ? '#ECFDF5' : '#EFF6FF',
                         borderWidth: 1,
-                        borderColor: checkoutMode === 'otc' ? '#6EE7B7' : '#BFDBFE',
+                        borderColor: checkoutMode !== 'all' ? '#6EE7B7' : '#BFDBFE',
                         borderRadius: radius.md,
                         padding: rs(12),
                         marginBottom: rv(12),
@@ -1244,9 +1251,9 @@ export default function CartCheckoutScreen({ navigation }) {
                     >
                       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: rs(8) }}>
                         <Ionicons
-                          name={checkoutMode === 'otc' ? 'checkmark-circle' : 'git-branch-outline'}
+                          name={checkoutMode !== 'all' ? 'checkmark-circle' : 'git-branch-outline'}
                           size={rs(18)}
-                          color={checkoutMode === 'otc' ? '#059669' : '#2563EB'}
+                          color={checkoutMode !== 'all' ? '#059669' : '#2563EB'}
                           style={{ marginTop: rv(1) }}
                         />
                         <View style={{ flex: 1 }}>
@@ -1254,59 +1261,87 @@ export default function CartCheckoutScreen({ navigation }) {
                             style={{
                               fontSize: rm(12.5),
                               fontWeight: '800',
-                              color: checkoutMode === 'otc' ? '#065F46' : '#1E3A8A',
+                              color: checkoutMode !== 'all' ? '#065F46' : '#1E3A8A',
                               marginBottom: rv(2),
                             }}
                           >
-                            {checkoutMode === 'otc'
-                              ? `Ordering ${nonRxItems.length} Non-Rx Item${nonRxItems.length === 1 ? '' : 's'} Only (No Rx Needed)`
+                            {checkoutMode === 'ready'
+                              ? `Buying ${readyItems.length} Approved/Ready Item${readyItems.length === 1 ? '' : 's'} Only`
+                              : checkoutMode === 'otc'
+                              ? `Ordering ${nonRxItems.length} Non-Rx Item${nonRxItems.length === 1 ? '' : 's'} Only`
+                              : approvedRxItems.length > 0 && pendingRxItems.length > 0
+                              ? `${approvedRxItems.length} Approved Rx Ready • ${pendingRxItems.length} Rx Pending`
                               : `Mixed Bag (${rxItems.length} Rx + ${nonRxItems.length} Non-Rx)`}
                           </Text>
                           <Text
                             style={{
                               fontSize: rm(11.5),
-                              color: checkoutMode === 'otc' ? '#047857' : '#1D4ED8',
+                              color: checkoutMode !== 'all' ? '#047857' : '#1D4ED8',
                               lineHeight: rv(16),
                             }}
                           >
-                            {checkoutMode === 'otc'
-                              ? `Your ${rxItems.length} Rx item${rxItems.length === 1 ? '' : 's'} will remain safely saved in your cart for later.`
-                              : 'Need your Non-Rx items right away? Order them now without waiting for a prescription.'}
+                            {checkoutMode === 'ready'
+                              ? `Your ${pendingRxItems.length} pending Rx item${pendingRxItems.length === 1 ? '' : 's'} will stay safely saved in your cart.`
+                              : checkoutMode === 'otc'
+                              ? `Your ${rxItems.length} Rx item${rxItems.length === 1 ? '' : 's'} will remain safely saved in your cart.`
+                              : pendingRxItems.length > 0 && readyItems.length > 0
+                              ? `${readyItems.length} item${readyItems.length === 1 ? ' is' : 's are'} ready now! Buy approved/ready items without waiting for pending Rx.`
+                              : 'All items in your cart are ready for checkout together.'}
                           </Text>
-                          <TouchableOpacity
-                            onPress={() => setCheckoutMode(checkoutMode === 'otc' ? 'all' : 'otc')}
-                            activeOpacity={0.8}
-                            style={{
-                              alignSelf: 'flex-start',
-                              marginTop: rv(8),
-                              backgroundColor: checkoutMode === 'otc' ? '#FFFFFF' : '#2563EB',
-                              borderWidth: checkoutMode === 'otc' ? 1 : 0,
-                              borderColor: '#6EE7B7',
-                              paddingHorizontal: rs(10),
-                              paddingVertical: rv(6),
-                              borderRadius: radius.sm,
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              gap: rs(5),
-                            }}
-                          >
-                            <Text
-                              style={{
-                                fontSize: rm(11.5),
-                                fontWeight: '700',
-                                color: checkoutMode === 'otc' ? '#065F46' : '#FFFFFF',
-                              }}
-                            >
-                              {checkoutMode === 'otc'
-                                ? `Switch Back to All (${items.length})`
-                                : `Order ${nonRxItems.length} Non-Rx Now`}
-                            </Text>
-                            <Ionicons
-                              name={checkoutMode === 'otc' ? 'swap-horizontal' : 'arrow-forward'}
-                              size={rs(12)}
-                              color={checkoutMode === 'otc' ? '#065F46' : '#FFFFFF'}
-                            />
-                          </TouchableOpacity>
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: rs(8), marginTop: rv(8) }}>
+                            {readyItems.length > 0 && pendingRxItems.length > 0 && (
+                              <TouchableOpacity
+                                onPress={() => setCheckoutMode(checkoutMode === 'ready' ? 'all' : 'ready')}
+                                activeOpacity={0.8}
+                                style={{
+                                  backgroundColor: checkoutMode === 'ready' ? '#FFFFFF' : '#1F5C52',
+                                  borderWidth: checkoutMode === 'ready' ? 1 : 0,
+                                  borderColor: '#6EE7B7',
+                                  paddingHorizontal: rs(10),
+                                  paddingVertical: rv(6),
+                                  borderRadius: radius.sm,
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  gap: rs(5),
+                                }}
+                              >
+                                <Text
+                                  style={{
+                                    fontSize: rm(11.5),
+                                    fontWeight: '700',
+                                    color: checkoutMode === 'ready' ? '#065F46' : '#FFFFFF',
+                                  }}
+                                >
+                                  {checkoutMode === 'ready'
+                                    ? `Switch Back to All (${items.length})`
+                                    : `Buy ${readyItems.length} Approved${nonRxItems.length > 0 && approvedRxItems.length > 0 ? '/Ready' : ''} Now`}
+                                </Text>
+                                <Ionicons
+                                  name={checkoutMode === 'ready' ? 'swap-horizontal' : 'arrow-forward'}
+                                  size={rs(12)}
+                                  color={checkoutMode === 'ready' ? '#065F46' : '#FFFFFF'}
+                                />
+                              </TouchableOpacity>
+                            )}
+                            {nonRxItems.length > 0 && approvedRxItems.length > 0 && (
+                              <TouchableOpacity
+                                onPress={() => setCheckoutMode(checkoutMode === 'otc' ? 'all' : 'otc')}
+                                activeOpacity={0.8}
+                                style={{
+                                  backgroundColor: '#FFFFFF',
+                                  borderWidth: 1,
+                                  borderColor: '#BFDBFE',
+                                  paddingHorizontal: rs(10),
+                                  paddingVertical: rv(6),
+                                  borderRadius: radius.sm,
+                                }}
+                              >
+                                <Text style={{ fontSize: rm(11), fontWeight: '700', color: '#1E3A8A' }}>
+                                  {checkoutMode === 'otc' ? `All (${items.length})` : `OTC Only (${nonRxItems.length})`}
+                                </Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
                         </View>
                       </View>
                     </View>
@@ -1323,7 +1358,12 @@ export default function CartCheckoutScreen({ navigation }) {
                     const brandText = item.brandName || item.brand?.name || item.manufacturer || null;
                     const moleculeText = item.molecule || item.composition || item.genericName || null;
                     const isCold = Boolean(item.coldChain || item.isColdChain);
-                    const isExcludedInOtc = checkoutMode === 'otc' && Boolean(item.prescriptionRequired);
+                    const itemNeedsRx = isItemRxRequired(item);
+                    const itemApproved = isItemRxApproved(item);
+                    const isExcludedInSplit =
+                      (checkoutMode === 'otc' && itemNeedsRx) ||
+                      (checkoutMode === 'ready' && !itemApproved);
+                    const isExcludedInOtc = isExcludedInSplit;
 
                     return (
                       <View
@@ -1349,7 +1389,9 @@ export default function CartCheckoutScreen({ navigation }) {
                           >
                             <Ionicons name="bookmark-outline" size={rs(12)} color="#92400E" />
                             <Text style={{ fontSize: rm(10.5), fontWeight: '700', color: '#92400E' }}>
-                              Kept in cart for later (Rx item excluded in Non-Rx checkout)
+                              {checkoutMode === 'ready'
+                                ? 'Kept in cart for later (Pending Rx / Approval)'
+                                : 'Kept in cart for later (Rx item excluded in Non-Rx checkout)'}
                             </Text>
                           </View>
                         )}
@@ -1557,6 +1599,101 @@ export default function CartCheckoutScreen({ navigation }) {
                             </View>
                           );
                         })()}
+
+                        {/* Per-Item Prescription Upload & Approval Bar */}
+                        {itemNeedsRx && (() => {
+                          const itemNorm = String(item.prescriptionStatus || '').trim().toLowerCase();
+                          const itemRejected = itemNorm === 'rejected';
+                          return (
+                            <View
+                              style={{
+                                marginTop: rv(10),
+                                padding: rs(10),
+                                borderRadius: radius.md,
+                                borderWidth: 1,
+                                borderColor: itemApproved ? '#A7F3D0' : itemRejected ? '#FECDD3' : item.prescriptionId ? '#FDE68A' : '#CBD5E1',
+                                backgroundColor: itemApproved ? '#ECFDF5' : itemRejected ? '#FFF1F2' : item.prescriptionId ? '#FFFBEB' : '#F8FAFC',
+                                flexDirection: 'row',
+                                flexWrap: 'wrap',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: rs(8),
+                              }}
+                            >
+                              <View style={{ flex: 1, minWidth: rs(150) }}>
+                                <Text
+                                  style={{
+                                    fontSize: rm(11.5),
+                                    fontWeight: '800',
+                                    color: itemApproved ? '#065F46' : itemRejected ? '#B91C1C' : item.prescriptionId ? '#92400E' : '#1E293B',
+                                  }}
+                                >
+                                  {itemApproved
+                                    ? `Approved ✓ (#RX-${item.prescriptionId})`
+                                    : itemRejected
+                                    ? `Rejected (#RX-${item.prescriptionId})`
+                                    : item.prescriptionId
+                                    ? `Awaiting Approval (#RX-${item.prescriptionId})`
+                                    : 'Rx Upload Required'}
+                                </Text>
+                                <Text style={{ fontSize: rm(10.5), color: '#64748B', marginTop: 1 }}>
+                                  {itemApproved
+                                    ? 'Ready to buy now'
+                                    : item.prescriptionId
+                                    ? 'Pending admin verification'
+                                    : 'Upload prescription for this product'}
+                                </Text>
+                              </View>
+
+                              <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: rs(6) }}>
+                                {item.prescriptionId && !itemApproved && (
+                                  <TouchableOpacity
+                                    style={{
+                                      backgroundColor: '#FFFFFF',
+                                      borderWidth: 1,
+                                      borderColor: '#F59E0B',
+                                      paddingHorizontal: rs(8),
+                                      paddingVertical: rv(5),
+                                      borderRadius: radius.sm,
+                                    }}
+                                    onPress={() => fetchSavedPrescriptions()}
+                                  >
+                                    <Text style={{ fontSize: rm(10.5), fontWeight: '700', color: '#B45309' }}>Check</Text>
+                                  </TouchableOpacity>
+                                )}
+                                <TouchableOpacity
+                                  style={{
+                                    backgroundColor: item.prescriptionId ? '#FFFFFF' : C.primary,
+                                    borderWidth: item.prescriptionId ? 1 : 0,
+                                    borderColor: '#CBD5E1',
+                                    paddingHorizontal: rs(10),
+                                    paddingVertical: rv(5),
+                                    borderRadius: radius.sm,
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: rs(4),
+                                  }}
+                                  onPress={() => promptRxSourcePicker(item.prescriptionId ? 'Replace Rx' : 'Upload Rx', item)}
+                                >
+                                  <Ionicons
+                                    name="cloud-upload-outline"
+                                    size={rs(12)}
+                                    color={item.prescriptionId ? '#334155' : '#FFFFFF'}
+                                  />
+                                  <Text
+                                    style={{
+                                      fontSize: rm(10.5),
+                                      fontWeight: '700',
+                                      color: item.prescriptionId ? '#334155' : '#FFFFFF',
+                                    }}
+                                  >
+                                    {item.prescriptionId ? 'Replace' : 'Upload Rx'}
+                                  </Text>
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          );
+                        })()}
                       </View>
                     );
                   })}
@@ -1577,7 +1714,7 @@ export default function CartCheckoutScreen({ navigation }) {
                           </View>
                         </View>
                         <Text style={{ fontSize: rm(12), color: C.sub, lineHeight: rv(17) }}>
-                          Upload a valid prescription. Our admin will confirm it before you can proceed to payment for Rx medicines (or tap Order Non-Rx Now above to buy OTC items separately).
+                          Every Rx medicine requires its own uploaded &amp; admin-approved prescription. Already approved items can be ordered immediately while pending items remain in your cart.
                         </Text>
                       </View>
                       {renderRxVerificationSection()}
@@ -2179,6 +2316,49 @@ export default function CartCheckoutScreen({ navigation }) {
                   </View>
 
                   {renderRxVerificationSection()}
+
+                  {hasPartialReadyCart && checkoutMode === 'all' && (
+                    <View
+                      style={{
+                        marginTop: rv(12),
+                        backgroundColor: '#ECFDF5',
+                        borderWidth: 1,
+                        borderColor: '#6EE7B7',
+                        borderRadius: radius.md,
+                        padding: rs(12),
+                        gap: rv(8),
+                      }}
+                    >
+                      <Text style={{ fontSize: rm(12.5), fontWeight: '800', color: '#065F46' }}>
+                        {readyItems.length} Approved/Ready Item{readyItems.length === 1 ? '' : 's'} Can Be Bought Now
+                      </Text>
+                      <Text style={{ fontSize: rm(11.5), color: '#047857', lineHeight: rv(16) }}>
+                        Proceed to payment with your approved/ready products while the {pendingRxItems.length} pending Rx item{pendingRxItems.length === 1 ? '' : 's'} stay safely in your cart.
+                      </Text>
+                      <TouchableOpacity
+                        style={{
+                          alignSelf: 'flex-start',
+                          backgroundColor: C.primary,
+                          paddingHorizontal: rs(12),
+                          paddingVertical: rv(7),
+                          borderRadius: radius.sm,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: rs(5),
+                        }}
+                        onPress={() => {
+                          setCheckoutMode('ready');
+                          setCurrentStep(4);
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={{ fontSize: rm(11.5), fontWeight: '700', color: '#FFFFFF' }}>
+                          Buy {readyItems.length} Approved/Ready Now
+                        </Text>
+                        <Ionicons name="arrow-forward" size={rs(13)} color="#FFFFFF" />
+                      </TouchableOpacity>
+                    </View>
+                  )}
                 </>
               )}
 
@@ -2233,7 +2413,7 @@ export default function CartCheckoutScreen({ navigation }) {
                     <View style={styles.recapHeader}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: rs(6) }}>
                         <Ionicons name="document-text" size={rs(15)} color={C.primary} />
-                        <Text style={styles.recapTitle}>Doctor's Prescription</Text>
+                        <Text style={styles.recapTitle}>Doctor&apos;s Prescription</Text>
                       </View>
                       {requiresPrescription && (
                         <TouchableOpacity onPress={() => setCurrentStep(3)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -2241,40 +2421,44 @@ export default function CartCheckoutScreen({ navigation }) {
                         </TouchableOpacity>
                       )}
                     </View>
-                    {requiresPrescription && attachedPrescriptionId ? (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: rs(10) }}>
-                        <TouchableOpacity
-                          onPress={() => attachedPrescriptionUrl && setSelectedImageModal(attachedPrescriptionUrl)}
-                          style={styles.recapRxThumb}
-                          activeOpacity={0.8}
-                        >
-                          {attachedPrescriptionUrl ? (
-                            <Image source={{ uri: attachedPrescriptionUrl }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
-                          ) : (
-                            <Ionicons name="document-text" size={rs(18)} color={C.primary} />
-                          )}
-                        </TouchableOpacity>
-                        <View style={{ flex: 1 }}>
-                          {(() => {
-                            const meta = getRxStatusMeta(attachedPrescriptionStatus);
-                            return (
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: rs(6), flexWrap: 'wrap' }}>
-                                <Text style={{ fontSize: rm(13), fontWeight: '700', color: C.text }}>
-                                  Prescription #RX-{attachedPrescriptionId}
+                    {requiresPrescription && checkoutRxItems.length > 0 ? (
+                      <View style={{ gap: rv(8) }}>
+                        {checkoutRxItems.map((rxMed) => {
+                          const meta = getRxStatusMeta(rxMed.prescriptionStatus);
+                          return (
+                            <View key={rxMed.id} style={{ flexDirection: 'row', alignItems: 'center', gap: rs(10) }}>
+                              <TouchableOpacity
+                                onPress={() => rxMed.prescriptionUrl && setSelectedImageModal(rxMed.prescriptionUrl)}
+                                style={styles.recapRxThumb}
+                                activeOpacity={0.8}
+                              >
+                                {rxMed.prescriptionUrl ? (
+                                  <Image source={{ uri: rxMed.prescriptionUrl }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                                ) : (
+                                  <Ionicons name="document-text" size={rs(18)} color={C.primary} />
+                                )}
+                              </TouchableOpacity>
+                              <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: rm(12), fontWeight: '700', color: C.text }} numberOfLines={1}>
+                                  {rxMed.name}
                                 </Text>
-                                <View style={{ backgroundColor: meta.bg, paddingHorizontal: rs(6), paddingVertical: rv(1), borderRadius: radius.full }}>
-                                  <Text style={{ fontSize: rm(10), fontWeight: '700', color: meta.text }}>{meta.label}</Text>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: rs(6), flexWrap: 'wrap', marginTop: 2 }}>
+                                  <Text style={{ fontSize: rm(11.5), fontWeight: '700', color: C.sub }}>
+                                    {rxMed.prescriptionId ? `#RX-${rxMed.prescriptionId}` : 'Missing Rx'}
+                                  </Text>
+                                  <View style={{ backgroundColor: meta.bg, paddingHorizontal: rs(6), paddingVertical: rv(1), borderRadius: radius.full }}>
+                                    <Text style={{ fontSize: rm(10), fontWeight: '700', color: meta.text }}>{meta.label}</Text>
+                                  </View>
                                 </View>
                               </View>
-                            );
-                          })()}
-                          <Text style={{ fontSize: rm(11), color: '#64748B', marginTop: rv(2) }}>Tap thumbnail to zoom</Text>
-                        </View>
+                            </View>
+                          );
+                        })}
                       </View>
                     ) : (
                       <Text style={{ fontSize: rm(12), color: '#64748B' }}>
                         {requiresPrescription
-                          ? '⚠️ Prescription required'
+                          ? 'Prescription required'
                           : checkoutMode === 'otc'
                           ? 'No prescription needed (Non-Rx Only Order — Rx items kept in cart)'
                           : 'No prescription needed (OTC Order)'}
@@ -2440,6 +2624,49 @@ export default function CartCheckoutScreen({ navigation }) {
                         </Text>
                       </View>
                       {renderRxVerificationSection()}
+
+                  {hasPartialReadyCart && checkoutMode === 'all' && (
+                    <View
+                      style={{
+                        marginTop: rv(12),
+                        backgroundColor: '#ECFDF5',
+                        borderWidth: 1,
+                        borderColor: '#6EE7B7',
+                        borderRadius: radius.md,
+                        padding: rs(12),
+                        gap: rv(8),
+                      }}
+                    >
+                      <Text style={{ fontSize: rm(12.5), fontWeight: '800', color: '#065F46' }}>
+                        {readyItems.length} Approved/Ready Item{readyItems.length === 1 ? '' : 's'} Can Be Bought Now
+                      </Text>
+                      <Text style={{ fontSize: rm(11.5), color: '#047857', lineHeight: rv(16) }}>
+                        Proceed to payment with your approved/ready products while the {pendingRxItems.length} pending Rx item{pendingRxItems.length === 1 ? '' : 's'} stay safely in your cart.
+                      </Text>
+                      <TouchableOpacity
+                        style={{
+                          alignSelf: 'flex-start',
+                          backgroundColor: C.primary,
+                          paddingHorizontal: rs(12),
+                          paddingVertical: rv(7),
+                          borderRadius: radius.sm,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: rs(5),
+                        }}
+                        onPress={() => {
+                          setCheckoutMode('ready');
+                          setCurrentStep(4);
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={{ fontSize: rm(11.5), fontWeight: '700', color: '#FFFFFF' }}>
+                          Buy {readyItems.length} Approved/Ready Now
+                        </Text>
+                        <Ionicons name="arrow-forward" size={rs(13)} color="#FFFFFF" />
+                      </TouchableOpacity>
+                    </View>
+                  )}
                     </View>
                   )}
 
@@ -2532,7 +2759,7 @@ export default function CartCheckoutScreen({ navigation }) {
               {/* Price Summary in Footer */}
               <View style={styles.footerPriceWrap}>
                 <Text style={styles.footerPriceLabel}>
-                  {checkoutMode === 'otc' ? 'Non-Rx Total' : 'Total'}
+                  {checkoutMode === 'otc' ? 'Non-Rx Total' : checkoutMode === 'ready' ? 'Ready Total' : 'Total'}
                 </Text>
                 <Text style={styles.footerPriceValue}>₹{finalTotal.toFixed(2)}</Text>
                 {doseboxDiscount > 0 && (
@@ -2545,19 +2772,32 @@ export default function CartCheckoutScreen({ navigation }) {
                 <TouchableOpacity
                   style={[
                     styles.placeOrderBtn,
-                    !canProceedWithRx && {
+                    !canProceedWithRx && !hasPartialReadyCart && {
                       backgroundColor: isRxAwaitingApproval ? '#F59E0B' : isRxRejected ? '#E11D48' : '#94A3B8',
                     },
                   ]}
                   onPress={async () => {
-                    if (requiresPrescription && !attachedPrescriptionId) {
+                    if (!canProceedWithRx && hasPartialReadyCart && checkoutMode === 'all') {
+                      setCheckoutMode('ready');
+                      try {
+                        const token = await AsyncStorage.getItem('accessToken');
+                        if (!token) {
+                          AlertService.show({ type: 'info', title: 'Login Required', message: 'Please login to continue checkout.' });
+                          navigation.navigate('Login', { returnTo: 'CartCheckout' });
+                        } else {
+                          setCurrentStep(2);
+                        }
+                      } catch (e) {
+                        setCurrentStep(2);
+                      }
+                      return;
+                    }
+                    if (requiresPrescription && missingCheckoutRxItems.length > 0) {
                       scrollViewRef.current?.scrollTo({ y: 0, animated: true });
                       AlertService.show({
                         type: 'warning',
                         title: 'Upload Rx Required',
-                        message: hasMixedCart
-                          ? 'Please upload a prescription for Rx medicines, or tap "Order Non-Rx Now" above to checkout OTC items without a prescription.'
-                          : 'Please upload or select a doctor prescription before proceeding to checkout.'
+                        message: `Please upload a prescription for each Rx medicine (${missingCheckoutRxItems.map((i) => i.name).join(', ')}).`
                       });
                       return;
                     }
@@ -2565,7 +2805,7 @@ export default function CartCheckoutScreen({ navigation }) {
                       AlertService.show({
                         type: 'error',
                         title: 'Prescription Rejected',
-                        message: 'Your prescription was rejected by the admin. Please upload a valid prescription to book these medicines.'
+                        message: 'One or more prescriptions were rejected by admin. Please upload a valid prescription.'
                       });
                       return;
                     }
@@ -2574,9 +2814,7 @@ export default function CartCheckoutScreen({ navigation }) {
                       AlertService.show({
                         type: 'info',
                         title: 'Awaiting Admin Approval',
-                        message: hasMixedCart
-                          ? 'Admin must approve your prescription before ordering Rx items. Tap "Order Non-Rx Now" above to checkout your OTC items immediately.'
-                          : 'Our admin must confirm your prescription is valid before you can proceed to payment.'
+                        message: 'Admin must confirm your prescription before ordering Rx items.'
                       });
                       return;
                     }
@@ -2595,17 +2833,21 @@ export default function CartCheckoutScreen({ navigation }) {
                   activeOpacity={0.85}
                 >
                   <Ionicons
-                    name={!canProceedWithRx ? (isRxAwaitingApproval ? 'time-outline' : 'lock-closed') : 'arrow-forward'}
+                    name={!canProceedWithRx && !hasPartialReadyCart ? (isRxAwaitingApproval ? 'time-outline' : 'lock-closed') : 'arrow-forward'}
                     size={rs(16)}
                     color="#FFFFFF"
                   />
                   <Text style={styles.placeOrderText}>
-                    {requiresPrescription && !attachedPrescriptionId
-                      ? (hasMixedCart ? `Upload Rx (${rxItems.length} Rx Locked)` : 'Upload Rx to Checkout')
+                    {!canProceedWithRx && hasPartialReadyCart && checkoutMode === 'all'
+                      ? `Buy Approved (${readyItems.length})`
+                      : requiresPrescription && missingCheckoutRxItems.length > 0
+                      ? `Upload Rx (${missingCheckoutRxItems.length})`
                       : requiresPrescription && isRxRejected
                       ? 'Rx Rejected • Re-upload'
                       : requiresPrescription && !isRxApproved
-                      ? (hasMixedCart ? `${rxItems.length} Rx Awaiting Admin` : 'Awaiting Admin Approval')
+                      ? 'Awaiting Admin Approval'
+                      : checkoutMode === 'ready'
+                      ? `Next (Approved • ${checkoutItems.length})`
                       : checkoutMode === 'otc'
                       ? 'Next (Non-Rx Only)'
                       : 'Next'}
@@ -2639,11 +2881,11 @@ export default function CartCheckoutScreen({ navigation }) {
                     }
                   ]}
                   onPress={async () => {
-                    if (requiresPrescription && !attachedPrescriptionId) {
+                    if (requiresPrescription && missingCheckoutRxItems.length > 0) {
                       AlertService.show({
                         type: 'warning',
                         title: 'Prescription Required',
-                        message: 'Your selected items include prescription medicines. Please upload or choose a prescription before continuing.'
+                        message: 'Every Rx medicine requires its own uploaded prescription before continuing.'
                       });
                       return;
                     }
@@ -2653,7 +2895,9 @@ export default function CartCheckoutScreen({ navigation }) {
                         type: isRxRejected ? 'error' : 'info',
                         title: isRxRejected ? 'Prescription Rejected' : 'Awaiting Admin Approval',
                         message: isRxRejected
-                          ? 'Your prescription was rejected. Please upload a valid doctor prescription.'
+                          ? 'One or more prescriptions were rejected. Please upload a valid doctor prescription.'
+                          : hasPartialReadyCart
+                          ? 'Pending Rx items are still awaiting admin approval. Switch to Buy Approved/Ready Items to order approved products now.'
                           : 'Admin must confirm your prescription is valid before payment options unlock.'
                       });
                       return;
@@ -2663,8 +2907,8 @@ export default function CartCheckoutScreen({ navigation }) {
                   activeOpacity={0.85}
                 >
                   <Text style={styles.placeOrderText}>
-                    {requiresPrescription && !attachedPrescriptionId
-                      ? 'Attach Rx'
+                    {requiresPrescription && missingCheckoutRxItems.length > 0
+                      ? `Upload Rx (${missingCheckoutRxItems.length})`
                       : requiresPrescription && isRxRejected
                       ? 'Rx Rejected'
                       : requiresPrescription && !isRxApproved
@@ -2701,7 +2945,7 @@ export default function CartCheckoutScreen({ navigation }) {
                 ) : (
                   <TouchableOpacity
                     style={[styles.placeOrderBtn, { backgroundColor: isRxRejected ? '#E11D48' : '#F59E0B' }]}
-                    onPress={() => setCurrentStep(attachedPrescriptionId ? 3 : 1)}
+                    onPress={() => setCurrentStep(missingCheckoutRxItems.length > 0 ? 1 : 3)}
                     activeOpacity={0.85}
                   >
                     <Ionicons name="time-outline" size={rs(15)} color="#FFFFFF" />
@@ -2774,7 +3018,13 @@ export default function CartCheckoutScreen({ navigation }) {
             <ScrollView style={{ maxHeight: rv(380) }} showsVerticalScrollIndicator={false}>
               {savedPrescriptions.map((rx) => {
                 const rxImg = rx.fileUrl ? getFullImageUrl(rx.fileUrl) : null;
-                const isCurrent = String(rx.id) === String(attachedPrescriptionId);
+                const targetRxItem =
+                  activeRxTargetItem ||
+                  (rxItems || []).find((i) => !i.prescriptionId) ||
+                  (rxItems || [])[0] ||
+                  null;
+                const isCurrent = targetRxItem ? String(rx.id) === String(targetRxItem.prescriptionId) : false;
+                const alreadyUsed = Boolean(rx.isUsedInOrder);
                 const nextStatus = rx.status || 'Pending';
                 const statusMeta = getRxStatusMeta(nextStatus);
                 const statusNorm = String(nextStatus).toLowerCase();
@@ -2782,8 +3032,28 @@ export default function CartCheckoutScreen({ navigation }) {
                 return (
                   <TouchableOpacity
                     key={rx.id}
-                    style={[styles.savedRxItemCard, isCurrent && styles.savedRxItemCardActive]}
+                    style={[
+                      styles.savedRxItemCard,
+                      isCurrent && styles.savedRxItemCardActive,
+                      alreadyUsed && { opacity: 0.6 },
+                    ]}
                     onPress={() => {
+                      if (alreadyUsed) {
+                        AlertService.show({
+                          type: 'warning',
+                          title: 'Prescription Already Used',
+                          message: 'This prescription was already used for a previous order. Please upload a fresh prescription for each new product.'
+                        });
+                        return;
+                      }
+                      if (targetRxItem && attachItemPrescription) {
+                        attachItemPrescription(targetRxItem.id, {
+                          prescriptionId: String(rx.id),
+                          prescriptionStatus: nextStatus,
+                          prescriptionUrl: rxImg || null,
+                        });
+                      }
+                      setActiveRxTargetItem(null);
                       setAttachedPrescriptionId(String(rx.id));
                       if (rxImg) setAttachedPrescriptionUrl(rxImg);
                       else setAttachedPrescriptionUrl(null);
@@ -2797,10 +3067,10 @@ export default function CartCheckoutScreen({ navigation }) {
                           ? 'Prescription Rejected'
                           : 'Prescription Attached (Pending Approval)',
                         message: rxIsApproved
-                          ? `Saved Prescription #RX-${rx.id} is approved for checkout.`
+                          ? `Prescription #RX-${rx.id} attached${targetRxItem ? ` to ${targetRxItem.name}` : ''} and approved for checkout.`
                           : statusNorm === 'rejected'
                           ? `Prescription #RX-${rx.id} was rejected by admin. Please upload a valid prescription.`
-                          : `Prescription #RX-${rx.id} is awaiting admin approval before Rx checkout unlocks.`
+                          : `Prescription #RX-${rx.id} is awaiting admin approval before checkout unlocks.`
                       });
                     }}
                     activeOpacity={0.8}
@@ -2820,7 +3090,9 @@ export default function CartCheckoutScreen({ navigation }) {
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: rs(6), flexWrap: 'wrap' }}>
                         <Text style={styles.savedRxItemId}>Prescription #RX-{rx.id}</Text>
                         <View style={{ backgroundColor: statusMeta.bg, paddingHorizontal: rs(6), paddingVertical: rv(1), borderRadius: radius.full }}>
-                          <Text style={{ fontSize: rm(9.5), fontWeight: '800', color: statusMeta.text }}>{statusMeta.label}</Text>
+                          <Text style={{ fontSize: rm(9.5), fontWeight: '800', color: statusMeta.text }}>
+                            {alreadyUsed ? 'Used in Order' : statusMeta.label}
+                          </Text>
                         </View>
                       </View>
                       <Text style={styles.savedRxItemDate}>
@@ -2848,7 +3120,7 @@ export default function CartCheckoutScreen({ navigation }) {
                     )}
                     <View style={[styles.savedRxSelectBtn, isCurrent && styles.savedRxSelectBtnActive]}>
                       <Text style={[styles.savedRxSelectText, isCurrent && styles.savedRxSelectTextActive]}>
-                        {isCurrent ? 'Attached ✓' : 'Select'}
+                        {alreadyUsed ? 'Used' : isCurrent ? 'Attached ✓' : 'Select'}
                       </Text>
                     </View>
                   </TouchableOpacity>

@@ -494,13 +494,15 @@ export interface OrderItemAttributes {
   medicineId: number;
   quantity: number;
   price: number;
+  prescriptionId?: number | null;
 }
-export class OrderItem extends Model<OrderItemAttributes, Optional<OrderItemAttributes, 'id'>> implements OrderItemAttributes {
+export class OrderItem extends Model<OrderItemAttributes, Optional<OrderItemAttributes, 'id' | 'prescriptionId'>> implements OrderItemAttributes {
   declare id: number;
   declare orderId: number;
   declare medicineId: number;
   declare quantity: number;
   declare price: number;
+  declare prescriptionId?: number | null;
 }
 OrderItem.init(
   {
@@ -509,6 +511,7 @@ OrderItem.init(
     medicineId: { type: DataTypes.INTEGER, allowNull: false },
     quantity: { type: DataTypes.INTEGER, allowNull: false },
     price: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
+    prescriptionId: { type: DataTypes.INTEGER, allowNull: true },
   },
   { sequelize, modelName: 'OrderItem', tableName: 'order_items', timestamps: false }
 );

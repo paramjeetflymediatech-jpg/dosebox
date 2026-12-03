@@ -19,18 +19,49 @@ export interface CartItem {
   dosageForm?: string;
   isColdChain?: boolean;
   papOffer?: string;
+  prescriptionId?: number | null;
+  prescriptionStatus?: string | null;
+  prescriptionUrl?: string | null;
+  prescriptionFileName?: string | null;
+}
+
+export function isItemRxApproved(
+  item: Pick<CartItem, 'prescriptionRequired' | 'prescriptionId' | 'prescriptionStatus'>
+): boolean {
+  if (!item.prescriptionRequired) return true;
+  if (!item.prescriptionId) return false;
+  const norm = String(item.prescriptionStatus || '').trim().toLowerCase();
+  return norm === 'approved' || norm === 'verified';
 }
 
 interface CartContextType {
   cartItems: CartItem[];
   rxItems: CartItem[];
   nonRxItems: CartItem[];
+  approvedRxItems: CartItem[];
+  pendingRxItems: CartItem[];
+  readyItems: CartItem[];
   hasMixedCart: boolean;
+  hasPartialReadyCart: boolean;
   addToCart: (item: Omit<CartItem, 'quantity'> & { quantity?: number }, bypassRxCheck?: boolean) => void;
   removeFromCart: (id: number) => void;
   updateQuantity: (id: number, quantity: number) => void;
+  attachItemPrescription: (
+    medicineId: number,
+    rx: {
+      prescriptionId: number;
+      prescriptionStatus?: string | null;
+      prescriptionUrl?: string | null;
+      prescriptionFileName?: string | null;
+    }
+  ) => void;
+  updatePrescriptionStatuses: (
+    statusMap: Record<number, { status: string; fileUrl?: string }>
+  ) => void;
+  removeItemPrescription: (medicineId: number) => void;
   clearCart: () => void;
   clearNonRxItems: () => void;
+  clearReadyItems: () => void;
   couponCode: string;
   couponObj: any;
   applyCoupon: (code: string, obj: any) => void;
@@ -75,30 +106,112 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const addToCart = (item: Omit<CartItem, 'quantity'> & { quantity?: number }, bypassRxCheck: boolean = false) => {
-    if (!bypassRxCheck && item.prescriptionRequired) {
-      if (typeof window !== 'undefined') {
-        const existingStatus = localStorage.getItem('attachedPrescriptionStatus');
-        if (existingStatus === 'Approved' || existingStatus === 'Verified') {
-          localStorage.removeItem('attachedPrescriptionId');
-          localStorage.removeItem('attachedPrescriptionStatus');
-          toast.error('Added new Rx medicine. Previous prescription approval was unlinked.');
-          // Fire event to let cart page know if it's currently open
-          window.dispatchEvent(new Event('prescription_unlinked'));
-        }
-      }
-    }
-
     setCartItems(prev => {
       const qtyToAdd = item.quantity || 1;
       const existingIndex = prev.findIndex(i => i.id === item.id);
       let updated;
       if (existingIndex > -1) {
         updated = [...prev];
-        updated[existingIndex].quantity += qtyToAdd;
+        updated[existingIndex] = {
+          ...updated[existingIndex],
+          quantity: updated[existingIndex].quantity + qtyToAdd,
+          ...(bypassRxCheck && item.prescriptionId
+            ? {
+                prescriptionId: item.prescriptionId,
+                prescriptionStatus: item.prescriptionStatus || 'Approved',
+                prescriptionUrl: item.prescriptionUrl || updated[existingIndex].prescriptionUrl || null,
+              }
+            : {}),
+        };
       } else {
         const { quantity, ...itemWithoutQty } = item;
-        updated = [...prev, { ...itemWithoutQty, quantity: qtyToAdd }];
+        // Every newly added Rx product starts without a prescription unless imported from a verified DraftCart
+        const sanitizedRxFields =
+          item.prescriptionRequired && !bypassRxCheck
+            ? {
+                prescriptionId: null,
+                prescriptionStatus: null,
+                prescriptionUrl: null,
+                prescriptionFileName: null,
+              }
+            : {};
+        updated = [...prev, { ...itemWithoutQty, ...sanitizedRxFields, quantity: qtyToAdd }];
       }
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('cart', JSON.stringify(updated));
+      }
+      return updated;
+    });
+  };
+
+  const attachItemPrescription = (
+    medicineId: number,
+    rx: {
+      prescriptionId: number;
+      prescriptionStatus?: string | null;
+      prescriptionUrl?: string | null;
+      prescriptionFileName?: string | null;
+    }
+  ) => {
+    setCartItems((prev) => {
+      const updated = prev.map((item) =>
+        item.id === medicineId
+          ? {
+              ...item,
+              prescriptionId: rx.prescriptionId,
+              prescriptionStatus: rx.prescriptionStatus ?? 'Pending',
+              prescriptionUrl: rx.prescriptionUrl ?? item.prescriptionUrl ?? null,
+              prescriptionFileName: rx.prescriptionFileName ?? item.prescriptionFileName ?? null,
+            }
+          : item
+      );
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('cart', JSON.stringify(updated));
+      }
+      return updated;
+    });
+  };
+
+  const updatePrescriptionStatuses = (
+    statusMap: Record<number, { status: string; fileUrl?: string }>
+  ) => {
+    setCartItems((prev) => {
+      let changed = false;
+      const updated = prev.map((item) => {
+        if (!item.prescriptionId) return item;
+        const info = statusMap[Number(item.prescriptionId)];
+        if (!info) return item;
+        const nextUrl = info.fileUrl || item.prescriptionUrl || null;
+        if (item.prescriptionStatus === info.status && item.prescriptionUrl === nextUrl) {
+          return item;
+        }
+        changed = true;
+        return {
+          ...item,
+          prescriptionStatus: info.status,
+          prescriptionUrl: nextUrl,
+        };
+      });
+      if (changed && typeof window !== 'undefined') {
+        localStorage.setItem('cart', JSON.stringify(updated));
+      }
+      return changed ? updated : prev;
+    });
+  };
+
+  const removeItemPrescription = (medicineId: number) => {
+    setCartItems((prev) => {
+      const updated = prev.map((item) =>
+        item.id === medicineId
+          ? {
+              ...item,
+              prescriptionId: null,
+              prescriptionStatus: null,
+              prescriptionUrl: null,
+              prescriptionFileName: null,
+            }
+          : item
+      );
       if (typeof window !== 'undefined') {
         localStorage.setItem('cart', JSON.stringify(updated));
       }
@@ -129,6 +242,15 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const clearCart = () => {
     saveCart([]);
     setCouponCode('');
+    setCouponObj(null);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('attachedPrescriptionId');
+      localStorage.removeItem('attachedPrescriptionStatus');
+      localStorage.removeItem('attachedPrescriptionUrl');
+      sessionStorage.removeItem('attachedPrescriptionId');
+      sessionStorage.removeItem('attachedPrescriptionStatus');
+      sessionStorage.removeItem('attachedPrescriptionUrl');
+    }
   };
 
   const clearNonRxItems = () => {
@@ -136,6 +258,24 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const remaining = prev.filter((i) => Boolean(i.prescriptionRequired));
       if (typeof window !== 'undefined') {
         localStorage.setItem('cart', JSON.stringify(remaining));
+      }
+      return remaining;
+    });
+    setCouponCode('');
+    setCouponObj(null);
+  };
+
+  const clearReadyItems = () => {
+    setCartItems((prev) => {
+      const remaining = prev.filter((i) => i.prescriptionRequired && !isItemRxApproved(i));
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('cart', JSON.stringify(remaining));
+        localStorage.removeItem('attachedPrescriptionId');
+        localStorage.removeItem('attachedPrescriptionStatus');
+        localStorage.removeItem('attachedPrescriptionUrl');
+        sessionStorage.removeItem('attachedPrescriptionId');
+        sessionStorage.removeItem('attachedPrescriptionStatus');
+        sessionStorage.removeItem('attachedPrescriptionUrl');
       }
       return remaining;
     });
@@ -188,7 +328,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const rxItems = cartItems.filter((item) => Boolean(item.prescriptionRequired));
   const nonRxItems = cartItems.filter((item) => !item.prescriptionRequired);
+  const approvedRxItems = rxItems.filter(isItemRxApproved);
+  const pendingRxItems = rxItems.filter((item) => !isItemRxApproved(item));
+  const readyItems = cartItems.filter((item) => isItemRxApproved(item));
   const hasMixedCart = rxItems.length > 0 && nonRxItems.length > 0;
+  const hasPartialReadyCart = readyItems.length > 0 && pendingRxItems.length > 0;
   const requiresPrescription = rxItems.length > 0;
 
   return (
@@ -196,12 +340,20 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       cartItems,
       rxItems,
       nonRxItems,
+      approvedRxItems,
+      pendingRxItems,
+      readyItems,
       hasMixedCart,
+      hasPartialReadyCart,
       addToCart,
       removeFromCart,
       updateQuantity,
+      attachItemPrescription,
+      updatePrescriptionStatuses,
+      removeItemPrescription,
       clearCart,
       clearNonRxItems,
+      clearReadyItems,
       couponCode,
       couponObj,
       applyCoupon,

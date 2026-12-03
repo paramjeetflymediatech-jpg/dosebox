@@ -2,8 +2,9 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import models from '../../../../models';
 import { authenticateJWT } from '../../../../middleware/auth';
+import { Op } from 'sequelize';
 
-const { Prescription, DraftCart, DraftCartItem, Medicine } = models;
+const { Prescription, DraftCart, DraftCartItem, Medicine, Order, OrderItem } = models;
 
 export async function GET(req: NextRequest) {
   try {
@@ -28,7 +29,54 @@ export async function GET(req: NextRequest) {
       order: [['createdAt', 'DESC']]
     });
 
-    return NextResponse.json({ success: true, data: prescriptions }, { status: 200 });
+    const rxIds = prescriptions.map((p: any) => p.id);
+    const usedRxMap = new Map<number, number[]>();
+    if (rxIds.length > 0) {
+      const priorOrders = await Order.findAll({
+        where: {
+          userId: authResult.id,
+          prescriptionId: { [Op.in]: rxIds },
+          status: { [Op.ne]: 'Cancelled' },
+        },
+        attributes: ['id', 'prescriptionId'],
+      });
+      priorOrders.forEach((o: any) => {
+        if (o.prescriptionId) {
+          const list = usedRxMap.get(Number(o.prescriptionId)) || [];
+          list.push(o.id);
+          usedRxMap.set(Number(o.prescriptionId), list);
+        }
+      });
+
+      const priorOrderItems = await OrderItem.findAll({
+        where: { prescriptionId: { [Op.in]: rxIds } },
+        include: [{
+          model: Order,
+          as: 'order',
+          where: { userId: authResult.id, status: { [Op.ne]: 'Cancelled' } },
+          attributes: ['id'],
+        }],
+      }).catch(() => []);
+      priorOrderItems.forEach((oi: any) => {
+        if (oi.prescriptionId && oi.order?.id) {
+          const list = usedRxMap.get(Number(oi.prescriptionId)) || [];
+          if (!list.includes(oi.order.id)) list.push(oi.order.id);
+          usedRxMap.set(Number(oi.prescriptionId), list);
+        }
+      });
+    }
+
+    const enrichedPrescriptions = prescriptions.map((p: any) => {
+      const plain = p.toJSON ? p.toJSON() : p;
+      const usedOrderIds = usedRxMap.get(Number(plain.id)) || [];
+      return {
+        ...plain,
+        usedOrderIds,
+        isUsedInOrder: usedOrderIds.length > 0,
+      };
+    });
+
+    return NextResponse.json({ success: true, data: enrichedPrescriptions }, { status: 200 });
   } catch (error: any) {
     console.error('Error fetching customer prescriptions:', error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

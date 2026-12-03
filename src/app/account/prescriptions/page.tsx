@@ -72,7 +72,12 @@ export default function PrescriptionsPage() {
     if (!draftCart || !draftCart.items) return;
     draftCart.items.forEach((item: any) => {
       if (item.medicine) {
-        addToCart({ ...item.medicine, quantity: item.quantity }, true);
+        addToCart({
+          ...item.medicine,
+          quantity: item.quantity,
+          prescriptionId: rxId,
+          prescriptionStatus: 'Approved',
+        }, true);
       }
     });
     localStorage.setItem('attachedPrescriptionId', rxId.toString());

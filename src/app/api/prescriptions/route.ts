@@ -103,6 +103,8 @@ export async function POST(req: NextRequest) {
 
     const formData = (await req.formData()) as any;
     const file = (formData as any).get("file") as File;
+    const targetMedicineName = String((formData as any).get("medicineName") || "").trim();
+    const targetMedicineId = String((formData as any).get("medicineId") || "").trim();
 
 
     if (!file) {
@@ -220,11 +222,16 @@ export async function POST(req: NextRequest) {
     // ============================
 
 
+    const prescriptionNote = targetMedicineName
+      ? `Uploaded for: ${targetMedicineName}${targetMedicineId ? ` (#${targetMedicineId})` : ""}`
+      : undefined;
+
     const prescription =
       await Prescription.create({
         userId,
         fileUrl,
         status: "Processing",
+        ...(prescriptionNote ? { pharmacistNotes: prescriptionNote } : {}),
       });
     const isPDF =
       file.type === "application/pdf";

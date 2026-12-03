@@ -70,7 +70,12 @@ export async function POST(req: NextRequest) {
     let subtotal = 0;
     let totalSavings = 0;
     let requiresPrescription = false;
-    const checkedItems = [];
+    const checkedItems: Array<{
+      medicine: any;
+      quantity: number;
+      billingPrice: number;
+      prescriptionId: number | null;
+    }> = [];
 
     for (const item of items) {
       if (!item.medicineId) {
@@ -88,6 +93,10 @@ export async function POST(req: NextRequest) {
         }, { status: 400 });
       }
 
+      const itemRxId = medicine.prescriptionRequired
+        ? Number(item.prescriptionId || prescriptionId || 0) || null
+        : null;
+
       if (medicine.prescriptionRequired) {
         requiresPrescription = true;
       }
@@ -101,35 +110,84 @@ export async function POST(req: NextRequest) {
       checkedItems.push({
         medicine,
         quantity: item.quantity,
-        billingPrice: discPrice
+        billingPrice: discPrice,
+        prescriptionId: itemRxId,
       });
     }
 
+    let orderPrimaryPrescriptionId: number | null = null;
     if (requiresPrescription) {
-      if (!prescriptionId) {
-        return NextResponse.json({
-          success: false,
-          message: 'Order contains prescription-required medicines. Please upload and attach a prescription.'
-        }, { status: 400 });
-      }
+      const checkedRxCache = new Map<number, any>();
 
-      const prescription = await Prescription.findByPk(prescriptionId);
-      if (!prescription || prescription.userId !== userId) {
-        return NextResponse.json({ success: false, message: 'Invalid prescription selected' }, { status: 400 });
-      }
+      for (const entry of checkedItems) {
+        if (!entry.medicine.prescriptionRequired) continue;
 
-      const normalizedPrescStatus = String(prescription.status || '').trim().toLowerCase();
-      if (normalizedPrescStatus === 'rejected') {
-        return NextResponse.json({
-          success: false,
-          message: 'The selected prescription was rejected. Please upload a valid one.'
-        }, { status: 400 });
-      }
-      if (normalizedPrescStatus !== 'approved' && normalizedPrescStatus !== 'verified') {
-        return NextResponse.json({
-          success: false,
-          message: 'Your prescription is awaiting admin approval. Wait for approval to order Rx medicines, or order Non-Rx medicines separately.'
-        }, { status: 400 });
+        const targetRxId = entry.prescriptionId;
+        if (!targetRxId) {
+          return NextResponse.json({
+            success: false,
+            message: `${entry.medicine.name} requires a prescription upload. Please upload a valid prescription for each Rx product.`
+          }, { status: 400 });
+        }
+
+        let prescription = checkedRxCache.get(targetRxId);
+        if (!prescription) {
+          prescription = await Prescription.findByPk(targetRxId);
+          if (!prescription || prescription.userId !== userId) {
+            return NextResponse.json({
+              success: false,
+              message: `Invalid prescription selected for ${entry.medicine.name}.`
+            }, { status: 400 });
+          }
+
+          const normalizedPrescStatus = String(prescription.status || '').trim().toLowerCase();
+          if (normalizedPrescStatus === 'rejected') {
+            return NextResponse.json({
+              success: false,
+              message: `Prescription #RX-${targetRxId} for ${entry.medicine.name} was rejected. Please upload a valid prescription.`
+            }, { status: 400 });
+          }
+          if (normalizedPrescStatus !== 'approved' && normalizedPrescStatus !== 'verified') {
+            return NextResponse.json({
+              success: false,
+              message: `Prescription #RX-${targetRxId} for ${entry.medicine.name} is awaiting admin approval. You can buy approved products separately.`
+            }, { status: 400 });
+          }
+
+          // Enforce fresh prescription upload per separate order (cannot reuse an already-ordered Rx on subsequent product purchases)
+          const existingOrderWithRx = await Order.findOne({
+            where: {
+              userId,
+              prescriptionId: targetRxId,
+              status: { [Op.ne]: 'Cancelled' },
+            },
+            attributes: ['id'],
+          });
+          const existingOrderItemWithRx = existingOrderWithRx
+            ? null
+            : await OrderItem.findOne({
+                where: { prescriptionId: targetRxId },
+                include: [{
+                  model: Order,
+                  as: 'order',
+                  where: { userId, status: { [Op.ne]: 'Cancelled' } },
+                  attributes: ['id'],
+                }],
+              }).catch(() => null);
+
+          if (existingOrderWithRx || existingOrderItemWithRx) {
+            return NextResponse.json({
+              success: false,
+              message: `Prescription #RX-${targetRxId} was already used in a previous order. Please upload a new prescription for ${entry.medicine.name}.`
+            }, { status: 400 });
+          }
+
+          checkedRxCache.set(targetRxId, prescription);
+        }
+
+        if (!orderPrimaryPrescriptionId) {
+          orderPrimaryPrescriptionId = targetRxId;
+        }
       }
     }
 
@@ -182,7 +240,7 @@ export async function POST(req: NextRequest) {
 
     const order = await Order.create({
       userId,
-      prescriptionId: requiresPrescription ? prescriptionId : null,
+      prescriptionId: requiresPrescription && orderPrimaryPrescriptionId ? orderPrimaryPrescriptionId : undefined,
       status: orderStatus,
       totalAmount: subtotal,
       discountAmount: totalSavings + couponDiscount + pointsUsed,
@@ -204,7 +262,8 @@ export async function POST(req: NextRequest) {
         orderId: order.id,
         medicineId: entry.medicine.id,
         quantity: entry.quantity,
-        price: entry.billingPrice
+        price: entry.billingPrice,
+        prescriptionId: entry.medicine.prescriptionRequired ? entry.prescriptionId : null,
       });
 
       const newStock = entry.medicine.stock - entry.quantity;

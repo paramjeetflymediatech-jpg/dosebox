@@ -29,6 +29,15 @@ export async function ensureOrderWorkflowColumns(): Promise<void> {
       console.log('[OrderWorkflowSchema] Added `stockReplenishmentRequired` column to orders table.');
     }
 
+    const orderItemDesc = await queryInterface.describeTable('order_items');
+    if (!orderItemDesc.prescriptionId) {
+      await queryInterface.addColumn('order_items', 'prescriptionId', {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      });
+      console.log('[OrderWorkflowSchema] Added `prescriptionId` column to order_items table.');
+    }
+
     schemaEnsured = true;
   } catch (err: any) {
     console.warn('[OrderWorkflowSchema] Could not verify/add order workflow columns:', err?.message || err);
