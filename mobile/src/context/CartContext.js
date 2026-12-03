@@ -123,7 +123,10 @@ export function CartProvider({ children }) {
   const totalPrice = state.items.reduce((sum, i) => sum + i.price * i.qty, 0);
 
   const addToCart = (item, suppressPopup = false) => {
-    if (item.prescriptionRequired && attachedPrescriptionId && !suppressPopup) {
+    const isRxItem = Boolean(
+      item.prescriptionRequired || item.isPrescriptionRequired || item.requiresPrescription
+    );
+    if (isRxItem && attachedPrescriptionId && !suppressPopup) {
       // Loophole prevention: If user adds a new Rx item while holding an approved cart, invalidate the approval
       setAttachedPrescriptionId(null);
       setAttachedPrescriptionUrl(null);
