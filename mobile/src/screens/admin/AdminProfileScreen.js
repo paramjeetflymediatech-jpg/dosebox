@@ -160,7 +160,7 @@ export default function AdminProfileScreen({ navigation }) {
             </View>
             <View style={styles.infoTextContainer}>
               <Text style={styles.infoLabel}>App Version</Text>
-              <Text style={styles.infoValue}>v1.0.6 (Build 20)</Text>
+              <Text style={styles.infoValue}>v1.0.7 (Build 21)</Text>
             </View>
           </View>
 
