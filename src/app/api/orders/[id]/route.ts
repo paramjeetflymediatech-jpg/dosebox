@@ -287,7 +287,7 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
               msg = `Your order #OD-${order.id} has been dispatched${order.courierName ? ` via ${order.courierName}` : ''}${order.trackingId ? ` (AWB: ${order.trackingId})` : ''}.`;
               break;
             case 'Delivered':
-              title = 'Order Delivered! 🎉';
+              title = 'Order Delivered!';
               msg = `Your order #OD-${order.id} has been successfully delivered. Thank you for choosing DoseBox!`;
               break;
             case 'Cancelled':

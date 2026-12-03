@@ -68,8 +68,30 @@ function cartReducer(state, action) {
     case 'CLEAR':
       return { ...state, items: [] };
 
-    case 'SET_VERIFIED_CART':
-      return { ...state, items: action.payload };
+    case 'CLEAR_NON_RX':
+      return {
+        ...state,
+        items: state.items.filter(
+          (i) =>
+            i.prescriptionRequired === true ||
+            i.isPrescriptionRequired === true ||
+            i.requiresPrescription === true
+        ),
+      };
+
+    case 'SET_VERIFIED_CART': {
+      const existingNonRx = state.items.filter(
+        (i) =>
+          !(
+            i.prescriptionRequired === true ||
+            i.isPrescriptionRequired === true ||
+            i.requiresPrescription === true
+          )
+      );
+      const incomingIds = new Set((action.payload || []).map((i) => i.id));
+      const keptNonRx = existingNonRx.filter((i) => !incomingIds.has(i.id));
+      return { ...state, items: [...keptNonRx, ...(action.payload || [])] };
+    }
 
     default:
       return state;
@@ -163,6 +185,9 @@ export function CartProvider({ children }) {
     setAttachedPrescriptionUrl(null);
     setAttachedPrescriptionStatus(null);
   };
+  const clearNonRxItems = () => {
+    dispatch({ type: 'CLEAR_NON_RX' });
+  };
   const setVerifiedCart = (items, rxId, rxUrl = null) => {
     dispatch({ type: 'SET_VERIFIED_CART', payload: items });
     setAttachedPrescriptionId(String(rxId));
@@ -170,14 +195,22 @@ export function CartProvider({ children }) {
     setAttachedPrescriptionStatus('Approved');
   };
 
-  const requiresPrescription = state.items.some(
+  const rxItems = state.items.filter(
     (i) => i.prescriptionRequired === true || i.isPrescriptionRequired === true || i.requiresPrescription === true
   );
+  const nonRxItems = state.items.filter(
+    (i) => !(i.prescriptionRequired === true || i.isPrescriptionRequired === true || i.requiresPrescription === true)
+  );
+  const hasMixedCart = rxItems.length > 0 && nonRxItems.length > 0;
+  const requiresPrescription = rxItems.length > 0;
 
   return (
     <CartContext.Provider
       value={{
         items: state.items,
+        rxItems,
+        nonRxItems,
+        hasMixedCart,
         totalQty,
         totalPrice,
         requiresPrescription,
@@ -192,6 +225,7 @@ export function CartProvider({ children }) {
         removeFromCart,
         deleteFromCart,
         clearCart,
+        clearNonRxItems,
         setVerifiedCart,
       }}
     >

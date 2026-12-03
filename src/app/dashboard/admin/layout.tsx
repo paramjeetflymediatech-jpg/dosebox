@@ -265,13 +265,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </nav>
 
         <div className="p-4 border-t border-slate-100 space-y-1.5">
-          <Link
+          {/* <Link
             href="/admin/login"
             className="w-full flex items-center gap-3 px-4 py-2 rounded-xl transition-all duration-200 font-medium text-xs text-slate-500 hover:bg-slate-50 hover:text-slate-700"
           >
             <Shield className="w-3.5 h-3.5 text-slate-400" />
             Switch Department Portal
-          </Link>
+          </Link> */}
           <button
             onClick={logout}
             className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-200 font-medium text-sm text-rose-600 hover:bg-rose-50 hover:text-rose-700"
@@ -292,14 +292,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             >
               <Menu className="w-6 h-6" />
             </button>
-            <Link
-              href="/"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-600 transition-all font-bold text-xs border border-slate-200"
-              title="Return to DoseBox Home"
-            >
-              <Home className="w-4 h-4 text-slate-500 hover:text-brand-600" />
-              <span>Back to Home</span>
-            </Link>
             <h1 className="font-bold text-slate-800 text-lg md:text-xl hidden md:block">
               {dashboardTitle}
             </h1>

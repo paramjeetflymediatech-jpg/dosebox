@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Trash2, AlertCircle, FileText, CheckCircle, Upload, ArrowRight, ArrowLeft, Percent, ShieldCheck, Sparkles, ChevronDown, ChevronUp, ChevronRight, X,
-  Tag, Ticket, Gift, Check, Copy, Loader2, CheckCircle2, ShoppingCart, CreditCard
+  Tag, Ticket, Gift, Check, Copy, Loader2, CheckCircle2, ShoppingCart, CreditCard, Snowflake
 } from 'lucide-react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -22,7 +22,8 @@ import {
 
 export default function CartPage() {
   const { 
-    cartItems, addToCart, removeFromCart, updateQuantity, subtotal, savings, gstAmount, totalAmount, 
+    cartItems, rxItems, nonRxItems, hasMixedCart,
+    addToCart, removeFromCart, updateQuantity, subtotal, savings, gstAmount, totalAmount, 
     requiresPrescription, couponCode, applyCoupon, removeCoupon, couponDiscount
   } = useCart();
   const { user } = useAuth();
@@ -82,20 +83,31 @@ export default function CartPage() {
     setIsMounted(true);
     const savedId = localStorage.getItem('attachedPrescriptionId');
     const savedStatus = localStorage.getItem('attachedPrescriptionStatus');
-    if (savedId) {
-      setPrescriptionId(parseInt(savedId, 10));
-      setUploadSuccess(true);
-      if (savedStatus) setPrescriptionStatus(savedStatus);
-      
-      // Fetch latest status
-      api.get(`/prescriptions/${savedId}`).then(res => {
+    const fetchLatestRxStatus = (rxIdToCheck?: number | null) => {
+      const targetId = rxIdToCheck ?? (localStorage.getItem('attachedPrescriptionId') ? parseInt(localStorage.getItem('attachedPrescriptionId')!, 10) : null);
+      if (!targetId) return;
+      api.get(`/prescriptions/${targetId}`).then(res => {
         if (res.data?.success && res.data.data?.status) {
            const newStatus = res.data.data.status;
            setPrescriptionStatus(newStatus);
            localStorage.setItem('attachedPrescriptionStatus', newStatus);
+           sessionStorage.setItem('attachedPrescriptionStatus', newStatus);
         }
       }).catch(err => console.error("Error fetching prescription status:", err));
+    };
+
+    if (savedId) {
+      const parsedId = parseInt(savedId, 10);
+      setPrescriptionId(parsedId);
+      setUploadSuccess(true);
+      setPrescriptionStatus(savedStatus || 'Pending');
+      fetchLatestRxStatus(parsedId);
     }
+
+    const handleWindowFocus = () => {
+      fetchLatestRxStatus();
+    };
+    window.addEventListener('focus', handleWindowFocus);
 
     const handleUnlink = () => {
       setPrescriptionId(null);
@@ -105,7 +117,10 @@ export default function CartPage() {
       setPreviewUrl(null);
     };
     window.addEventListener('prescription_unlinked', handleUnlink);
-    return () => window.removeEventListener('prescription_unlinked', handleUnlink);
+    return () => {
+      window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('prescription_unlinked', handleUnlink);
+    };
   }, []);
 
   // Fetch active promotional coupons
@@ -361,46 +376,46 @@ export default function CartPage() {
   const prescriptionItemCount = cartItems.filter(i => i.prescriptionRequired).length;
 
   return (
-    <div className="bg-[#F7F8FA] min-h-screen py-8">
-      <div className="mx-auto w-full min-w-0 max-w-7xl px-4 sm:px-6 lg:px-8">
+    <div className="bg-[#F7F8FA] min-h-screen pt-4 pb-28 sm:pt-6 md:py-8">
+      <div className="mx-auto w-full min-w-0 max-w-7xl px-3.5 sm:px-6 lg:px-8">
         
         {/* Breadcrumb */}
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 mb-5">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 mb-3 sm:mb-5">
           <Link href="/" className="hover:text-slate-800 transition-colors">Home</Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
           <span className="text-slate-700 font-medium">Cart</span>
         </div>
 
-        {/* Header Row — matches reference */}
-        <div className="flex items-center justify-between mb-3">
+        {/* Header Row — responsive wrap on small phones */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
               {cartItems.length} {cartItems.length === 1 ? 'item' : 'items'} in your cart
             </h1>
           </div>
           <Link
             href="/medicines"
-            className="flex items-center gap-1.5 text-sm font-bold text-[#1F5C52] bg-[#EAF4F2] hover:bg-[#D4ECE7] px-4 py-2 rounded-full transition-colors"
+            className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#1F5C52] bg-[#EAF4F2] hover:bg-[#D4ECE7] px-3 sm:px-4 py-1.5 sm:py-2 rounded-full transition-colors whitespace-nowrap shrink-0"
           >
             Add more items
-            <span className="w-5 h-5 bg-[#1F5C52] text-white rounded-full flex items-center justify-center text-xs font-black">+</span>
+            <span className="w-4 h-4 sm:w-5 sm:h-5 bg-[#1F5C52] text-white rounded-full flex items-center justify-center text-[10px] sm:text-xs font-black">+</span>
           </Link>
         </div>
 
-        {/* Prescription items notice — matches reference */}
+        {/* Prescription items notice */}
         {prescriptionItemCount > 0 && (
-          <div className="flex items-center gap-3 bg-blue-50 border border-blue-100 rounded-xl px-4 py-2.5 mb-6">
+          <div className="flex items-center gap-2.5 sm:gap-3 bg-blue-50 border border-blue-100 rounded-xl px-3.5 sm:px-4 py-2.5 mb-5 sm:mb-6">
             <AlertCircle className="w-4 h-4 text-blue-600 flex-shrink-0" />
-            <p className="text-sm font-semibold text-blue-800">
+            <p className="text-xs sm:text-sm font-semibold text-blue-800">
               <span className="font-extrabold">{prescriptionItemCount} Prescription</span> {prescriptionItemCount === 1 ? 'Item' : 'Items'} in your cart
             </p>
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-8 items-start">
           
           {/* LEFT: CART ITEMS & PRESCRIPTION */}
-          <div className="lg:col-span-2 space-y-4 lg:sticky lg:top-[156px] self-start">
+          <div className="md:col-span-7 xl:col-span-8 space-y-4 md:sticky md:top-[132px] lg:top-[156px] self-start min-w-0">
             
             {/* Cart Items — one card per item like reference */}
             <AnimatePresence>
@@ -427,10 +442,10 @@ export default function CartPage() {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       
                       {/* LEFT: Image Column + Badges + Middle Info */}
-                      <div className="flex items-start gap-3.5 sm:gap-4 flex-1 min-w-0">
-                        {/* Image Column with Badges — Matches Reference Exactly */}
-                        <div className="flex flex-col items-center shrink-0 w-20 sm:w-22">
-                          <div className="w-20 h-20 sm:w-22 sm:h-22 rounded-xl bg-slate-50/80 border border-slate-100 flex items-center justify-center p-2 overflow-hidden shadow-2xs">
+                      <div className="flex items-start gap-3 sm:gap-4 flex-1 min-w-0">
+                        {/* Image Column with Badges */}
+                        <div className="flex flex-col items-center shrink-0 w-16 sm:w-20 md:w-22">
+                          <div className="w-16 h-16 sm:w-20 sm:h-20 md:w-22 md:h-22 rounded-xl bg-slate-50/80 border border-slate-100 flex items-center justify-center p-1.5 sm:p-2 overflow-hidden shadow-2xs">
                             <img
                               src={getPrimaryMedicineImage(item.image)}
                               alt={item.name}
@@ -439,30 +454,12 @@ export default function CartPage() {
                             />
                           </div>
 
-                          {/* Green Discount Pill (Like Reference: 60% Off in light green) */}
+                          {/* Green Discount Pill */}
                           {hasDiscount && discountPct > 0 && (
                             <span className="w-full text-center mt-1.5 bg-[#E8F8F0] border border-emerald-200 text-[#16A34A] text-[10px] sm:text-[11px] font-black py-0.5 rounded-md leading-tight">
                               {discountPct}% Off
                             </span>
                           )}
-
-                          {/* Prescription & Schedule/Cold Badges below image (Like Reference: purple R and blue H) */}
-                          <div className="flex items-center gap-1.5 mt-1.5">
-                            {item.prescriptionRequired && (
-                              <span
-                                className="w-5 h-5 rounded-full bg-[#5B21B6] text-white text-[9px] font-black flex items-center justify-center shadow-2xs"
-                                title="Prescription Required"
-                              >
-                                R
-                              </span>
-                            )}
-                            <span
-                              className="w-5 h-5 rounded-full bg-[#0284C7] text-white text-[9px] font-black flex items-center justify-center shadow-2xs"
-                              title={item.isColdChain ? "Cold Chain 2°C - 8°C" : "Schedule H Prescription Drug"}
-                            >
-                              {item.isColdChain ? "❄" : "H"}
-                            </span>
-                          </div>
                         </div>
 
                         {/* Middle: Title, By Manufacturer, Pack Size, Molecule */}
@@ -487,11 +484,55 @@ export default function CartPage() {
                               {saltComposition.toUpperCase()}
                             </p>
                           )}
+
+                          {/* Clear, Self-Explanatory Badges */}
+                          <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                            {item.prescriptionRequired ? (
+                              <span
+                                className="inline-flex items-center gap-1 h-5 px-2 rounded-full bg-rose-50 border border-rose-200/90 text-rose-700 text-[10px] font-extrabold tracking-wide shadow-2xs"
+                                title="Doctor Prescription Required (Rx)"
+                              >
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2.4"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  className="w-3 h-3 shrink-0"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M5 4h5a3 3 0 0 1 0 6H5" />
+                                  <path d="M5 4v15" />
+                                  <path d="M9 10L19 20" />
+                                  <path d="M19 12L12 19" />
+                                </svg>
+                                <span>Rx Required</span>
+                              </span>
+                            ) : (
+                              <span
+                                className="inline-flex items-center gap-1 h-5 px-2 rounded-full bg-emerald-50 border border-emerald-200/90 text-emerald-700 text-[10px] font-extrabold tracking-wide shadow-2xs"
+                                title="Over-the-Counter (No Prescription Needed)"
+                              >
+                                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                <span>OTC • No Rx</span>
+                              </span>
+                            )}
+                            {item.isColdChain && (
+                              <span
+                                className="inline-flex items-center gap-1 h-5 px-2 rounded-full bg-sky-50 border border-sky-200/90 text-sky-700 text-[10px] font-extrabold tracking-wide shadow-2xs"
+                                title="Cold Chain Storage (2°C – 8°C)"
+                              >
+                                <Snowflake className="w-3 h-3 shrink-0" />
+                                <span>Cold Chain (2–8°C)</span>
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 
-                      {/* RIGHT (Desktop) / BOTTOM (Mobile): Quantity Stepper, Delete, and Price Block */}
-                      <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-4 pt-3 sm:pt-0 border-t sm:border-0 border-slate-100 shrink-0">
+                      {/* RIGHT (Desktop/Sm) / BOTTOM (Mobile): Quantity Stepper, Delete, and Price Block */}
+                      <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 sm:gap-3 lg:gap-4 pt-3 sm:pt-0 border-t sm:border-0 border-slate-100 shrink-0">
                         {/* Quantity Stepper */}
                         <div className="flex items-center bg-slate-50 rounded-xl p-1 border border-slate-200">
                           <button
@@ -526,7 +567,7 @@ export default function CartPage() {
                         </button>
 
                         {/* Price Column (Bold price on top, strikethrough MRP underneath) */}
-                        <div className="text-right min-w-[90px]">
+                        <div className="text-right min-w-[76px] sm:min-w-[90px]">
                           <p className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
                             ₹{formatCurrency(effectivePrice * item.quantity)}
                           </p>
@@ -601,39 +642,61 @@ export default function CartPage() {
 
             {/* PRESCRIPTION ATTACHMENT */}
             {requiresPrescription && (
-              <div className="bg-brand-50/50 rounded-[2rem] border border-brand-100/50 p-8 space-y-6">
+              <div id="cart-rx-section" className="bg-brand-50/50 rounded-2xl sm:rounded-[2rem] border border-brand-100/50 p-4 sm:p-6 lg:p-8 space-y-4 sm:space-y-6">
                 {uploadSuccess ? (
                   <div className="flex flex-col space-y-4">
-                    <div className="flex gap-4">
-                      <div className={`w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 ${
+                    <div className="flex items-start gap-3 sm:gap-4">
+                      <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center flex-shrink-0 ${
                         prescriptionStatus === 'Approved' || prescriptionStatus === 'Verified' ? 'bg-emerald-100 text-emerald-600' : 
                         prescriptionStatus === 'Rejected' ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'
                       }`}>
-                        {prescriptionStatus === 'Rejected' ? <AlertCircle className="w-6 h-6" /> : <ShieldCheck className="w-6 h-6" />}
+                        {prescriptionStatus === 'Rejected' ? <AlertCircle className="w-5 h-5 sm:w-6 sm:h-6" /> : <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />}
                       </div>
-                      <div className="flex-1">
-                        <h3 className="font-bold text-slate-900 text-lg">Prescription Status</h3>
-                        <p className={`text-sm mt-1 font-bold ${
+                      <div className="flex-1 min-w-0">
+                        <h3 className="font-bold text-slate-900 text-base sm:text-lg">Prescription Status</h3>
+                        <p className={`text-xs sm:text-sm mt-1 font-bold leading-relaxed ${
                           prescriptionStatus === 'Approved' || prescriptionStatus === 'Verified' ? 'text-emerald-600' : 
                           prescriptionStatus === 'Rejected' ? 'text-rose-600' : 'text-amber-600'
                         }`}>
                           {prescriptionStatus === 'Approved' || prescriptionStatus === 'Verified' 
-                            ? 'Approved - You can proceed to checkout.'
+                            ? 'Approved by Admin — Ready for checkout.'
                             : prescriptionStatus === 'Rejected' 
-                            ? 'Rejected - Please upload a valid prescription.'
-                            : 'Awaiting Admin Approval'}
+                            ? 'Rejected — Please upload a valid prescription.'
+                            : 'Awaiting Admin Approval — Your Rx items unlock once approved by admin.'}
                         </p>
                         {prescriptionFile && (
-                          <p className="text-xs text-slate-500 mt-2 font-medium">Uploaded: {prescriptionFile.name}</p>
+                          <p className="text-xs text-slate-500 mt-2 font-medium truncate">Uploaded: {prescriptionFile.name}</p>
                         )}
                       </div>
                     </div>
-                    <div className="flex justify-start pl-16">
+                    <div className="flex flex-wrap items-center gap-2 justify-start pl-0 sm:pl-16">
+                      {prescriptionId && prescriptionStatus !== 'Approved' && prescriptionStatus !== 'Verified' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            api.get(`/prescriptions/${prescriptionId}`).then(res => {
+                              if (res.data?.success && res.data.data?.status) {
+                                const newStatus = res.data.data.status;
+                                setPrescriptionStatus(newStatus);
+                                localStorage.setItem('attachedPrescriptionStatus', newStatus);
+                                sessionStorage.setItem('attachedPrescriptionStatus', newStatus);
+                                toast.success(`Prescription status: ${newStatus}`);
+                              }
+                            }).catch(() => toast.error('Could not refresh prescription status.'));
+                          }}
+                          className="text-xs font-bold text-[#1F5C52] hover:bg-[#EAF4F2] transition-colors flex items-center gap-1 bg-white border border-[#1F5C52]/30 py-1.5 px-3 rounded-lg shadow-sm"
+                        >
+                          <CheckCircle className="w-3 h-3" />
+                          Check Admin Status
+                        </button>
+                      )}
                       <button 
                         onClick={() => { 
                           clearFile(); 
                           localStorage.removeItem('attachedPrescriptionId'); 
                           localStorage.removeItem('attachedPrescriptionStatus'); 
+                          sessionStorage.removeItem('attachedPrescriptionId');
+                          sessionStorage.removeItem('attachedPrescriptionStatus');
                         }} 
                         className="text-xs font-bold text-slate-500 hover:text-rose-600 transition-colors flex items-center gap-1 bg-white border border-slate-200 py-1.5 px-3 rounded-lg shadow-sm"
                       >
@@ -644,15 +707,15 @@ export default function CartPage() {
                   </div>
                 ) : (
                   <>
-                    <div className="flex gap-4">
-                      <div className="w-12 h-12 rounded-full bg-brand-100 text-brand-600 flex items-center justify-center flex-shrink-0">
-                        <FileText className="w-6 h-6" />
+                    <div className="flex items-start gap-3 sm:gap-4">
+                      <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-brand-100 text-brand-600 flex items-center justify-center flex-shrink-0">
+                        <FileText className="w-5 h-5 sm:w-6 sm:h-6" />
                       </div>
-                      <div>
-                        <h3 className="font-bold text-slate-900 text-lg">
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-slate-900 text-base sm:text-lg">
                           {requiresPrescription ? 'Upload Prescription (Required)' : 'AI Prescription Scanner'}
                         </h3>
-                        <p className="text-sm text-slate-500 mt-1 font-medium leading-relaxed max-w-md">
+                        <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium leading-relaxed max-w-md">
                           {requiresPrescription 
                             ? 'Your bag contains Rx-required medicines. Please upload a valid doctor prescription to proceed.'
                             : 'Upload a prescription and our AI will instantly extract and match the medicines to our catalog.'}
@@ -666,7 +729,7 @@ export default function CartPage() {
                           onDragOver={handleDragOver}
                           onDragLeave={handleDragLeave}
                           onDrop={handleDrop}
-                          className={`relative border-2 border-dashed rounded-2xl p-8 text-center transition-all ${isDragging ? 'border-brand-500 bg-brand-50' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'}`}
+                          className={`relative border-2 border-dashed rounded-2xl p-5 sm:p-8 text-center transition-all ${isDragging ? 'border-brand-500 bg-brand-50' : 'border-slate-300 bg-slate-50 hover:bg-slate-100'}`}
                         >
                           <input
                             type="file"
@@ -797,30 +860,35 @@ export default function CartPage() {
             )}
           </div>
 
-          {/* RIGHT: PRICE SUMMARY — Matches Reference */}
-          <div className="space-y-4 lg:sticky lg:top-[156px] self-start">
+          {/* RIGHT: PRICE SUMMARY — Tablet & Desktop Sticky */}
+          <div className="md:col-span-5 xl:col-span-4 space-y-4 md:sticky md:top-[132px] lg:top-[156px] self-start min-w-0">
 
-            {/* 3-Step Checkout Stepper — Matches Reference */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-6 py-3.5 flex items-center justify-between">
-              <div className="flex items-center gap-2">
+            {/* 3-Step Checkout Stepper */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 sm:px-5 lg:px-6 py-3 sm:py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <div className="w-7 h-7 rounded-full bg-[#1F5C52] text-white flex items-center justify-center shadow-xs font-bold text-xs">
                   <ShoppingCart className="w-3.5 h-3.5" />
                 </div>
                 <span className="text-xs font-bold text-[#1F5C52]">Cart</span>
               </div>
               <div className="flex-1 h-0.5 bg-slate-200 mx-2 sm:mx-3"></div>
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center font-bold text-xs">
-                  ℞
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <div className="w-7 h-7 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center font-bold text-xs" title="Prescription">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5" aria-hidden="true">
+                    <path d="M5 4h5a3 3 0 0 1 0 6H5" />
+                    <path d="M5 4v15" />
+                    <path d="M9 10L19 20" />
+                    <path d="M19 12L12 19" />
+                  </svg>
                 </div>
-                <span className="text-xs font-medium text-slate-400 hidden sm:inline">Prescription</span>
+                <span className="text-xs font-medium text-slate-400 hidden sm:inline md:hidden lg:inline">Prescription</span>
               </div>
               <div className="flex-1 h-0.5 bg-slate-200 mx-2 sm:mx-3"></div>
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <div className="w-7 h-7 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center" title="Payment">
                   <CreditCard className="w-3.5 h-3.5" />
                 </div>
-                <span className="text-xs font-medium text-slate-400 hidden sm:inline">Payment</span>
+                <span className="text-xs font-medium text-slate-400 hidden sm:inline md:hidden lg:inline">Payment</span>
               </div>
             </div>
 
@@ -1204,34 +1272,206 @@ export default function CartPage() {
               </AnimatePresence>
             </div>
 
-            {/* Checkout CTA — matches reference "Add Address" button */}
-            {requiresPrescription && !prescriptionId ? (
-              <button disabled className="w-full bg-slate-100 text-slate-400 font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-sm cursor-not-allowed border border-slate-200">
-                Upload Rx to Checkout
-              </button>
-            ) : requiresPrescription && prescriptionId && prescriptionStatus !== 'Approved' && prescriptionStatus !== 'Verified' ? (
-              <button disabled className="w-full bg-amber-100 text-amber-700 font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-sm cursor-not-allowed border border-amber-200">
-                Awaiting Admin Approval
-              </button>
-            ) : (
-              <Link
-                href={user ? "/checkout" : "#"}
-                onClick={(e) => {
-                  if (!user) {
-                    e.preventDefault();
-                    showSignInRequired('Please sign in to proceed with checkout.', () => {
-                      const signInBtn = document.querySelector('button[class*="bg-slate-900"]');
-                      if (signInBtn) (signInBtn as HTMLButtonElement).click();
-                    });
-                  }
-                }}
-                className="w-full bg-[#1F5C52] hover:bg-[#174a42] text-white font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-sm transition-all shadow-lg shadow-[#1F5C52]/20"
-              >
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                Add Address
-              </Link>
-            )}
+            {/* Checkout & Mixed Bag Smart Split */}
+            {(() => {
+              const normRx = String(prescriptionStatus || '').trim().toLowerCase();
+              const isRxApproved = normRx === 'approved' || normRx === 'verified';
+              const isRxRejected = normRx === 'rejected';
+              const requireLoginClick = (e: React.MouseEvent) => {
+                if (!user) {
+                  e.preventDefault();
+                  showSignInRequired('Please sign in to proceed with checkout.', () => {
+                    const signInBtn = document.querySelector('button[class*="bg-slate-900"]');
+                    if (signInBtn) (signInBtn as HTMLButtonElement).click();
+                  });
+                }
+              };
+
+              if (hasMixedCart && !isRxApproved) {
+                const rxLockMessage = !prescriptionId
+                  ? `${rxItems.length} Rx item${rxItems.length > 1 ? 's' : ''} kept in bag until you upload a prescription`
+                  : isRxRejected
+                  ? `${rxItems.length} Rx item${rxItems.length > 1 ? 's' : ''} kept in bag — uploaded Rx was rejected`
+                  : `${rxItems.length} Rx item${rxItems.length > 1 ? 's' : ''} kept in bag — awaiting admin Rx approval`;
+
+                return (
+                  <div className="space-y-3">
+                    <div className="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-4 space-y-3">
+                      <div className="flex items-start gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                        <div className="text-xs text-emerald-950">
+                          <p className="font-extrabold">
+                            {nonRxItems.length} Non-Rx Item{nonRxItems.length > 1 ? 's' : ''} Ready to Order Now
+                          </p>
+                          <p className="text-emerald-800 mt-0.5 leading-relaxed">
+                            No prescription needed for Non-Rx items. Your {rxItems.length} Rx item{rxItems.length > 1 ? 's' : ''} stay safely in your bag for later.
+                          </p>
+                        </div>
+                      </div>
+                      <Link
+                        href={user ? "/checkout?mode=otc" : "#"}
+                        onClick={requireLoginClick}
+                        className="w-full bg-[#1F5C52] hover:bg-[#174a42] text-white font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 text-sm transition-all shadow-md shadow-[#1F5C52]/15"
+                      >
+                        <span>Order {nonRxItems.length} Non-Rx Item{nonRxItems.length > 1 ? 's' : ''} Now</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </Link>
+                    </div>
+
+                    <div className="w-full bg-slate-100 text-slate-600 font-semibold py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-xs border border-slate-200 text-center">
+                      <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>{rxLockMessage}</span>
+                    </div>
+                  </div>
+                );
+              }
+
+              if (requiresPrescription && !prescriptionId) {
+                return (
+                  <button disabled className="w-full bg-slate-100 text-slate-400 font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-sm cursor-not-allowed border border-slate-200">
+                    Upload Rx to Checkout
+                  </button>
+                );
+              }
+              if (requiresPrescription && isRxRejected) {
+                return (
+                  <button disabled className="w-full bg-rose-100 text-rose-700 font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-sm cursor-not-allowed border border-rose-200">
+                    Rx Rejected — Upload Valid Prescription
+                  </button>
+                );
+              }
+              if (requiresPrescription && !isRxApproved) {
+                return (
+                  <button disabled className="w-full bg-amber-100 text-amber-800 font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-sm cursor-not-allowed border border-amber-200">
+                    Awaiting Admin Rx Approval
+                  </button>
+                );
+              }
+
+              return (
+                <div className="space-y-2.5">
+                  <Link
+                    href={user ? "/checkout" : "#"}
+                    onClick={requireLoginClick}
+                    className="w-full bg-[#1F5C52] hover:bg-[#174a42] text-white font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-sm transition-all shadow-lg shadow-[#1F5C52]/20"
+                  >
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    {hasMixedCart ? `Checkout All Items (${cartItems.length})` : 'Add Address & Checkout'}
+                  </Link>
+                  {hasMixedCart && (
+                    <Link
+                      href={user ? "/checkout?mode=otc" : "#"}
+                      onClick={requireLoginClick}
+                      className="w-full bg-white hover:bg-slate-50 text-slate-700 font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-1.5 text-xs border border-slate-200 transition-all"
+                    >
+                      <span>Or order {nonRxItems.length} Non-Rx item{nonRxItems.length > 1 ? 's' : ''} only</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
+                </div>
+              );
+            })()}
           </div>
+        </div>
+
+        {/* Mobile Bottom Sticky Action Bar (< md only) */}
+        <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-3 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
+          {(() => {
+            const normRx = String(prescriptionStatus || '').trim().toLowerCase();
+            const isRxApproved = normRx === 'approved' || normRx === 'verified';
+            const isRxRejected = normRx === 'rejected';
+            const nonRxSubtotal = nonRxItems.reduce((acc, i) => acc + (i.discountPrice || i.price) * i.quantity, 0);
+            const requireLoginClick = (e: React.MouseEvent) => {
+              if (!user) {
+                e.preventDefault();
+                showSignInRequired('Please sign in to proceed with checkout.', () => {
+                  const signInBtn = document.querySelector('button[class*="bg-slate-900"]');
+                  if (signInBtn) (signInBtn as HTMLButtonElement).click();
+                });
+              }
+            };
+
+            if (hasMixedCart && !isRxApproved) {
+              return (
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-emerald-700 truncate">
+                      {nonRxItems.length} Non-Rx Ready • {rxItems.length} Rx Held
+                    </p>
+                    <p className="text-base font-black text-slate-900 leading-tight">
+                      ₹{formatCurrency(nonRxSubtotal)}
+                    </p>
+                  </div>
+                  <Link
+                    href={user ? "/checkout?mode=otc" : "#"}
+                    onClick={requireLoginClick}
+                    className="shrink-0 bg-[#1F5C52] hover:bg-[#174a42] text-white font-bold text-xs sm:text-sm py-3 px-4 rounded-xl flex items-center gap-1.5 shadow-sm"
+                  >
+                    <span>Order Non-Rx Now</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              );
+            }
+
+            if (requiresPrescription && !prescriptionId) {
+              return (
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-slate-500">Order Total</p>
+                    <p className="text-base font-black text-slate-900 leading-tight">₹{formatCurrency(totalAmount)}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => document.getElementById('cart-rx-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                    className="shrink-0 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs sm:text-sm py-3 px-4 rounded-xl flex items-center gap-1.5 shadow-sm"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload Rx Above</span>
+                  </button>
+                </div>
+              );
+            }
+
+            if (requiresPrescription && !isRxApproved) {
+              return (
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-slate-500">Order Total</p>
+                    <p className="text-base font-black text-slate-900 leading-tight">₹{formatCurrency(totalAmount)}</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled
+                    className={`shrink-0 font-bold text-xs py-3 px-4 rounded-xl border ${
+                      isRxRejected
+                        ? 'bg-rose-100 text-rose-700 border-rose-200'
+                        : 'bg-amber-100 text-amber-800 border-amber-200'
+                    }`}
+                  >
+                    {isRxRejected ? 'Rx Rejected' : 'Awaiting Admin Rx'}
+                  </button>
+                </div>
+              );
+            }
+
+            return (
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-slate-500">Total ({cartItems.length} items)</p>
+                  <p className="text-base font-black text-slate-900 leading-tight">₹{formatCurrency(totalAmount)}</p>
+                </div>
+                <Link
+                  href={user ? "/checkout" : "#"}
+                  onClick={requireLoginClick}
+                  className="shrink-0 bg-[#1F5C52] hover:bg-[#174a42] text-white font-bold text-xs sm:text-sm py-3 px-5 rounded-xl flex items-center gap-1.5 shadow-sm"
+                >
+                  <span>Checkout</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Slide-over Offers & Coupons Drawer */}

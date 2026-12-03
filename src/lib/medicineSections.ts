@@ -102,7 +102,8 @@ export function buildMedicineSyncUpdate(
   if (extracted.dosage && (force || isStaticMedicineFallback(medicine.dosage))) {
     updateData.dosage = extracted.dosage;
   }
-  if (extracted.storageInstructions && (force || isStaticMedicineFallback(medicine.storageInstructions))) {
+  // Never force-overwrite a real Excel/custom storage requirement with long AI Storage HTML
+  if (extracted.storageInstructions && isStaticMedicineFallback(medicine.storageInstructions)) {
     updateData.storageInstructions = extracted.storageInstructions;
   }
 

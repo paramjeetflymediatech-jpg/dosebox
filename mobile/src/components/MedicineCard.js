@@ -67,18 +67,21 @@ export default function MedicineCard({ med, containerStyle, compact = false }) {
       <View style={[styles.medCardHeader, compact && { marginBottom: rv(3) }]}>
         <View style={styles.badgeRow}>
           {med.prescriptionRequired ? (
-            <View style={[styles.rxBadge, compact && { paddingHorizontal: rs(4), paddingVertical: rv(1) }]}>
-              <Text style={[styles.rxBadgeText, compact && { fontSize: rm(7.5) }]}>RX</Text>
+            <View style={[styles.rxBadge, compact && { paddingHorizontal: rs(5), paddingVertical: rv(1.5) }]}>
+              <Ionicons name="document-text-outline" size={rs(compact ? 8 : 9.5)} color="#BE123C" />
+              <Text style={[styles.rxBadgeText, compact && { fontSize: rm(7.5) }]}>Rx</Text>
             </View>
           ) : null}
           {(med.coldChain || med.isColdChain || med.storageInstructions === 'Cold Chain') ? (
-            <View style={[styles.coldBadge, compact && { paddingHorizontal: rs(4), paddingVertical: rv(1) }]}>
-              <Text style={[styles.coldBadgeText, compact && { fontSize: rm(7.5) }]}>❄ COLD</Text>
+            <View style={[styles.coldBadge, compact && { paddingHorizontal: rs(5), paddingVertical: rv(1.5) }]}>
+              <Ionicons name="snow" size={rs(compact ? 8 : 9.5)} color="#0369A1" />
+              <Text style={[styles.coldBadgeText, compact && { fontSize: rm(7.5) }]}>Cold</Text>
             </View>
           ) : null}
           {med.papOffer ? (
-            <View style={[styles.papBadge, compact && { paddingHorizontal: rs(4), paddingVertical: rv(1) }]}>
-              <Text style={[styles.papBadgeText, compact && { fontSize: rm(7.5) }]}>🎁 PAP</Text>
+            <View style={[styles.papBadge, compact && { paddingHorizontal: rs(5), paddingVertical: rv(1.5) }]}>
+              <Ionicons name="gift-outline" size={rs(compact ? 8 : 9.5)} color="#B45309" />
+              <Text style={[styles.papBadgeText, compact && { fontSize: rm(7.5) }]}>PAP</Text>
             </View>
           ) : null}
         </View>
@@ -189,38 +192,53 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   rxBadge: {
-    backgroundColor: '#3B1D60',
-    paddingHorizontal: rs(5),
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: rs(3),
+    backgroundColor: '#FFF1F2',
+    borderWidth: 1,
+    borderColor: '#FECDD3',
+    paddingHorizontal: rs(6),
     paddingVertical: rv(2),
-    borderRadius: 4,
+    borderRadius: radius.full,
   },
   rxBadgeText: {
     fontSize: rm(8.5),
     fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 0.5,
+    color: '#BE123C',
+    letterSpacing: 0.3,
   },
   coldBadge: {
-    backgroundColor: '#0284C7',
-    paddingHorizontal: rs(5),
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: rs(3),
+    backgroundColor: '#F0F9FF',
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+    paddingHorizontal: rs(6),
     paddingVertical: rv(2),
-    borderRadius: 4,
+    borderRadius: radius.full,
   },
   coldBadgeText: {
     fontSize: rm(8.5),
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: '#0369A1',
   },
   papBadge: {
-    backgroundColor: '#D97706',
-    paddingHorizontal: rs(5),
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: rs(3),
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: rs(6),
     paddingVertical: rv(2),
-    borderRadius: 4,
+    borderRadius: radius.full,
   },
   papBadgeText: {
     fontSize: rm(8.5),
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: '#B45309',
   },
   saveBadge: {
     backgroundColor: '#DC2626',

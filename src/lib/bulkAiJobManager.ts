@@ -6,6 +6,7 @@ import {
   buildMedicineSyncUpdate,
   extractMedicineFieldsFromSections,
   ensureMedicineTextColumns,
+  isStaticMedicineFallback,
 } from './medicineSections';
 
 export interface BulkAiJob {
@@ -252,6 +253,13 @@ async function startBackgroundWorker(jobId: string, rows: any[]) {
     const genericName = getFieldValue(row, ['COMPOSITION/SALT NAME', 'genericName', 'Generic Name', 'genericname', 'Composition']);
     const manufacturer = getFieldValue(row, ['MARKETED BY', 'manufacturer', 'Manufacturer']);
     const dosage = getFieldValue(row, ['DOSAGE', 'dosage', 'Dosage']);
+    const excelStorage = getFieldValue(row, [
+      'STORAGE REQUIREMENT',
+      'storage requirement',
+      'storageInstructions',
+      'Storage Instructions',
+      'Storage',
+    ]);
 
     job.currentMedicine = name || `Row #${i + 1}`;
 
@@ -277,8 +285,11 @@ async function startBackgroundWorker(jobId: string, rows: any[]) {
       if (existingMed && existingMed.sections && existingMed.sections.length > 0) {
         sections = existingMed.sections.map((s: any) => ({ title: s.title, content: s.content }));
 
-        // Sync medicine columns if they are NULL, 'Unknown', or holding static fallback text
+        // Sync medicine columns ONLY if they are NULL, 'Unknown', or holding static fallback text
         const syncUpdate = buildMedicineSyncUpdate(existingMed, sections);
+        if (excelStorage && !isStaticMedicineFallback(excelStorage)) {
+          syncUpdate.storageInstructions = excelStorage;
+        }
         if (Object.keys(syncUpdate).length > 0) {
           await ensureMedicineTextColumns((Medicine as any).sequelize);
           await existingMed.update(syncUpdate).catch(() => {});
@@ -309,17 +320,17 @@ async function startBackgroundWorker(jobId: string, rows: any[]) {
             }).catch(() => {});
           }
 
-          // Update main medicine columns so database fields reflect the generated content
-          const extracted = extractMedicineFieldsFromSections(sections);
+          // Sync empty/static fallback Medicine columns without overwriting real Excel fields (like STORAGE REQUIREMENT)
+          const syncUpdate = buildMedicineSyncUpdate(existingMed, sections);
           const updateData: any = {
+            ...syncUpdate,
             contentStatus: 'Approved',
             lastReviewedAt: new Date()
           };
 
-          if (extracted.description) updateData.description = extracted.description;
-          if (extracted.sideEffects) updateData.sideEffects = extracted.sideEffects;
-          if (extracted.dosage) updateData.dosage = extracted.dosage;
-          if (extracted.storageInstructions) updateData.storageInstructions = extracted.storageInstructions;
+          if (excelStorage && !isStaticMedicineFallback(excelStorage)) {
+            updateData.storageInstructions = excelStorage;
+          }
 
           // Auto-categorize if medicine category is 'General' or missing
           if (!existingMed.categoryId || existingMed.categoryId === 8) {

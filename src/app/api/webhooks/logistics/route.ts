@@ -237,13 +237,13 @@ export async function POST(req: NextRequest) {
 
         await Notification.create({
           userId: order.userId,
-          title: 'Order Delivered! 🎉',
+          title: 'Order Delivered!',
           message: msg,
           read: false,
         }).catch(() => {});
 
         sendOrderStatusEmail(user, order, customerStatus).catch(() => {});
-        sendPushToUser(order.userId, 'Order Delivered! 🎉', msg, {
+        sendPushToUser(order.userId, 'Order Delivered!', msg, {
           orderId: String(order.id),
           status: customerStatus,
           type: 'order_status_update',

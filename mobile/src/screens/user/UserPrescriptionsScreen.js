@@ -60,7 +60,7 @@ export default function UserPrescriptionsScreen({ navigation }) {
     ]);
   };
 
-  const handleProceed = (draftCart, prescriptionId) => {
+  const handleProceed = (draftCart, prescriptionId, fileUrl = null) => {
     if (!draftCart || !draftCart.items || draftCart.items.length === 0) return;
     
     const verifiedItems = draftCart.items.map(item => ({
@@ -69,12 +69,14 @@ export default function UserPrescriptionsScreen({ navigation }) {
       price: item.medicine.price,
       discountPrice: item.medicine.discountPrice || null,
       qty: item.quantity,
-      image: item.medicine.images?.[0] || '',
-      prescriptionRequired: item.medicine.requiresPrescription || true,
+      image: item.medicine.images?.[0] || item.medicine.image || '',
+      prescriptionRequired: Boolean(
+        item.medicine.prescriptionRequired ?? item.medicine.requiresPrescription ?? true
+      ),
     }));
 
     if (verifiedItems.length > 0) {
-      setVerifiedCart(verifiedItems, prescriptionId);
+      setVerifiedCart(verifiedItems, prescriptionId, fileUrl ? getFullImageUrl(fileUrl) : null);
       AlertService.show({ type: 'success', title: 'Success', message: 'Verified prescription medicines loaded into cart' });
       navigation.navigate('CartCheckout');
     }
@@ -144,7 +146,7 @@ export default function UserPrescriptionsScreen({ navigation }) {
                 </View>
               ))}
             </View>
-            <TouchableOpacity style={styles.proceedBtn} onPress={() => handleProceed(item.draftCart, item.id)} activeOpacity={0.8}>
+            <TouchableOpacity style={styles.proceedBtn} onPress={() => handleProceed(item.draftCart, item.id, item.fileUrl)} activeOpacity={0.8}>
               <Text style={styles.proceedBtnText}>Add to Cart & Checkout</Text>
               <Ionicons name="cart-outline" size={18} color="#fff" style={{ marginLeft: rs(6) }} />
             </TouchableOpacity>

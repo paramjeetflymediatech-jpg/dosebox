@@ -23,10 +23,14 @@ export interface CartItem {
 
 interface CartContextType {
   cartItems: CartItem[];
+  rxItems: CartItem[];
+  nonRxItems: CartItem[];
+  hasMixedCart: boolean;
   addToCart: (item: Omit<CartItem, 'quantity'> & { quantity?: number }, bypassRxCheck?: boolean) => void;
   removeFromCart: (id: number) => void;
   updateQuantity: (id: number, quantity: number) => void;
   clearCart: () => void;
+  clearNonRxItems: () => void;
   couponCode: string;
   couponObj: any;
   applyCoupon: (code: string, obj: any) => void;
@@ -127,6 +131,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCouponCode('');
   };
 
+  const clearNonRxItems = () => {
+    setCartItems((prev) => {
+      const remaining = prev.filter((i) => Boolean(i.prescriptionRequired));
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('cart', JSON.stringify(remaining));
+      }
+      return remaining;
+    });
+    setCouponCode('');
+    setCouponObj(null);
+  };
+
   const applyCoupon = (code: string, obj: any) => {
     setCouponCode(code.toUpperCase());
     setCouponObj(obj);
@@ -170,15 +186,22 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const totalAmount = Math.max(0, taxableAfterCoupon + shippingFee);
 
-  const requiresPrescription = cartItems.some(item => item.prescriptionRequired);
+  const rxItems = cartItems.filter((item) => Boolean(item.prescriptionRequired));
+  const nonRxItems = cartItems.filter((item) => !item.prescriptionRequired);
+  const hasMixedCart = rxItems.length > 0 && nonRxItems.length > 0;
+  const requiresPrescription = rxItems.length > 0;
 
   return (
     <CartContext.Provider value={{
       cartItems,
+      rxItems,
+      nonRxItems,
+      hasMixedCart,
       addToCart,
       removeFromCart,
       updateQuantity,
       clearCart,
+      clearNonRxItems,
       couponCode,
       couponObj,
       applyCoupon,

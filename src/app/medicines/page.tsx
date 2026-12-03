@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { 
-  Search, SlidersHorizontal, CheckSquare, Square, ChevronRight, ChevronLeft, Eye, AlertCircle, X, Shield, ShieldAlert, ShoppingBag, ShoppingCart
+  Search, SlidersHorizontal, CheckSquare, Square, ChevronRight, ChevronLeft, Eye, AlertCircle, X, Shield, ShieldAlert, ShoppingBag, ShoppingCart, Snowflake, Gift
 } from 'lucide-react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -351,7 +351,8 @@ function MedicinesCatalogContent() {
                       : 'bg-slate-100 text-slate-600 border-transparent hover:border-amber-400 hover:bg-amber-50/20'
                   }`}
                 >
-                  <span>🎁 PAP Program Only</span>
+                  <Gift className={`w-3.5 h-3.5 shrink-0 ${papOnly ? 'text-white' : 'text-amber-600'}`} />
+                  <span>PAP Program Only</span>
                 </button>
 
                 <div className="flex items-center gap-3">
@@ -428,7 +429,7 @@ function MedicinesCatalogContent() {
                     const activePrice = discPrice || price;
                     const molecule = med.genericName || med.composition || med.categoryDetail?.name || 'GENERIC';
                     const isColdChain = med.isColdChain || med.storageInstructions?.toLowerCase().includes('cold') || med.name.toLowerCase().includes('injection') || med.name.toLowerCase().includes('vaccine');
-                    const isRx = med.prescriptionRequired || !med.categoryDetail?.name?.toLowerCase().includes('wellness');
+                    const isRx = Boolean(med.prescriptionRequired);
 
                     return (
                       <motion.div 
@@ -452,29 +453,46 @@ function MedicinesCatalogContent() {
                               <span />
                             )}
 
-                            <div className="flex items-center gap-1.5 ml-auto">
+                            <div className="flex flex-wrap items-center justify-end gap-1.5 ml-auto">
                               {isRx && (
-                                <span 
-                                  className="w-5 h-5 rounded-full bg-[#3b1d60] text-white flex items-center justify-center text-[10px] font-black shadow-2xs"
+                                <span
+                                  className="inline-flex items-center gap-1 h-5 px-2 rounded-full bg-rose-50 border border-rose-200/90 text-rose-700 text-[10px] font-extrabold tracking-wide shadow-2xs"
                                   title="Prescription Required (Rx)"
                                 >
-                                  ℞
+                                  <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2.4"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    className="w-3 h-3 shrink-0"
+                                    aria-hidden="true"
+                                  >
+                                    <path d="M5 4h5a3 3 0 0 1 0 6H5" />
+                                    <path d="M5 4v15" />
+                                    <path d="M9 10L19 20" />
+                                    <path d="M19 12L12 19" />
+                                  </svg>
+                                  <span>Rx</span>
                                 </span>
                               )}
                               {isColdChain && (
-                                <span 
-                                  className="w-5 h-5 rounded-full bg-[#0ea5e9] text-white flex items-center justify-center text-[10px] font-bold shadow-2xs"
+                                <span
+                                  className="inline-flex items-center gap-1 h-5 px-2 rounded-full bg-sky-50 border border-sky-200/90 text-sky-700 text-[10px] font-extrabold tracking-wide shadow-2xs"
                                   title="Cold Chain Storage"
                                 >
-                                  ❄
+                                  <Snowflake className="w-3 h-3 shrink-0" />
+                                  <span>Cold</span>
                                 </span>
                               )}
                               {med.papOffer && (
-                                <span 
-                                  className="w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center text-[10px] shadow-2xs"
+                                <span
+                                  className="inline-flex items-center gap-1 h-5 px-2 rounded-full bg-amber-50 border border-amber-200/90 text-amber-700 text-[10px] font-extrabold tracking-wide shadow-2xs"
                                   title={`PAP Offer: ${med.papOffer}`}
                                 >
-                                  🎁
+                                  <Gift className="w-3 h-3 shrink-0" />
+                                  <span>PAP</span>
                                 </span>
                               )}
                             </div>
@@ -721,7 +739,7 @@ function MedicinesCatalogContent() {
 
                 {quickViewMed.papOffer && (
                   <div className="flex items-start gap-3 bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 mb-6">
-                    <span className="text-amber-500 mt-0.5 text-base">🎁</span>
+                    <Gift className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
                     <div>
                       <span className="text-[9px] font-extrabold uppercase tracking-widest text-amber-600 block mb-0.5">PAP Offer Available</span>
                       <p className="text-[11px] font-semibold text-amber-800 leading-snug">{quickViewMed.papOffer}</p>

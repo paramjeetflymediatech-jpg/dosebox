@@ -118,10 +118,17 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, message: 'Invalid prescription selected' }, { status: 400 });
       }
 
-      if (prescription.status === 'Rejected') {
+      const normalizedPrescStatus = String(prescription.status || '').trim().toLowerCase();
+      if (normalizedPrescStatus === 'rejected') {
         return NextResponse.json({
           success: false,
           message: 'The selected prescription was rejected. Please upload a valid one.'
+        }, { status: 400 });
+      }
+      if (normalizedPrescStatus !== 'approved' && normalizedPrescStatus !== 'verified') {
+        return NextResponse.json({
+          success: false,
+          message: 'Your prescription is awaiting admin approval. Wait for approval to order Rx medicines, or order Non-Rx medicines separately.'
         }, { status: 400 });
       }
     }

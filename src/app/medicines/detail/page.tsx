@@ -3,7 +3,7 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import {
-  ShieldCheck, AlertTriangle, HelpCircle, Star, ShoppingBag, Truck, Info, ChevronLeft, ChevronRight, X, Sparkles
+  ShieldCheck, AlertTriangle, HelpCircle, Star, ShoppingBag, Truck, Info, ChevronLeft, ChevronRight, X, Sparkles, Gift
 } from 'lucide-react';
 import Link from 'next/link';
 import api from '../../../lib/api';
@@ -156,15 +156,15 @@ function MedicineDetailsContent() {
   const isOutOfStock = medicine.stock <= 0;
 
   return (
-    <div className="bg-slate-50 min-h-screen py-12">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="bg-slate-50 min-h-screen py-5 sm:py-8 lg:py-12">
+      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
 
         {/* Detail Matrix */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-10 shadow-sm">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8 lg:gap-12 bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 p-4 sm:p-7 lg:p-10 shadow-sm">
 
           {/* Left: Product Images */}
-          <div className="flex flex-col gap-4">
-            <div className="relative bg-slate-50 rounded-2xl overflow-hidden min-h-[350px] group cursor-pointer" onClick={() => setIsLightboxOpen(true)}>
+          <div className="flex flex-col gap-3 sm:gap-4">
+            <div className="relative bg-slate-50 rounded-2xl overflow-hidden min-h-[240px] sm:min-h-[320px] lg:min-h-[350px] group cursor-pointer" onClick={() => setIsLightboxOpen(true)}>
               <img
                 src={imagesArr[currentImageIndex] || imagesArr[0]}
                 alt={medicine.name}
@@ -219,57 +219,67 @@ function MedicineDetailsContent() {
           </div>
 
           {/* Right: Product Meta & Adders */}
-          <div className="flex flex-col justify-between">
-            <div>
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-xs font-bold text-brand-700 tracking-wider bg-brand-50 border border-brand-200/80 py-1 px-3.5 rounded-full w-max inline-block">
+          <div className="flex flex-col justify-between min-w-0">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                <span className="text-[11px] sm:text-xs font-bold text-brand-700 tracking-wider bg-brand-50 border border-brand-200/80 py-1 px-2.5 sm:px-3.5 rounded-full max-w-full truncate inline-block">
                   {medicine.brand?.name || 'Cipla'}
                 </span>
                 {medicine.packSize && (
-                  <span className="text-xs font-bold text-slate-700 tracking-wider bg-slate-100 py-1 px-3.5 rounded-full w-max inline-block border border-slate-200">
+                  <span className="text-[11px] sm:text-xs font-bold text-slate-700 tracking-wider bg-slate-100 py-1 px-2.5 sm:px-3.5 rounded-full max-w-full truncate inline-block border border-slate-200">
                     {medicine.packSize}
                   </span>
                 )}
                 {medicine.contentStatus === 'Approved' && (
-                  <span className="text-xs font-bold text-emerald-700 tracking-wider bg-emerald-50 py-1 px-3.5 rounded-full inline-flex items-center gap-1.5 border border-emerald-200" title={`Medically Reviewed by ${medicine.verifierName || 'Professional'} (${medicine.verifierRegNo || 'Reg: N/A'})`}>
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    Verified by {medicine.verifierName || 'Doctor'}
+                  <span className="text-[11px] sm:text-xs font-bold text-emerald-700 tracking-wider bg-emerald-50 py-1 px-2.5 sm:px-3.5 rounded-full inline-flex items-center gap-1.5 border border-emerald-200" title={`Medically Reviewed by ${medicine.verifierName || 'Professional'} (${medicine.verifierRegNo || 'Reg: N/A'})`}>
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>Verified by {medicine.verifierName || 'Doctor'}</span>
                   </span>
                 )}
               </div>
 
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-3">{medicine.name}</h1>
-              <p className="text-sm font-semibold text-slate-600 mt-1">{medicine.genericName}</p>
+              <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 mt-3 break-words leading-tight">{medicine.name}</h1>
+              <p className="text-xs sm:text-sm font-semibold text-slate-600 mt-1 break-words">{medicine.genericName}</p>
 
-              {/* Details Grid */}
-              <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1 bg-slate-50 p-4 rounded-xl border border-slate-200/80">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">Manufacturer</h4>
-                  <p className="text-sm font-bold text-slate-900 line-clamp-2">{medicine.manufacturer || medicine.brand?.name || 'Unknown'}</p>
-                </div>
-                <div className="space-y-1 bg-slate-50 p-4 rounded-xl border border-slate-200/80">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">HSN Code</h4>
-                  <p className="text-sm font-bold text-slate-900 font-mono">
-                    {medicine.hsnCode || (medicine as any).hsn_code || (medicine as any).hsn || 'N/A'}
-                  </p>
-                </div>
-                <div className="space-y-1 bg-slate-50 p-4 rounded-xl border border-slate-200/80">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">Storage</h4>
-                  <p className="text-sm font-bold text-slate-900">{medicine.storageInstructions || 'Store in dry condition.'}</p>
-                </div>
-                <div className="space-y-1 bg-slate-50 p-4 rounded-xl border border-slate-200/80">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">Pack Size</h4>
-                  <p className="text-sm font-bold text-slate-900">{medicine.packSize || 'Standard'}</p>
-                </div>
-              </div>
+              {/* Details Grid — 2x2 across all devices, Storage spans full width on small phones if detailed */}
+              {(() => {
+                const rawStorage = String(medicine.storageInstructions || '').trim();
+                const hasLongStorage = rawStorage.length > 48 || /<[a-z]/i.test(rawStorage);
+                return (
+                  <div className="mt-4 sm:mt-5 grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:gap-4">
+                    <div className="space-y-1 bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-200/80 min-w-0">
+                      <h4 className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-600">Manufacturer</h4>
+                      <p className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 break-words">{medicine.manufacturer || medicine.brand?.name || 'Unknown'}</p>
+                    </div>
+                    <div className="space-y-1 bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-200/80 min-w-0">
+                      <h4 className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-600">HSN Code</h4>
+                      <p className="text-xs sm:text-sm font-bold text-slate-900 font-mono truncate">
+                        {medicine.hsnCode || (medicine as any).hsn_code || (medicine as any).hsn || 'N/A'}
+                      </p>
+                    </div>
+                    <div className={`space-y-1 sm:space-y-1.5 bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-200/80 min-w-0 ${hasLongStorage ? 'col-span-2 sm:col-span-1' : ''}`}>
+                      <h4 className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-600">Storage</h4>
+                      <SafeHtmlContent
+                        html={medicine.storageInstructions}
+                        fallback="Store in dry condition."
+                        className="text-xs sm:text-sm font-semibold text-slate-900 leading-relaxed break-words"
+                      />
+                    </div>
+                    <div className={`space-y-1 bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-200/80 min-w-0 ${hasLongStorage ? 'col-span-2 sm:col-span-1' : ''}`}>
+                      <h4 className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-600">Pack Size</h4>
+                      <p className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 break-words">{medicine.packSize || 'Standard'}</p>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* PAP Offer Banner */}
               {medicine.papOffer && (
-                <div className="mt-4 flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
-                  <span className="text-amber-500 mt-0.5 text-base">🎁</span>
-                  <div>
+                <div className="mt-4 flex items-start gap-2.5 sm:gap-3 bg-amber-50 border border-amber-200 rounded-xl px-3.5 sm:px-4 py-2.5 sm:py-3">
+                  <Gift className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
                     <span className="text-[10px] font-extrabold uppercase tracking-widest text-amber-600 block mb-0.5">PAP Offer</span>
-                    <p className="text-sm font-semibold text-amber-800 leading-snug">{medicine.papOffer}</p>
+                    <p className="text-xs sm:text-sm font-semibold text-amber-800 leading-snug break-words">{medicine.papOffer}</p>
                   </div>
                 </div>
               )}
@@ -482,9 +492,24 @@ export function MedicineScrollspy({ medicine }: { medicine: any }) {
   }
 
   return (
-    <div className="flex flex-col md:flex-row gap-6 mt-12 items-start">
-      {/* Sidebar Navigation */}
-      <section className="hidden md:block w-1/4 p-4 bg-white sticky top-24 rounded-3xl border border-slate-200 shadow-sm">
+    <div className="flex flex-col md:flex-row gap-4 sm:gap-6 mt-8 sm:mt-12 items-start">
+      {/* Mobile Jump Tabs (< md) */}
+      {sectionsList.length > 1 && (
+        <div className="md:hidden w-full flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          {sectionsList.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => scrollTo(item.id)}
+              className="shrink-0 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-2xs"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Sidebar Navigation (Tablet md+ & Desktop) */}
+      <section className="hidden md:block w-1/3 lg:w-1/4 p-4 bg-white sticky top-36 rounded-3xl border border-slate-200 shadow-sm shrink-0">
         {sectionsList.map((item) => (
           <button key={item.id} onClick={() => scrollTo(item.id)} className="flex justify-between items-end mb-2 cursor-pointer w-full text-left group">
             <div className="w-full">
@@ -498,7 +523,7 @@ export function MedicineScrollspy({ medicine }: { medicine: any }) {
       </section>
 
       {/* Main Content Sections */}
-      <section className="w-full md:w-3/4 border border-slate-200 rounded-3xl bg-white shadow-sm p-6 sm:p-8">
+      <section className="w-full md:w-2/3 lg:w-3/4 border border-slate-200 rounded-2xl sm:rounded-3xl bg-white shadow-sm p-4 sm:p-6 lg:p-8">
         {sectionsList.length === 0 ? (
           <div className="text-slate-500 text-center py-10 font-medium">
             {medicine.contentStatus && medicine.contentStatus !== 'Approved'
@@ -537,10 +562,15 @@ export function RelatedProducts({ currentMedicineId, categorySlug }: { currentMe
   if (products.length === 0) return null;
 
   return (
-    <div className="mt-16 w-full px-2 max-w-7xl mx-auto">
-      <h5 className="text-xl font-bold text-slate-900 mb-6">Related Products</h5>
+    <div className="mt-10 sm:mt-16 w-full px-0 sm:px-2 max-w-7xl mx-auto">
+      <div className="flex items-center justify-between mb-4 sm:mb-6">
+        <h5 className="text-lg sm:text-xl font-bold text-slate-900">Related Products</h5>
+        <Link href="/medicines" className="text-xs sm:text-sm font-bold text-brand-600 hover:text-brand-700">
+          View All →
+        </Link>
+      </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 pb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-4 pb-6">
         {products.map(product => {
           const primaryImage = getPrimaryMedicineImage(product.images);
 
@@ -548,9 +578,9 @@ export function RelatedProducts({ currentMedicineId, categorySlug }: { currentMe
           const discPrice = product.discountPrice ? Number(product.discountPrice) : null;
 
           return (
-            <div key={product.id} className="w-full bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden group hover:shadow-md transition-shadow relative flex flex-col">
+            <div key={product.id} className="w-full bg-white rounded-xl sm:rounded-2xl border border-slate-200 shadow-sm overflow-hidden group hover:shadow-md transition-shadow relative flex flex-col">
               <Link href={`/medicines/detail?id=${product.id}`}>
-                <div className="relative aspect-square p-4 bg-slate-50 border-b border-slate-100">
+                <div className="relative aspect-[4/3] sm:aspect-square p-2.5 sm:p-4 bg-slate-50 border-b border-slate-100 flex items-center justify-center">
                   <img
                     src={primaryImage}
                     alt={product.name}
@@ -559,59 +589,66 @@ export function RelatedProducts({ currentMedicineId, categorySlug }: { currentMe
                   />
 
                   {discPrice && (
-                    <div className="absolute top-2 left-2 px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-extrabold rounded-md uppercase tracking-wider shadow-xs">
+                    <div className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 px-1.5 sm:px-2.5 py-0.5 sm:py-1 bg-emerald-600 text-white text-[9px] sm:text-[10px] font-extrabold rounded-md uppercase tracking-wider shadow-xs">
                       {Math.round(((price - discPrice) / price) * 100)}% Off
                     </div>
                   )}
 
                   {product.prescriptionRequired && (
-                    <div className="absolute top-2 right-2">
-                      <img src="/product/prescription/rx_icon.svg" alt="Rx" className="w-6 h-6 drop-shadow-sm" />
-                    </div>
+                    <span
+                      className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-rose-50 border border-rose-200/90 text-rose-700 text-[9px] sm:text-[10px] font-extrabold shadow-2xs"
+                      title="Prescription Required (Rx)"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="w-2.5 h-2.5 shrink-0" aria-hidden="true">
+                        <path d="M5 4h5a3 3 0 0 1 0 6H5" />
+                        <path d="M5 4v15" />
+                        <path d="M9 10L19 20" />
+                        <path d="M19 12L12 19" />
+                      </svg>
+                      <span>Rx</span>
+                    </span>
                   )}
                 </div>
               </Link>
 
-              <div className="p-4 flex flex-col flex-1">
+              <div className="p-2.5 sm:p-4 flex flex-col flex-1">
                 <Link href={`/medicines/detail?id=${product.id}`}>
-                  <h3 className="text-sm font-bold text-slate-900 line-clamp-1 group-hover:text-brand-600 text-center">{product.name}</h3>
+                  <h3 className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 sm:line-clamp-1 group-hover:text-brand-600 text-center min-h-[2rem] sm:min-h-0">{product.name}</h3>
                 </Link>
-                <p className="text-xs text-slate-600 font-medium text-center mt-1 uppercase tracking-wider line-clamp-1 mb-2">{product.genericName || 'MEDICINE'}</p>
+                <p className="text-[10px] sm:text-xs text-slate-600 font-medium text-center mt-0.5 sm:mt-1 uppercase tracking-wider line-clamp-1 mb-1.5 sm:mb-2">{product.genericName || 'MEDICINE'}</p>
 
                 <Link href={`/medicines/detail?id=${product.id}`} className="mt-auto">
-                  <div className="flex justify-center items-baseline gap-2">
+                  <div className="flex justify-center items-baseline gap-1.5 sm:gap-2">
                     {discPrice ? (
                       <>
-                        <h4 className="text-brand-700 text-lg font-black leading-none">₹{discPrice}</h4>
-                        <p className="text-xs text-slate-400 line-through font-semibold">₹{price}</p>
+                        <h4 className="text-brand-700 text-sm sm:text-lg font-black leading-none">₹{discPrice}</h4>
+                        <p className="text-[10px] sm:text-xs text-slate-400 line-through font-semibold">₹{price}</p>
                       </>
                     ) : (
-                      <h4 className="text-brand-700 text-lg font-black leading-none">₹{price}</h4>
+                      <h4 className="text-brand-700 text-sm sm:text-lg font-black leading-none">₹{price}</h4>
                     )}
                   </div>
 
                   {discPrice && (
                     <>
-                      <div className="my-3 border-t border-dashed border-slate-200"></div>
-                      <div className="flex justify-center items-center gap-1.5 text-xs">
-                        <span className="text-slate-500 font-medium">You Save:</span>
-                        <span className="text-emerald-600 font-bold">₹{(price - discPrice).toFixed(2)} ({Math.round(((price - discPrice) / price) * 100)}%)</span>
+                      <div className="my-2 sm:my-3 border-t border-dashed border-slate-200"></div>
+                      <div className="flex justify-center items-center flex-wrap gap-1 text-[10px] sm:text-xs text-center">
+                        <span className="text-slate-500 font-medium hidden sm:inline">You Save:</span>
+                        <span className="text-emerald-600 font-bold">₹{(price - discPrice).toFixed(0)} ({Math.round(((price - discPrice) / price) * 100)}%)</span>
                       </div>
                     </>
                   )}
                 </Link>
 
-                <div className="mt-4">
+                <div className="mt-2.5 sm:mt-4">
                   <button
                     onClick={() => {
-                      // Note: We don't have access to addToCart here easily without props,
-                      // so we'll just redirect to the product page on click or we can pass addToCart down
                       window.location.href = `/medicines/detail?id=${product.id}`;
                     }}
-                    className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-2 rounded-xl text-sm flex justify-center items-center gap-2 transition-colors"
+                    className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-1.5 sm:py-2 rounded-lg sm:rounded-xl text-xs sm:text-sm flex justify-center items-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <svg width="16" height="16" viewBox="0 0 27 27" fill="none" xmlns="http://www.w3.org/2000/svg"><path fillRule="evenodd" clipRule="evenodd" d="M4.69781 4.97613C4.83947 4.83447 5.0316 4.75488 5.23194 4.75488H5.60359C6.09573 4.75531 6.57435 4.91594 6.96712 5.21249C7.35988 5.50903 7.64543 5.92538 7.7806 6.39859L8.17491 7.77641H20.7354C20.9821 7.77656 21.2251 7.83716 21.443 7.95289C21.661 8.06863 21.8472 8.23598 21.9855 8.44033C22.1239 8.64467 22.21 8.87978 22.2365 9.12511C22.263 9.37044 22.2289 9.61852 22.1374 9.84766L19.9105 15.4163C19.7423 15.8369 19.4519 16.1975 19.0768 16.4514C18.7016 16.7054 18.259 16.8411 17.806 16.841H10.9033C10.4111 16.841 9.93232 16.6807 9.53928 16.3844C9.14624 16.0882 8.86035 15.672 8.72483 15.1988L6.32876 6.81405C6.28382 6.6563 6.18875 6.51747 6.05792 6.41853C5.92709 6.3196 5.76762 6.26593 5.60359 6.26565H5.23194C5.0316 6.26565 4.83947 6.18606 4.69781 6.0444C4.55615 5.90274 4.47656 5.7106 4.47656 5.51026C4.47656 5.30992 4.55615 5.11779 4.69781 4.97613ZM12.1422 22.7115C11.8673 22.8254 11.5726 22.884 11.275 22.884C10.674 22.884 10.0976 22.6453 9.67259 22.2203C9.2476 21.7953 9.00885 21.2189 9.00885 20.6179C9.00885 20.0169 9.2476 19.4405 9.67259 19.0155C10.0976 18.5905 10.674 18.3517 11.275 18.3517C11.5726 18.3517 11.8673 18.4104 12.1422 18.5242C12.4172 18.6381 12.667 18.8051 12.8774 19.0155C13.0878 19.2259 13.2548 19.4757 13.3686 19.7507C13.4825 20.0256 13.5411 20.3203 13.5411 20.6179C13.5411 20.9155 13.4825 21.2102 13.3686 21.4851C13.2548 21.76 13.0878 22.0099 12.8774 22.2203C12.667 22.4307 12.4172 22.5977 12.1422 22.7115ZM10.7409 21.152C10.8825 21.2937 11.0747 21.3733 11.275 21.3733C11.4753 21.3733 11.6675 21.2937 11.8091 21.152C11.9508 21.0104 12.0304 20.8182 12.0304 20.6179C12.0304 20.4176 11.9508 20.2254 11.8091 20.0838C11.6675 19.9421 11.4753 19.8625 11.275 19.8625C11.0747 19.8625 10.8825 19.9421 10.7409 20.0838C10.5992 20.2254 10.5196 20.4176 10.5196 20.6179C10.5196 20.8182 10.5992 21.0104 10.7409 21.152ZM18.1853 22.7115C17.9103 22.8254 17.6156 22.884 17.318 22.884C16.717 22.884 16.1406 22.6453 15.7156 22.2203C15.2907 21.7953 15.0519 21.2189 15.0519 20.6179C15.0519 20.0169 15.2907 19.4405 15.7156 19.0155C16.1406 18.5905 16.717 18.3517 17.318 18.3517C17.6156 18.3517 17.9103 18.4104 18.1853 18.5242C18.4602 18.6381 18.71 18.8051 18.9205 19.0155C19.1309 19.2259 19.2978 19.4757 19.4117 19.7507C19.5256 20.0256 19.5842 20.3203 19.5842 20.6179C19.5842 20.9155 19.5256 21.2102 19.4117 21.4851C19.2978 21.76 19.1309 22.0099 18.9205 22.2203C18.71 22.4307 18.4602 22.5977 18.1853 22.7115ZM16.7839 21.152C16.9256 21.2937 17.1177 21.3733 17.318 21.3733C17.5184 21.3733 17.7105 21.2937 17.8522 21.152C17.9938 21.0104 18.0734 20.8182 18.0734 20.6179C18.0734 20.4176 17.9938 20.2254 17.8522 20.0838C17.7105 19.9421 17.5184 19.8625 17.318 19.8625C17.1177 19.8625 16.9256 19.9421 16.7839 20.0838C16.6422 20.2254 16.5627 20.4176 16.5627 20.6179C16.5627 20.8182 16.6422 21.0104 16.7839 21.152Z" fill="#fff" /></svg>
-                    View Details
+                    <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" viewBox="0 0 27 27" fill="none" xmlns="http://www.w3.org/2000/svg"><path fillRule="evenodd" clipRule="evenodd" d="M4.69781 4.97613C4.83947 4.83447 5.0316 4.75488 5.23194 4.75488H5.60359C6.09573 4.75531 6.57435 4.91594 6.96712 5.21249C7.35988 5.50903 7.64543 5.92538 7.7806 6.39859L8.17491 7.77641H20.7354C20.9821 7.77656 21.2251 7.83716 21.443 7.95289C21.661 8.06863 21.8472 8.23598 21.9855 8.44033C22.1239 8.64467 22.21 8.87978 22.2365 9.12511C22.263 9.37044 22.2289 9.61852 22.1374 9.84766L19.9105 15.4163C19.7423 15.8369 19.4519 16.1975 19.0768 16.4514C18.7016 16.7054 18.259 16.8411 17.806 16.841H10.9033C10.4111 16.841 9.93232 16.6807 9.53928 16.3844C9.14624 16.0882 8.86035 15.672 8.72483 15.1988L6.32876 6.81405C6.28382 6.6563 6.18875 6.51747 6.05792 6.41853C5.92709 6.3196 5.76762 6.26593 5.60359 6.26565H5.23194C5.0316 6.26565 4.83947 6.18606 4.69781 6.0444C4.55615 5.90274 4.47656 5.7106 4.47656 5.51026C4.47656 5.30992 4.55615 5.11779 4.69781 4.97613ZM12.1422 22.7115C11.8673 22.8254 11.5726 22.884 11.275 22.884C10.674 22.884 10.0976 22.6453 9.67259 22.2203C9.2476 21.7953 9.00885 21.2189 9.00885 20.6179C9.00885 20.0169 9.2476 19.4405 9.67259 19.0155C10.0976 18.5905 10.674 18.3517 11.275 18.3517C11.5726 18.3517 11.8673 18.4104 12.1422 18.5242C12.4172 18.6381 12.667 18.8051 12.8774 19.0155C13.0878 19.2259 13.2548 19.4757 13.3686 19.7507C13.4825 20.0256 13.5411 20.3203 13.5411 20.6179C13.5411 20.9155 13.4825 21.2102 13.3686 21.4851C13.2548 21.76 13.0878 22.0099 12.8774 22.2203C12.667 22.4307 12.4172 22.5977 12.1422 22.7115ZM10.7409 21.152C10.8825 21.2937 11.0747 21.3733 11.275 21.3733C11.4753 21.3733 11.6675 21.2937 11.8091 21.152C11.9508 21.0104 12.0304 20.8182 12.0304 20.6179C12.0304 20.4176 11.9508 20.2254 11.8091 20.0838C11.6675 19.9421 11.4753 19.8625 11.275 19.8625C11.0747 19.8625 10.8825 19.9421 10.7409 20.0838C10.5992 20.2254 10.5196 20.4176 10.5196 20.6179C10.5196 20.8182 10.5992 21.0104 10.7409 21.152ZM18.1853 22.7115C17.9103 22.8254 17.6156 22.884 17.318 22.884C16.717 22.884 16.1406 22.6453 15.7156 22.2203C15.2907 21.7953 15.0519 21.2189 15.0519 20.6179C15.0519 20.0169 15.2907 19.4405 15.7156 19.0155C16.1406 18.5905 16.717 18.3517 17.318 18.3517C17.6156 18.3517 17.9103 18.4104 18.1853 18.5242C18.4602 18.6381 18.71 18.8051 18.9205 19.0155C19.1309 19.2259 19.2978 19.4757 19.4117 19.7507C19.5256 20.0256 19.5842 20.3203 19.5842 20.6179C19.5842 20.9155 19.5256 21.2102 19.4117 21.4851C19.2978 21.76 19.1309 22.0099 18.9205 22.2203C18.71 22.4307 18.4602 22.5977 18.1853 22.7115ZM16.7839 21.152C16.9256 21.2937 17.1177 21.3733 17.318 21.3733C17.5184 21.3733 17.7105 21.2937 17.8522 21.152C17.9938 21.0104 18.0734 20.8182 18.0734 20.6179C18.0734 20.4176 17.9938 20.2254 17.8522 20.0838C17.7105 19.9421 17.5184 19.8625 17.318 19.8625C17.1177 19.8625 16.9256 19.9421 16.7839 20.0838C16.6422 20.2254 16.5627 20.4176 16.5627 20.6179C16.5627 20.8182 16.6422 21.0104 16.7839 21.152Z" fill="#fff" /></svg>
+                    <span>View</span>
                   </button>
                 </div>
               </div>

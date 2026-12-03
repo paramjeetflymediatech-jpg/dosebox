@@ -157,11 +157,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         await MedicineSection.destroy({ where: { id: toDelete } });
       }
 
-      // Keep parent medicines summary columns synchronized with edited/AI-generated sections
+      // Keep empty/fallback parent medicines columns synchronized with edited/AI-generated sections
       const syncPayload = buildMedicineSyncUpdate(
         medicine,
         body.sections,
-        !body.description || !body.sideEffects || !body.dosage
+        false
       );
       if (Object.keys(syncPayload).length > 0) {
         await ensureMedicineTextColumns(sequelize);

@@ -248,24 +248,24 @@ export default function ProductSubstitutes({ currentMedicineId, onAddToCart }: P
   return (
     <section 
       id="equivalent-substitutes" 
-      className="mt-12 scroll-mt-28 bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-sm transition-all relative"
+      className="mt-8 sm:mt-12 scroll-mt-28 bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 p-3.5 sm:p-6 lg:p-8 shadow-sm transition-all relative"
     >
       {/* ── HEADER WITH MOLECULE & STRENGTH CONFIRMATION ── */}
-      <div className="pb-6 border-b border-slate-200/80">
+      <div className="pb-4 sm:pb-6 border-b border-slate-200/80">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200/90 shadow-2xs">
-                <Sparkles className="w-3.5 h-3.5 text-teal-600" />
+            <div className="flex items-center gap-1.5 sm:gap-2 mb-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200/90 shadow-2xs">
+                <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-teal-600" />
                 Bioequivalent Product Substitutes
               </span>
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/90 shadow-2xs">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              <span className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/90 shadow-2xs">
+                <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-600" />
                 100% Salt &amp; Strength Match
               </span>
             </div>
 
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+            <h2 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 tracking-tight">
               Available Substitutes &amp; Price Comparison
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-2xl">
@@ -274,16 +274,16 @@ export default function ProductSubstitutes({ currentMedicineId, onAddToCart }: P
           </div>
 
           {/* Quick Stat / Available Brands Banner */}
-          <div className="flex items-center gap-3">
-            <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-3 px-4 shadow-2xs flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center font-black shadow-xs text-sm">
+          <div className="flex items-center gap-3 self-start md:self-auto">
+            <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-2.5 sm:p-3 px-3.5 sm:px-4 shadow-2xs flex items-center gap-2.5 sm:gap-3">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center font-black shadow-xs text-xs sm:text-sm shrink-0">
                 %
               </div>
               <div>
-                <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+                <div className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wide">
                   Available Substitutes
                 </div>
-                <div className="text-sm font-extrabold text-slate-900">
+                <div className="text-xs sm:text-sm font-extrabold text-slate-900">
                   {totalItems} <span className="font-semibold text-slate-500 text-xs">Verified Brands</span>
                 </div>
               </div>
@@ -292,19 +292,19 @@ export default function ProductSubstitutes({ currentMedicineId, onAddToCart }: P
         </div>
 
         {/* Dedicated Molecule & Strength Match Banner (MrMed Style) */}
-        <div className="mt-5 bg-gradient-to-r from-slate-50 via-teal-50/30 to-emerald-50/30 border border-slate-200 rounded-2xl p-3.5 sm:px-5 sm:py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-            <div className="flex items-center gap-2">
-              <span className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">Active Molecule:</span>
-              <span className="font-extrabold text-slate-900 bg-white border border-slate-200 px-2.5 py-1 rounded-lg shadow-2xs">
+        <div className="mt-4 sm:mt-5 bg-gradient-to-r from-slate-50 via-teal-50/30 to-emerald-50/30 border border-slate-200 rounded-2xl p-3 sm:px-5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-4 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 max-w-full">
+              <span className="text-slate-400 font-bold uppercase text-[10px] tracking-wider shrink-0">Active Molecule:</span>
+              <span className="font-extrabold text-slate-900 bg-white border border-slate-200 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg shadow-2xs truncate max-w-[200px] sm:max-w-none">
                 {targetInfo?.genericName || targetInfo?.composition || 'Active Salt'}
               </span>
             </div>
 
             {targetInfo?.strength && (
-              <div className="flex items-center gap-2">
-                <span className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">Required Strength:</span>
-                <span className="font-extrabold text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg shadow-2xs">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">Strength:</span>
+                <span className="font-extrabold text-amber-900 bg-amber-50 border border-amber-200 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg shadow-2xs">
                   {targetInfo.strength} (Exact Match)
                 </span>
               </div>
@@ -325,7 +325,7 @@ export default function ProductSubstitutes({ currentMedicineId, onAddToCart }: P
 
       {/* Substitutes Cards Grid with Loading State */}
       <div className={`relative transition-opacity duration-200 ${fetchingPage ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mt-6">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5 mt-5 sm:mt-6">
           {substitutes.map((sub) => {
             const primaryImage = getPrimaryMedicineImage(sub.images);
 
@@ -337,40 +337,40 @@ export default function ProductSubstitutes({ currentMedicineId, onAddToCart }: P
             return (
               <div
                 key={sub.id}
-                className="bg-white rounded-2xl border border-slate-200/90 hover:border-emerald-400 hover:shadow-lg transition-all duration-200 flex flex-col justify-between overflow-hidden group hover:-translate-y-0.5 h-full"
+                className="bg-white rounded-xl sm:rounded-2xl border border-slate-200/90 hover:border-emerald-400 hover:shadow-lg transition-all duration-200 flex flex-col justify-between overflow-hidden group hover:-translate-y-0.5 h-full"
               >
-                {/* Top Image & Savings Banner (Standardized Square Aspect Ratio like Related Products) */}
-                <div className="relative aspect-square p-5 bg-slate-50/60 border-b border-slate-100 flex items-center justify-center overflow-hidden">
+                {/* Top Image & Savings Banner */}
+                <div className="relative aspect-[4/3] sm:aspect-square p-2.5 sm:p-5 bg-slate-50/60 border-b border-slate-100 flex items-center justify-center overflow-hidden">
                   <Link href={`/medicines/detail?id=${sub.id}`} className="w-full h-full flex items-center justify-center">
                     <img
                       src={primaryImage}
                       alt={sub.name}
                       loading="lazy"
                       onError={handleMedicineImageError}
-                      className="w-full h-full max-h-36 max-w-[90%] object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-300"
+                      className="w-full h-full max-h-28 sm:max-h-36 max-w-[90%] object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-300"
                     />
                   </Link>
 
-                  {/* Savings / Price Comparison Badge (Point 2: Green for cheaper, Red for expensive) */}
-                  <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none">
+                  {/* Savings / Price Comparison Badge */}
+                  <div className="absolute top-1.5 left-1.5 right-1.5 sm:top-2.5 sm:left-2.5 sm:right-2.5 flex items-start justify-between gap-1 pointer-events-none">
                     {isCheaper ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black bg-emerald-600 text-white shadow-xs tracking-tight">
-                        <ArrowDownRight className="w-3.5 h-3.5" />
-                        Save ₹{formattedDiff} ({comparison.percentage}%)
+                      <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-[9px] sm:text-xs font-black bg-emerald-600 text-white shadow-xs tracking-tight leading-tight">
+                        <ArrowDownRight className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" />
+                        <span className="truncate">Save ₹{formattedDiff} ({comparison.percentage}%)</span>
                       </span>
                     ) : isExpensive ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-600 text-white shadow-xs tracking-tight">
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                        +₹{formattedDiff} ({comparison.percentage}%)
+                      <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-[9px] sm:text-xs font-bold bg-rose-600 text-white shadow-xs tracking-tight leading-tight">
+                        <ArrowUpRight className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" />
+                        <span className="truncate">+₹{formattedDiff} ({comparison.percentage}%)</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-200 text-slate-700">
+                      <span className="inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded-md text-[9px] sm:text-[11px] font-semibold bg-slate-200 text-slate-700">
                         Same Price
                       </span>
                     )}
 
                     {sub.prescriptionRequired && (
-                      <span className="px-1.5 py-0.5 bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-black rounded-md">
+                      <span className="px-1 sm:px-1.5 py-0.5 bg-rose-50 border border-rose-200 text-rose-700 text-[9px] sm:text-[10px] font-black rounded-md shrink-0">
                         Rx
                       </span>
                     )}
@@ -378,37 +378,37 @@ export default function ProductSubstitutes({ currentMedicineId, onAddToCart }: P
 
                   {/* Strength match pill on image */}
                   {sub.strength && (
-                    <span className="absolute bottom-2 right-2 text-[10px] font-bold px-2 py-0.5 bg-white/95 text-slate-700 rounded-md border border-slate-200 shadow-2xs">
+                    <span className="absolute bottom-1.5 right-1.5 sm:bottom-2 sm:right-2 text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 bg-white/95 text-slate-700 rounded-md border border-slate-200 shadow-2xs">
                       {sub.strength}
                     </span>
                   )}
                 </div>
 
-                {/* Medicine Info (Standardized Equal Heights for Perfect Sequence) */}
-                <div className="p-4 flex flex-col flex-1 justify-between">
+                {/* Medicine Info */}
+                <div className="p-2.5 sm:p-4 flex flex-col flex-1 justify-between">
                   <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-600 line-clamp-1 block h-4">
+                    <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-600 line-clamp-1 block">
                       {sub.brand?.name || sub.manufacturer || 'Certified Brand'}
                     </span>
                     <Link href={`/medicines/detail?id=${sub.id}`} className="group-hover:text-brand-600 transition-colors block">
-                      <h4 className="text-sm font-bold text-slate-900 line-clamp-2 mt-1 h-10 leading-snug" title={sub.name}>
+                      <h4 className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 mt-0.5 sm:mt-1 min-h-[2rem] sm:min-h-[2.5rem] leading-snug" title={sub.name}>
                         {sub.name}
                       </h4>
                     </Link>
-                    <p className="text-xs text-slate-600 font-medium line-clamp-1 mt-1 h-4">
+                    <p className="text-[10px] sm:text-xs text-slate-600 font-medium line-clamp-1 mt-0.5 sm:mt-1">
                       {sub.packSize || (sub.dosageForm ? `${sub.dosageForm}` : 'Standard Pack')}
                     </p>
                   </div>
 
                   {/* Pricing Box */}
-                  <div className="mt-4 pt-3 border-t border-slate-100">
-                    <div className="flex items-baseline justify-between">
-                      <div>
-                        <span className="text-lg font-black text-slate-950">
+                  <div className="mt-2.5 sm:mt-4 pt-2 sm:pt-3 border-t border-slate-100">
+                    <div className="flex flex-wrap items-baseline justify-between gap-1">
+                      <div className="min-w-0">
+                        <span className="text-sm sm:text-lg font-black text-slate-950">
                           ₹{formatCurrency(sub.effectivePrice)}
                         </span>
                         {sub.discountPrice && (
-                          <span className="text-xs text-slate-600 line-through ml-1.5">
+                          <span className="text-[10px] sm:text-xs text-slate-500 line-through ml-1 sm:ml-1.5">
                             ₹{formatCurrency(sub.price)}
                           </span>
                         )}
@@ -417,15 +417,15 @@ export default function ProductSubstitutes({ currentMedicineId, onAddToCart }: P
                       {/* Comparison Pill */}
                       <div className="text-right">
                         {isCheaper ? (
-                          <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                          <span className="text-[9px] sm:text-[11px] font-bold text-emerald-700 bg-emerald-50 px-1.5 sm:px-2 py-0.5 rounded-md border border-emerald-200">
                             {comparison.percentage}% cheaper
                           </span>
                         ) : isExpensive ? (
-                          <span className="text-[11px] font-medium text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
+                          <span className="text-[9px] sm:text-[11px] font-medium text-rose-700 bg-rose-50 px-1.5 sm:px-2 py-0.5 rounded-md border border-rose-200">
                             {comparison.percentage}% higher
                           </span>
                         ) : (
-                          <span className="text-[11px] font-medium text-slate-600">
+                          <span className="text-[9px] sm:text-[11px] font-medium text-slate-600">
                             Equal price
                           </span>
                         )}
@@ -433,11 +433,11 @@ export default function ProductSubstitutes({ currentMedicineId, onAddToCart }: P
                     </div>
 
                     {/* Actions */}
-                    <div className="grid grid-cols-2 gap-2 mt-3.5">
+                    <div className="grid grid-cols-2 gap-1.5 sm:gap-2 mt-2.5 sm:mt-3.5">
                       <button
                         onClick={() => handleQuickAdd(sub)}
                         disabled={sub.stock <= 0}
-                        className={`w-full py-2 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs ${
+                        className={`w-full py-1.5 sm:py-2 px-1.5 sm:px-2.5 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition-all shadow-xs ${
                           addedId === sub.id
                             ? 'bg-emerald-600 text-white'
                             : isCheaper
@@ -447,23 +447,23 @@ export default function ProductSubstitutes({ currentMedicineId, onAddToCart }: P
                       >
                         {addedId === sub.id ? (
                           <>
-                            <Check className="w-3.5 h-3.5" />
-                            Added
+                            <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                            <span>Added</span>
                           </>
                         ) : (
                           <>
-                            <ShoppingBag className="w-3.5 h-3.5" />
-                            {isCheaper ? 'Switch' : 'Add'}
+                            <ShoppingBag className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                            <span>{isCheaper ? 'Switch' : 'Add'}</span>
                           </>
                         )}
                       </button>
 
                       <Link
                         href={`/medicines/detail?id=${sub.id}`}
-                        className="w-full py-2 px-2.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center gap-1 transition-colors"
+                        className="w-full py-1.5 sm:py-2 px-1.5 sm:px-2.5 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center gap-1 transition-colors"
                       >
                         <span>View</span>
-                        <ArrowRight className="w-3 h-3" />
+                        <ArrowRight className="w-3 h-3 shrink-0" />
                       </Link>
                     </div>
                   </div>

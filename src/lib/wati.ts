@@ -329,7 +329,7 @@ export async function sendWatiOrderStatusUpdate({
       statusDetail = `Your order has been *Dispatched*${courierName ? ` via *${courierName}*` : ''}${trackingId ? ` (Tracking AWB: *${trackingId}*)` : ''}.`;
       break;
     case 'Delivered':
-      emoji = '🎉';
+      emoji = '✅';
       statusDetail = 'Your order has been successfully *Delivered*! Thank you for choosing DoseBox for your healthcare needs.';
       break;
     case 'Cancelled':

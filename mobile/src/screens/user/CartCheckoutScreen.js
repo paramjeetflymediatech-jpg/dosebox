@@ -12,7 +12,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   Dimensions,
-  Modal
+  Modal,
+  useWindowDimensions
 } from 'react-native';
 import { launchImageLibrary, launchCamera } from 'react-native-image-picker';
 import { AlertService } from '../../services/AlertService';
@@ -133,9 +134,13 @@ function EmptyCart({ onExplore, recommendations = [] }) {
 export default function CartCheckoutScreen({ navigation }) {
   const {
     items,
+    rxItems,
+    nonRxItems,
+    hasMixedCart,
     totalPrice,
     requiresPrescription: cartRequiresPrescription,
     clearCart,
+    clearNonRxItems,
     addToCart,
     updateQuantity,
     removeFromCart,
@@ -149,8 +154,11 @@ export default function CartCheckoutScreen({ navigation }) {
   } = useCart();
   const { selectedAddress, selectAddress } = useLocation();
   const insets = useSafeAreaInsets();
+  const { width: winWidth } = useWindowDimensions();
+  const isWideScreen = winWidth >= 768;
   const scrollViewRef = useRef(null);
 
+  const [checkoutMode, setCheckoutMode] = useState('all'); // 'all' | 'otc'
   const [paymentMethod, setPaymentMethod] = useState('PhonePe');
   const [currentStep, setCurrentStep] = useState(1);
   const [currentTokens, setCurrentTokens] = useState(0);
@@ -352,7 +360,7 @@ export default function CartCheckoutScreen({ navigation }) {
           title: isApprovedUpload ? 'Prescription Approved' : 'Prescription Uploaded',
           message: isApprovedUpload
             ? 'Your prescription has been attached and approved for checkout.'
-            : 'Prescription uploaded. Admin confirmation is required before payment options unlock.'
+            : 'Prescription uploaded. Admin approval is required before ordering Rx items (you can order Non-Rx items separately right now).'
         });
         fetchSavedPrescriptions(newRx.id);
       } else {
@@ -398,8 +406,16 @@ export default function CartCheckoutScreen({ navigation }) {
   const [isVerifyingPromo, setIsVerifyingPromo] = useState(false);
   const [showAdditionalCharges, setShowAdditionalCharges] = useState(false);
 
-  const totalMRP = items.reduce((sum, item) => sum + item.price * item.qty, 0);
-  const cartTotal = items.reduce((sum, item) => sum + (item.discountPrice || item.price) * item.qty, 0);
+  useEffect(() => {
+    if (checkoutMode === 'otc' && (!Array.isArray(nonRxItems) || nonRxItems.length === 0)) {
+      setCheckoutMode('all');
+    }
+  }, [checkoutMode, nonRxItems]);
+
+  const checkoutItems = checkoutMode === 'otc' ? (nonRxItems || []) : items;
+
+  const totalMRP = checkoutItems.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const cartTotal = checkoutItems.reduce((sum, item) => sum + (item.discountPrice || item.price) * item.qty, 0);
   const doseboxDiscount = totalMRP - cartTotal;
 
   let couponDiscount = 0;
@@ -416,13 +432,13 @@ export default function CartCheckoutScreen({ navigation }) {
 
   const cartTotalAfterCoupon = Math.max(0, cartTotal - couponDiscount);
   // Delivery Fee: Free above ₹500, else ₹50
-  const deliveryFee = (cartTotalAfterCoupon > 500 || items.length === 0) ? 0.00 : 50.00;
+  const deliveryFee = (cartTotalAfterCoupon > 500 || checkoutItems.length === 0) ? 0.00 : 50.00;
   // GST 5% inclusive in prices
   const gstAmount = cartTotalAfterCoupon - (cartTotalAfterCoupon / 1.05);
   const finalTotal = Math.max(0, cartTotalAfterCoupon + deliveryFee);
 
-  // Total free bonus units from PAP offers across all items
-  const totalPapFreeUnits = items.reduce(
+  // Total free bonus units from PAP offers across all selected items
+  const totalPapFreeUnits = checkoutItems.reduce(
     (sum, item) => sum + calculatePapBenefit(item.qty, item.papOffer).freeUnits,
     0
   );
@@ -438,8 +454,7 @@ export default function CartCheckoutScreen({ navigation }) {
   const finalPayable = Math.max(0, finalTotal - pointsUsed);
 
   const requiresPrescription = Boolean(
-    cartRequiresPrescription ||
-    items.some(
+    checkoutItems.some(
       (item) =>
         item.prescriptionRequired === true ||
         item.isPrescriptionRequired === true ||
@@ -457,6 +472,12 @@ export default function CartCheckoutScreen({ navigation }) {
       setCurrentStep(attachedPrescriptionId ? 3 : 1);
     }
   }, [currentStep, canProceedWithRx, attachedPrescriptionId]);
+
+  useEffect(() => {
+    if (checkoutMode === 'otc' && nonRxItems.length === 0) {
+      setCheckoutMode('all');
+    }
+  }, [checkoutMode, nonRxItems.length]);
 
   const getRxStatusMeta = (statusValue) => {
     const norm = String(statusValue || '').trim().toLowerCase();
@@ -572,11 +593,11 @@ export default function CartCheckoutScreen({ navigation }) {
     if (requiresPrescription && !isRxApproved) {
       setCurrentStep(1);
       AlertService.show({
-        type: 'warning',
+        type: isRxRejected ? 'error' : 'warning',
         title: isRxRejected ? 'Prescription Rejected' : 'Awaiting Admin Approval',
         message: isRxRejected
           ? 'Your attached prescription was rejected. Please remove it and upload a valid doctor prescription.'
-          : 'First our admin/pharmacist will verify if your prescription is valid. Once approved, payment options will unlock.'
+          : 'An admin must approve your prescription before you can place an order for Rx medicines. Switch to Non-Rx Only in Cart to order OTC items now.'
       });
       return;
     }
@@ -594,9 +615,18 @@ export default function CartCheckoutScreen({ navigation }) {
 
     setIsPlacingOrder(true);
 
+    const finalizeOrderedCart = () => {
+      if (checkoutMode === 'otc' && clearNonRxItems) {
+        clearNonRxItems();
+        setCheckoutMode('all');
+      } else {
+        clearCart();
+      }
+    };
+
     try {
       // Map items for backend
-      const mappedItems = items.map(i => ({
+      const mappedItems = checkoutItems.map(i => ({
         medicineId: i.id,
         quantity: i.qty
       }));
@@ -606,7 +636,7 @@ export default function CartCheckoutScreen({ navigation }) {
         shippingAddress: selectedAddress,
         phone: cleanPhone,
         paymentMethod: paymentMethod === 'COD' ? 'Cash on Delivery' : 'PhonePe',
-        prescriptionId: attachedPrescriptionId || null,
+        prescriptionId: requiresPrescription ? (attachedPrescriptionId || null) : null,
         couponCode: appliedPromo || undefined,
         useDoseboxTokens: useDoseboxTokens && !pointsError,
         doseboxTokensToUse: pointsUsed,
@@ -622,13 +652,13 @@ export default function CartCheckoutScreen({ navigation }) {
           try {
             const phonepeRes = await api.post('/payments/phonepe/initiate', { orderId, client: 'mobile' });
             if (phonepeRes.data?.success && phonepeRes.data?.fullyPaidByTokens) {
-              clearCart();
+              finalizeOrderedCart();
               AlertService.show({ type: 'success', title: 'Success', message: 'Order paid successfully with DoseBox Tokens!' });
               navigation.replace('OrderTracking', { order: res.data.data });
               return;
             }
             if (phonepeRes.data?.success && phonepeRes.data?.redirectUrl) {
-              clearCart();
+              finalizeOrderedCart();
               Linking.openURL(phonepeRes.data.redirectUrl);
               navigation.replace('OrderTracking', { order: res.data.data });
               return;
@@ -643,7 +673,7 @@ export default function CartCheckoutScreen({ navigation }) {
           }
         } else {
           // COD Flow
-          clearCart();
+          finalizeOrderedCart();
           AlertService.show({ type: 'success', title: 'Success', message: 'Order placed successfully!' });
           navigation.replace('OrderTracking', { order: res.data.data });
         }
@@ -717,10 +747,10 @@ export default function CartCheckoutScreen({ navigation }) {
 
             <Text style={[styles.rxAttachedNote, { fontWeight: '700', color: rxMeta.text }]}>
               {isRxApproved
-                ? 'Approved — You can proceed to checkout & payment.'
+                ? 'Approved — Ready for checkout & payment.'
                 : isRxRejected
                 ? 'Rejected — Please upload a valid prescription.'
-                : 'Awaiting Admin Approval — Payment unlocks once verified.'}
+                : 'Awaiting Admin Approval — Rx checkout unlocks once verified (Non-Rx items can still be ordered now).'}
             </Text>
 
             <View style={[styles.rxAttachedActions, { flexWrap: 'wrap' }]}>
@@ -792,7 +822,7 @@ export default function CartCheckoutScreen({ navigation }) {
               <Text style={styles.rxDropzonePromptTitle}>Upload Doctor&apos;s Prescription</Text>
               <Text style={styles.rxDropzonePromptSub}>
                 {requiresPrescription
-                  ? 'Mandatory for Rx medicines • Verified by Admin before payment'
+                  ? 'Mandatory for Rx medicines • Verified by Admin before checkout'
                   : 'Supports Camera capture, JPG, PNG & PDF'}
               </Text>
             </View>
@@ -828,7 +858,7 @@ export default function CartCheckoutScreen({ navigation }) {
               )}
             </View>
 
-            <View style={styles.rxGuidelineBox}>
+            {/* <View style={styles.rxGuidelineBox}>
               <Ionicons name="information-circle-outline" size={rs(15)} color="#0369A1" />
               <View style={{ flex: 1 }}>
                 <Text style={styles.rxGuidelineTitle}>Prescription Guidelines</Text>
@@ -836,7 +866,7 @@ export default function CartCheckoutScreen({ navigation }) {
                 <Text style={styles.rxGuidelineText}>• Patient name &amp; recent date must be visible</Text>
                 <Text style={styles.rxGuidelineText}>• Admin confirms validity before payment options unlock</Text>
               </View>
-            </View>
+            </View> */}
           </>
         )}
       </View>
@@ -939,8 +969,14 @@ export default function CartCheckoutScreen({ navigation }) {
       {/* ── Connected Modern Timeline Stepper — Shown during Checkout (Steps 2, 3, 4) ── */}
       {currentStep >= 2 && items.length > 0 && (
         <View style={styles.modernStepperWrap}>
-          {/* Background Connecting Track Line */}
-          <View style={styles.stepperTrackLine} />
+          <View
+            style={[
+              { paddingHorizontal: spacing.lg, paddingTop: rv(14), paddingBottom: rv(12), position: 'relative' },
+              isWideScreen && { maxWidth: 720, width: '100%', alignSelf: 'center' },
+            ]}
+          >
+            {/* Background Connecting Track Line */}
+            <View style={styles.stepperTrackLine} />
           {/* Active Filled Teal Progress Track Line */}
           <View
             style={[
@@ -1008,14 +1044,14 @@ export default function CartCheckoutScreen({ navigation }) {
               <View
                 style={[
                   styles.stepperCircle,
-                  (attachedPrescriptionId && (!requiresPrescription || isRxApproved)) && currentStep !== 3
+                  ((!requiresPrescription && currentStep > 2) || (Boolean(attachedPrescriptionId) && isRxApproved)) && currentStep !== 3
                     ? styles.stepperCircleCompleted
                     : currentStep === 3
                     ? styles.stepperCircleActive
                     : styles.stepperCircleInactive
                 ]}
               >
-                {(attachedPrescriptionId && (!requiresPrescription || isRxApproved)) && currentStep !== 3 ? (
+                {((!requiresPrescription && currentStep > 2) || (Boolean(attachedPrescriptionId) && isRxApproved)) && currentStep !== 3 ? (
                   <Ionicons name="checkmark" size={rs(13)} color="#FFFFFF" />
                 ) : (
                   <Text
@@ -1040,15 +1076,19 @@ export default function CartCheckoutScreen({ navigation }) {
               <Text
                 style={[
                   styles.stepperNodeSub,
-                  attachedPrescriptionId
+                  !requiresPrescription
+                    ? { color: '#059669', fontWeight: '700' }
+                    : attachedPrescriptionId
                     ? { color: getRxStatusMeta(attachedPrescriptionStatus).text, fontWeight: '700' }
-                    : (requiresPrescription ? { color: '#D97706', fontWeight: '700' } : null)
+                    : { color: '#D97706', fontWeight: '700' }
                 ]}
                 numberOfLines={1}
               >
-                {attachedPrescriptionId
+                {!requiresPrescription
+                  ? (checkoutMode === 'otc' ? 'Not needed' : 'Optional')
+                  : attachedPrescriptionId
                   ? (isRxApproved ? 'Approved ✓' : isRxRejected ? 'Rejected' : 'Pending')
-                  : (requiresPrescription ? 'Rx Required' : 'Optional')}
+                  : 'Rx Required'}
               </Text>
             </TouchableOpacity>
 
@@ -1071,7 +1111,7 @@ export default function CartCheckoutScreen({ navigation }) {
                     title: isRxRejected ? 'Prescription Rejected' : 'Awaiting Admin Approval',
                     message: isRxRejected
                       ? 'Your prescription was rejected. Please upload a valid prescription first.'
-                      : 'Admin must confirm your prescription is valid before payment options unlock.'
+                      : 'Admin must approve your prescription before you can proceed to payment for Rx medicines.'
                   });
                   setCurrentStep(3);
                   return;
@@ -1111,6 +1151,7 @@ export default function CartCheckoutScreen({ navigation }) {
               </Text>
             </TouchableOpacity>
           </View>
+          </View>
         </View>
       )}
 
@@ -1130,7 +1171,10 @@ export default function CartCheckoutScreen({ navigation }) {
             <ScrollView
               ref={scrollViewRef}
               style={styles.scroll}
-              contentContainerStyle={{ paddingHorizontal: spacing.md, paddingBottom: rv(120) }}
+              contentContainerStyle={[
+                { paddingHorizontal: spacing.md, paddingBottom: rv(120) },
+                isWideScreen && { maxWidth: 720, width: '100%', alignSelf: 'center' },
+              ]}
               showsVerticalScrollIndicator={false}
             >
               {/* Step 1: Summary */}
@@ -1165,14 +1209,14 @@ export default function CartCheckoutScreen({ navigation }) {
                   </View>
 
                   {/* Prescription Items Notice */}
-                  {prescriptionItemCount > 0 && (
+                  {prescriptionItemCount > 0 && checkoutMode === 'all' && (
                     <View style={styles.prescriptionNotice}>
                       <View style={styles.prescriptionNoticeLeft}>
                         <View style={styles.prescriptionNoticeIcon}>
                           <Ionicons name="document-text" size={rs(14)} color="#DC2626" />
                         </View>
                         <Text style={styles.prescriptionNoticeText}>
-                          <Text style={{ fontWeight: '800' }}>{prescriptionItemCount} Prescription</Text> {prescriptionItemCount === 1 ? 'Item' : 'Items'} • Admin Rx check required
+                          <Text style={{ fontWeight: '800' }}>{prescriptionItemCount} Prescription</Text> {prescriptionItemCount === 1 ? 'Item' : 'Items'} • Pharmacist check after booking
                         </Text>
                       </View>
                       <TouchableOpacity
@@ -1183,6 +1227,88 @@ export default function CartCheckoutScreen({ navigation }) {
                           {attachedPrescriptionId ? 'Change Rx' : 'Upload Rx'}
                         </Text>
                       </TouchableOpacity>
+                    </View>
+                  )}
+
+                  {/* Mixed Bag: Split Checkout Banner (Rx + Non-Rx items in same cart) */}
+                  {hasMixedCart && (
+                    <View
+                      style={{
+                        backgroundColor: checkoutMode === 'otc' ? '#ECFDF5' : '#EFF6FF',
+                        borderWidth: 1,
+                        borderColor: checkoutMode === 'otc' ? '#6EE7B7' : '#BFDBFE',
+                        borderRadius: radius.md,
+                        padding: rs(12),
+                        marginBottom: rv(12),
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: rs(8) }}>
+                        <Ionicons
+                          name={checkoutMode === 'otc' ? 'checkmark-circle' : 'git-branch-outline'}
+                          size={rs(18)}
+                          color={checkoutMode === 'otc' ? '#059669' : '#2563EB'}
+                          style={{ marginTop: rv(1) }}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <Text
+                            style={{
+                              fontSize: rm(12.5),
+                              fontWeight: '800',
+                              color: checkoutMode === 'otc' ? '#065F46' : '#1E3A8A',
+                              marginBottom: rv(2),
+                            }}
+                          >
+                            {checkoutMode === 'otc'
+                              ? `Ordering ${nonRxItems.length} Non-Rx Item${nonRxItems.length === 1 ? '' : 's'} Only (No Rx Needed)`
+                              : `Mixed Bag (${rxItems.length} Rx + ${nonRxItems.length} Non-Rx)`}
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: rm(11.5),
+                              color: checkoutMode === 'otc' ? '#047857' : '#1D4ED8',
+                              lineHeight: rv(16),
+                            }}
+                          >
+                            {checkoutMode === 'otc'
+                              ? `Your ${rxItems.length} Rx item${rxItems.length === 1 ? '' : 's'} will remain safely saved in your cart for later.`
+                              : 'Need your Non-Rx items right away? Order them now without waiting for a prescription.'}
+                          </Text>
+                          <TouchableOpacity
+                            onPress={() => setCheckoutMode(checkoutMode === 'otc' ? 'all' : 'otc')}
+                            activeOpacity={0.8}
+                            style={{
+                              alignSelf: 'flex-start',
+                              marginTop: rv(8),
+                              backgroundColor: checkoutMode === 'otc' ? '#FFFFFF' : '#2563EB',
+                              borderWidth: checkoutMode === 'otc' ? 1 : 0,
+                              borderColor: '#6EE7B7',
+                              paddingHorizontal: rs(10),
+                              paddingVertical: rv(6),
+                              borderRadius: radius.sm,
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: rs(5),
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: rm(11.5),
+                                fontWeight: '700',
+                                color: checkoutMode === 'otc' ? '#065F46' : '#FFFFFF',
+                              }}
+                            >
+                              {checkoutMode === 'otc'
+                                ? `Switch Back to All (${items.length})`
+                                : `Order ${nonRxItems.length} Non-Rx Now`}
+                            </Text>
+                            <Ionicons
+                              name={checkoutMode === 'otc' ? 'swap-horizontal' : 'arrow-forward'}
+                              size={rs(12)}
+                              color={checkoutMode === 'otc' ? '#065F46' : '#FFFFFF'}
+                            />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
                     </View>
                   )}
 
@@ -1197,9 +1323,36 @@ export default function CartCheckoutScreen({ navigation }) {
                     const brandText = item.brandName || item.brand?.name || item.manufacturer || null;
                     const moleculeText = item.molecule || item.composition || item.genericName || null;
                     const isCold = Boolean(item.coldChain || item.isColdChain);
+                    const isExcludedInOtc = checkoutMode === 'otc' && Boolean(item.prescriptionRequired);
 
                     return (
-                      <View key={item.id} style={styles.cartCard}>
+                      <View
+                        key={item.id}
+                        style={[
+                          styles.cartCard,
+                          isExcludedInOtc && { opacity: 0.55, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' },
+                        ]}
+                      >
+                        {isExcludedInOtc && (
+                          <View
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: rs(5),
+                              backgroundColor: '#FEF3C7',
+                              paddingHorizontal: rs(8),
+                              paddingVertical: rv(4),
+                              borderRadius: radius.sm,
+                              marginBottom: rv(8),
+                              alignSelf: 'flex-start',
+                            }}
+                          >
+                            <Ionicons name="bookmark-outline" size={rs(12)} color="#92400E" />
+                            <Text style={{ fontSize: rm(10.5), fontWeight: '700', color: '#92400E' }}>
+                              Kept in cart for later (Rx item excluded in Non-Rx checkout)
+                            </Text>
+                          </View>
+                        )}
                         {/* Top: Image, Details & Trash Icon */}
                         <View style={styles.cartCardTopRow}>
                           <TouchableOpacity
@@ -1218,19 +1371,6 @@ export default function CartCheckoutScreen({ navigation }) {
                                 <Text style={styles.imgDiscountText}>{discountPct}% Off</Text>
                               </View>
                             )}
-                            {/* Rx & Cold Chain Badges on Image */}
-                            <View style={styles.imgBadgeRow}>
-                              {item.prescriptionRequired && (
-                                <View style={styles.imgRxBadge}>
-                                  <Text style={styles.imgRxBadgeText}>Rx</Text>
-                                </View>
-                              )}
-                              {isCold && (
-                                <View style={styles.imgColdBadge}>
-                                  <Text style={styles.imgColdBadgeText}>❄</Text>
-                                </View>
-                              )}
-                            </View>
                           </TouchableOpacity>
 
                           <View style={styles.cartCardInfo}>
@@ -1266,16 +1406,21 @@ export default function CartCheckoutScreen({ navigation }) {
 
                             {/* Badges Row */}
                             <View style={styles.cartCardBadgesRow}>
-                              {item.prescriptionRequired && (
+                              {item.prescriptionRequired ? (
                                 <View style={styles.rxMiniBadge}>
                                   <Ionicons name="document-text-outline" size={10} color="#DC2626" />
                                   <Text style={styles.rxMiniBadgeText}>Rx Required</Text>
+                                </View>
+                              ) : (
+                                <View style={styles.otcMiniBadge}>
+                                  <Ionicons name="checkmark-circle-outline" size={10} color="#047857" />
+                                  <Text style={styles.otcMiniBadgeText}>OTC • No Rx</Text>
                                 </View>
                               )}
                               {isCold && (
                                 <View style={styles.coldMiniBadge}>
                                   <Ionicons name="snow" size={10} color="#0284C7" />
-                                  <Text style={styles.coldMiniBadgeText}>Cold Chain</Text>
+                                  <Text style={styles.coldMiniBadgeText}>Cold Chain (2–8°C)</Text>
                                 </View>
                               )}
                             </View>
@@ -1432,7 +1577,7 @@ export default function CartCheckoutScreen({ navigation }) {
                           </View>
                         </View>
                         <Text style={{ fontSize: rm(12), color: C.sub, lineHeight: rv(17) }}>
-                          First upload a valid prescription. Our admin will confirm it is valid before you can proceed to payment and book your medicines.
+                          Upload a valid prescription. Our admin will confirm it before you can proceed to payment for Rx medicines (or tap Order Non-Rx Now above to buy OTC items separately).
                         </Text>
                       </View>
                       {renderRxVerificationSection()}
@@ -1634,7 +1779,9 @@ export default function CartCheckoutScreen({ navigation }) {
                         activeOpacity={0.8}
                       >
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: rs(10), flex: 1 }}>
-                          <Text style={{ fontSize: rs(22) }}>🎉</Text>
+                          <View style={styles.celebrationIconBadge}>
+                            <Ionicons name="pricetag" size={rs(17)} color="#FFFFFF" />
+                          </View>
                           <View>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: rs(6) }}>
                               <Text style={styles.celebrationAmount}>
@@ -2088,11 +2235,13 @@ export default function CartCheckoutScreen({ navigation }) {
                         <Ionicons name="document-text" size={rs(15)} color={C.primary} />
                         <Text style={styles.recapTitle}>Doctor's Prescription</Text>
                       </View>
-                      <TouchableOpacity onPress={() => setCurrentStep(3)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                        <Text style={styles.recapChangeBtn}>Change</Text>
-                      </TouchableOpacity>
+                      {requiresPrescription && (
+                        <TouchableOpacity onPress={() => setCurrentStep(3)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                          <Text style={styles.recapChangeBtn}>Change</Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
-                    {attachedPrescriptionId ? (
+                    {requiresPrescription && attachedPrescriptionId ? (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: rs(10) }}>
                         <TouchableOpacity
                           onPress={() => attachedPrescriptionUrl && setSelectedImageModal(attachedPrescriptionUrl)}
@@ -2124,7 +2273,11 @@ export default function CartCheckoutScreen({ navigation }) {
                       </View>
                     ) : (
                       <Text style={{ fontSize: rm(12), color: '#64748B' }}>
-                        {requiresPrescription ? '⚠️ Prescription required' : 'No prescription attached (OTC Order)'}
+                        {requiresPrescription
+                          ? '⚠️ Prescription required'
+                          : checkoutMode === 'otc'
+                          ? 'No prescription needed (Non-Rx Only Order — Rx items kept in cart)'
+                          : 'No prescription needed (OTC Order)'}
                       </Text>
                     )}
                   </View>
@@ -2277,11 +2430,13 @@ export default function CartCheckoutScreen({ navigation }) {
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: rs(8), marginBottom: rv(6) }}>
                           <Ionicons name="lock-closed" size={rs(16)} color="#B45309" />
                           <Text style={{ fontSize: rm(14), fontWeight: '800', color: '#92400E' }}>
-                            Payment Locked Until Admin Approves Rx
+                            {isRxRejected ? 'Valid Prescription Required' : 'Payment Locked Until Admin Approves Rx'}
                           </Text>
                         </View>
                         <Text style={{ fontSize: rm(12), color: '#B45309', lineHeight: rv(17) }}>
-                          Payment methods remain hidden until our admin confirms your uploaded prescription is valid.
+                          {isRxRejected
+                            ? 'Your uploaded prescription was rejected. Please upload a valid doctor prescription to complete checkout.'
+                            : 'Payment remains locked until admin approves your prescription (you can switch to Non-Rx Only on Step 1 to order OTC items now).'}
                         </Text>
                       </View>
                       {renderRxVerificationSection()}
@@ -2373,10 +2528,12 @@ export default function CartCheckoutScreen({ navigation }) {
 
           {/* Place Order Footer — Enhanced */}
           <View style={[styles.footer, { paddingBottom: insets.bottom + rv(16) }]}>
-            <View style={styles.footerContent}>
+            <View style={[styles.footerContent, isWideScreen && { maxWidth: 720, width: '100%', alignSelf: 'center' }]}>
               {/* Price Summary in Footer */}
               <View style={styles.footerPriceWrap}>
-                <Text style={styles.footerPriceLabel}>Total</Text>
+                <Text style={styles.footerPriceLabel}>
+                  {checkoutMode === 'otc' ? 'Non-Rx Total' : 'Total'}
+                </Text>
                 <Text style={styles.footerPriceValue}>₹{finalTotal.toFixed(2)}</Text>
                 {doseboxDiscount > 0 && (
                   <Text style={styles.footerSavings}>You save ₹{(doseboxDiscount + couponDiscount).toFixed(2)}</Text>
@@ -2398,7 +2555,9 @@ export default function CartCheckoutScreen({ navigation }) {
                       AlertService.show({
                         type: 'warning',
                         title: 'Upload Rx Required',
-                        message: 'Please upload or select a doctor prescription above before proceeding to checkout.'
+                        message: hasMixedCart
+                          ? 'Please upload a prescription for Rx medicines, or tap "Order Non-Rx Now" above to checkout OTC items without a prescription.'
+                          : 'Please upload or select a doctor prescription before proceeding to checkout.'
                       });
                       return;
                     }
@@ -2415,7 +2574,9 @@ export default function CartCheckoutScreen({ navigation }) {
                       AlertService.show({
                         type: 'info',
                         title: 'Awaiting Admin Approval',
-                        message: 'Our admin must confirm your prescription is valid before you can book and proceed to payment.'
+                        message: hasMixedCart
+                          ? 'Admin must approve your prescription before ordering Rx items. Tap "Order Non-Rx Now" above to checkout your OTC items immediately.'
+                          : 'Our admin must confirm your prescription is valid before you can proceed to payment.'
                       });
                       return;
                     }
@@ -2440,11 +2601,13 @@ export default function CartCheckoutScreen({ navigation }) {
                   />
                   <Text style={styles.placeOrderText}>
                     {requiresPrescription && !attachedPrescriptionId
-                      ? 'Upload Rx to Checkout'
+                      ? (hasMixedCart ? `Upload Rx (${rxItems.length} Rx Locked)` : 'Upload Rx to Checkout')
                       : requiresPrescription && isRxRejected
                       ? 'Rx Rejected • Re-upload'
                       : requiresPrescription && !isRxApproved
-                      ? 'Awaiting Admin Approval'
+                      ? (hasMixedCart ? `${rxItems.length} Rx Awaiting Admin` : 'Awaiting Admin Approval')
+                      : checkoutMode === 'otc'
+                      ? 'Next (Non-Rx Only)'
                       : 'Next'}
                   </Text>
                 </TouchableOpacity>
@@ -2458,7 +2621,7 @@ export default function CartCheckoutScreen({ navigation }) {
                       AlertService.show({ type: 'error', title: 'Address Required', message: 'Please provide or select a shipping address.' });
                       return;
                     }
-                    setCurrentStep(3);
+                    setCurrentStep(requiresPrescription ? 3 : 4);
                   }}
                   activeOpacity={0.85}
                 >
@@ -2480,7 +2643,7 @@ export default function CartCheckoutScreen({ navigation }) {
                       AlertService.show({
                         type: 'warning',
                         title: 'Prescription Required',
-                        message: 'Your cart contains prescription medicines. Please upload or choose a prescription before continuing.'
+                        message: 'Your selected items include prescription medicines. Please upload or choose a prescription before continuing.'
                       });
                       return;
                     }
@@ -2637,7 +2800,7 @@ export default function CartCheckoutScreen({ navigation }) {
                           ? `Saved Prescription #RX-${rx.id} is approved for checkout.`
                           : statusNorm === 'rejected'
                           ? `Prescription #RX-${rx.id} was rejected by admin. Please upload a valid prescription.`
-                          : `Prescription #RX-${rx.id} is awaiting admin confirmation before payment unlocks.`
+                          : `Prescription #RX-${rx.id} is awaiting admin approval before Rx checkout unlocks.`
                       });
                     }}
                     activeOpacity={0.8}
@@ -2803,9 +2966,11 @@ const styles = StyleSheet.create({
   cartCardPackInfo: { fontSize: rm(11), fontWeight: '600', color: '#64748B', marginTop: rv(2) },
   cartCardMolecule: { fontSize: rm(11), fontWeight: '600', color: '#0284C7', marginTop: rv(1.5), textTransform: 'uppercase' },
   cartCardBadgesRow: { flexDirection: 'row', alignItems: 'center', gap: rs(6), marginTop: rv(4), flexWrap: 'wrap' },
-  rxMiniBadge: { flexDirection: 'row', alignItems: 'center', gap: rs(3), backgroundColor: '#FEF2F2', paddingHorizontal: rs(6), paddingVertical: rv(2), borderRadius: radius.sm },
+  rxMiniBadge: { flexDirection: 'row', alignItems: 'center', gap: rs(3), backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', paddingHorizontal: rs(6), paddingVertical: rv(2), borderRadius: radius.sm },
   rxMiniBadgeText: { fontSize: rm(9.5), fontWeight: '700', color: '#DC2626' },
-  coldMiniBadge: { flexDirection: 'row', alignItems: 'center', gap: rs(3), backgroundColor: '#E0F2FE', paddingHorizontal: rs(6), paddingVertical: rv(2), borderRadius: radius.sm },
+  otcMiniBadge: { flexDirection: 'row', alignItems: 'center', gap: rs(3), backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#A7F3D0', paddingHorizontal: rs(6), paddingVertical: rv(2), borderRadius: radius.sm },
+  otcMiniBadgeText: { fontSize: rm(9.5), fontWeight: '700', color: '#047857' },
+  coldMiniBadge: { flexDirection: 'row', alignItems: 'center', gap: rs(3), backgroundColor: '#E0F2FE', borderWidth: 1, borderColor: '#BAE6FD', paddingHorizontal: rs(6), paddingVertical: rv(2), borderRadius: radius.sm },
   coldMiniBadgeText: { fontSize: rm(9.5), fontWeight: '700', color: '#0284C7' },
   cartCardPriceRow: { flexDirection: 'row', alignItems: 'baseline', gap: rs(6), marginTop: rv(6) },
   cartCardEffectivePrice: { fontSize: rm(16), fontWeight: '800', color: C.primary },
@@ -2912,6 +3077,8 @@ const styles = StyleSheet.create({
     marginBottom: rv(12),
   },
   prescriptionNoticeLeft: {
+    flex: 1,
+    marginRight: rs(8),
     flexDirection: 'row',
     alignItems: 'center',
     gap: rs(8),
@@ -2925,6 +3092,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   prescriptionNoticeText: {
+    flexShrink: 1,
     fontSize: rm(12.5),
     color: '#991B1B',
     fontWeight: '500',
@@ -2958,12 +3126,8 @@ const styles = StyleSheet.create({
   /* Modern Stepper */
   modernStepperWrap: {
     backgroundColor: C.white,
-    paddingHorizontal: spacing.lg,
-    paddingTop: rv(14),
-    paddingBottom: rv(12),
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
-    position: 'relative',
   },
   stepperTrackLine: {
     position: 'absolute',
@@ -3362,6 +3526,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  celebrationIconBadge: {
+    width: rs(34),
+    height: rs(34),
+    borderRadius: rs(10),
+    backgroundColor: '#D97706',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   celebrationAmount: {
     fontSize: rm(14),
@@ -4030,8 +4202,8 @@ const styles = StyleSheet.create({
   },
   footerPriceWrap: {
     flexShrink: 0,
-    minWidth: rs(80),
-    maxWidth: rs(115),
+    minWidth: rs(76),
+    maxWidth: rs(130),
   },
   footerPriceLabel: {
     fontSize: rm(10.5),
